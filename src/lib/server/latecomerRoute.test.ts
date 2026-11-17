@@ -197,6 +197,12 @@ describe('joining a board game that is already running', () => {
 
     await call(roomId, { action: 'mark_away' }, ada);
     await call(roomId, { action: 'mark_away' }, host);
+    // Their tabs said goodbye a while ago and nobody came back — a refresh would
+    // have heartbeated inside the grace period.
+    const r = room(roomId);
+    for (const p of r.players) if (p.awayAt !== undefined) p.awayAt -= 60_000;
+    store.rooms.set(roomId, r);
+    await call(roomId, { action: 'heartbeat' }, bo);
 
     expect(player(roomId, bo.id).latecomer).toBeUndefined();
     expect(performer(roomId).id).toBe(bo.id);

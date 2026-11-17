@@ -353,6 +353,23 @@ export const DARES = NOLLYWOOD_DARES;
  * entertainingly, and a topic anyone could actually be right about turns the
  * room's vote into a fact check instead of a performance.
  */
+/**
+ * What the mystery voice reads out in Guess the Voice.
+ *
+ * Deliberately bland and the same for everybody: the room is meant to guess
+ * from the voice, not from who would say it.
+ */
+export const GUESS_VOICE_LINES = [
+  'The quick brown fox jumps over the lazy dog',
+  'Please mind the gap between the train and the platform',
+  'Somebody ate the last piece of chicken and I want answers',
+  'Good evening, this is your captain speaking',
+  'I have never been more serious about anything in my life',
+  'Three blind mice, see how they run',
+  'Welcome to the show, everybody give it up',
+  'This message will self-destruct in five seconds',
+];
+
 export const DUEL_TOPICS = [
   'Jollof rice is objectively the best rice dish on earth',
   'Socks belong on before trousers, always',

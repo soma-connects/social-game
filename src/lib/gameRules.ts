@@ -926,6 +926,14 @@ export const SLIPSTREAM_MAX_STEPS = 6;
  */
 export const PRESENCE_TIMEOUT_MS = 25000;
 
+/**
+ * How long a player whose tab said it was closing keeps their turn.
+ *
+ * Long enough for a phone to reload the page and send its first heartbeat;
+ * short enough that a real goodbye moves the room on about as fast as before.
+ */
+export const AWAY_GRACE_MS = 12_000;
+
 /** Whether a player is still in the room, by connection flag and heartbeat. */
 export function isPresent(
   player: { connected?: boolean; lastSeen?: number; isLocal?: boolean },

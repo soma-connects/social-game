@@ -20,7 +20,7 @@ import {
   SAFE_POSITIONS,
   nextLudoColor,
 } from '@/lib/ludo/ludoRules';
-import { AVATARS, DARES, DUEL_TOPICS } from '@/lib/gameContent';
+import { AVATARS, DARES, DUEL_TOPICS, GUESS_VOICE_LINES } from '@/lib/gameContent';
 import {
   DEFAULT_TURN_SECONDS,
   JUDGE_PASS_BONUS,
@@ -32,6 +32,7 @@ import {
   BOARD_GRAPH,
   BOMB_DAMAGE,
   FINISH_NODE,
+  AWAY_GRACE_MS,
   MINIGAME_FAIL_THRESHOLD,
   MINE_PLANT_DISTANCE,
   MINE_SETBACK,
@@ -259,6 +260,14 @@ function prunePresence(room: RoomState): boolean {
 
   for (const player of room.players) {
     if (player.isLocal) continue; // Pass-and-play players are local and never time out
+    // A tab that said goodbye and never came back. Now they count as gone, and
+    // whatever was being held for them is handed on.
+    if (player.awayAt !== undefined && now - player.awayAt >= AWAY_GRACE_MS) {
+      delete player.awayAt;
+      changed = true;
+      pushEvent(room, `📴 ${player.name} dropped out`, 'system');
+      continue;
+    }
     const gone = now - (player.lastSeen ?? now) >= timeoutMs;
     if (gone && player.connected !== false) {
       // Two players were dropped within a minute or two of the AI Master
@@ -278,7 +287,9 @@ function prunePresence(room: RoomState): boolean {
 
   // If the host vanished, promote someone so the room is not left unstartable.
   const host = room.players.find((p) => p.id === room.hostId);
-  if (host?.connected === false) {
+  // Not while they might be reloading: a host who refreshed came back to find
+  // somebody else running their room.
+  if (host?.connected === false && host.awayAt === undefined) {
     // Someone playing the match first; a watcher only if nobody else is here.
     const heir = activePlayers(room)[0] ?? presentPlayers(room)[0];
     if (heir) {
@@ -342,7 +353,8 @@ function unstickPhase(room: RoomState): void {
   // Mid mini-game: if the performer is gone, skip their turn.
   if (PERFORMER_PHASES.has(room.phase)) {
     const performer = room.players[room.activePlayerIndex];
-    if (!performer || performer.connected === false) {
+    // Held through the grace period: a refresh mid-turn used to skip the turn.
+    if (!performer || (performer.connected === false && performer.awayAt === undefined)) {
       advanceRoundOrOpenShop(room);
     }
     return;
@@ -357,8 +369,11 @@ function unstickPhase(room: RoomState): void {
 
   // Board: drop absentees out of the roll order.
   if (room.phase === 'roadmap_turn') {
-    room.rollOrder = (room.rollOrder ?? []).filter((id) =>
-      live.some((p) => p.id === id)
+    room.rollOrder = (room.rollOrder ?? []).filter(
+      (id) =>
+        live.some((p) => p.id === id) ||
+        // Still within the grace period — keep their place in the queue.
+        room.players.some((p) => p.id === id && p.awayAt !== undefined)
     );
     if ((room.rollIndex ?? 0) >= room.rollOrder.length) {
       startNextRound(room);
@@ -369,6 +384,37 @@ function unstickPhase(room: RoomState): void {
 }
 
 /** Moves to the next player's mini-game, or opens the shop once all have played. */
+/**
+ * Gives the next performer a clean copy of a whole-room game.
+ *
+ * These four keep their own state on the room, and it used to be cleared only
+ * between rounds. Inside a round — every turn of a Team Battle series, and any
+ * board round where a game came back after a gap — the next player inherited
+ * the last player's finished game: a reveal screen with a CONTINUE button on
+ * it, which they pressed and were scored for a game they never played.
+ */
+function freshRoomGame(room: RoomState, game: MiniGameId, performer: Player): void {
+  if (game === 'truth_or_bluff') {
+    room.truthBluffState = null;
+  } else if (game === 'story_builder') {
+    room.storyBuilderState = { prompt: '', story: [], currentPlayerIndex: 0, phase: 'prompting', votes: {} };
+  } else if (game === 'debate') {
+    room.debateState = { player1Id: '', player2Id: '', topic: '', side1: '', side2: '', phase: 'intro', votes: {} };
+  } else if (game === 'guess_the_voice') {
+    // The performer used to be left blank and nothing ever filled it in, so
+    // nobody was given the record button and every screen waited forever.
+    clearRoomClip(room.roomId);
+    room.guessTheVoiceState = {
+      performerId: performer.id,
+      prompt: GUESS_VOICE_LINES[Math.floor(Math.random() * GUESS_VOICE_LINES.length)],
+      audioBlobUrl: null,
+      clipAt: null,
+      phase: 'prompting',
+      votes: {},
+    };
+  }
+}
+
 function advanceRoundOrOpenShop(room: RoomState): void {
   const live = activePlayers(room);
   const played = new Set((room.roundResults ?? []).map((r) => r.playerId));
@@ -401,7 +447,15 @@ function advanceRoundOrOpenShop(room: RoomState): void {
     room.phase = miniGamePhase(game);
     room.socialRound = { targetPlayerId: next.id, reactions: [], judgeVotes: [] };
     room.liveState = null;
-    pushEvent(room, `${MINIGAME_ICONS[game]} ${next.name} is up — ${MINIGAME_LABELS[game]}`, 'system');
+    freshRoomGame(room, game, next);
+    pushEvent(
+      room,
+      // Guess the Voice is about not knowing who is speaking — no announcing it.
+      game === 'guess_the_voice'
+        ? `${MINIGAME_ICONS[game]} A mystery voice is up — ${MINIGAME_LABELS[game]}`
+        : `${MINIGAME_ICONS[game]} ${next.name} is up — ${MINIGAME_LABELS[game]}`,
+      'system'
+    );
     return;
   }
 
@@ -684,6 +738,8 @@ const ACTIVE_PLAYER_ACTIONS = new Set([
   'complete_solfege',
   'complete_truth_bluff',
   'complete_trap',
+  // Banks the active player's turn, so somebody else sending it skipped them.
+  'complete_team_battle',
   'trivia_answer',
   // Buzzing was open to anyone while answering was not, so a spectator who
   // buzzed moved the round to 'answering' and was then refused permission to
@@ -731,6 +787,7 @@ const SELF_PLAYER_ID_ACTIONS = new Set([
   'debate_reveal',
   'guess_voice_submit',
   'guess_voice_vote',
+  'guess_voice_reveal',
   'add_trap',
   'ai_master_respond',
   'ai_master_vote',
@@ -2767,25 +2824,30 @@ async function applyAction(
     case 'guess_voice_submit': {
       const state = room.guessTheVoiceState;
       if (!state) return NextResponse.json({ error: 'No round in progress' }, { status: 409 });
+      // Only the mystery voice records. This used to accept a recording, and a
+      // phase to jump to, from anyone in the room.
+      if (body.playerId !== state.performerId) {
+        return NextResponse.json({ error: 'You are not the mystery voice this round' }, { status: 403 });
+      }
 
       const clip = typeof body.audioBlobUrl === 'string' ? body.audioBlobUrl : '';
-      if (clip) {
-        // Held in server memory for the round, so an unbounded take is memory
-        // anyone in a room could fill. A party prompt is a few seconds.
-        if (clip.length > MAX_CLIP_CHARS) {
-          return NextResponse.json(
-            { error: 'That take is too long — keep it under about 10 seconds' },
-            { status: 413 }
-          );
-        }
-        // Held in memory for this round only — never written into the room
-        // document, which anyone with the code can read and nothing cleared.
-        state.clipAt = setRoomClip(roomId, clip);
-        state.audioBlobUrl = null;
-        if (body.playerId) state.performerId = String(body.playerId);
-        if (!body.phase) state.phase = 'playback';
+      if (!clip) return NextResponse.json({ error: 'No recording came through — try again' }, { status: 400 });
+      // Held in server memory for the round, so an unbounded take is memory
+      // anyone in a room could fill. A party prompt is a few seconds.
+      if (clip.length > MAX_CLIP_CHARS) {
+        return NextResponse.json(
+          { error: 'That take is too long — keep it under about 10 seconds' },
+          { status: 413 }
+        );
       }
-      if (body.phase) state.phase = body.phase;
+      // Held in memory for this round only — never written into the room
+      // document, which anyone with the code can read and nothing cleared.
+      state.clipAt = setRoomClip(roomId, clip);
+      state.audioBlobUrl = null;
+      state.votes = {};
+      // Straight to the vote. Nothing ever moved the round on from a separate
+      // "playback" step, so the room listened to the clip and then sat there.
+      state.phase = 'voting';
       return NextResponse.json({ room: await writeRoom(room) });
     }
 
@@ -2807,9 +2869,39 @@ async function applyAction(
       if (!voter || !guessed) {
         return NextResponse.json({ error: 'Unknown voter or guess' }, { status: 400 });
       }
+      if (voter.id === state.performerId) {
+        return NextResponse.json({ error: 'The mystery voice does not guess' }, { status: 403 });
+      }
+      if (guessed.id === voter.id) {
+        return NextResponse.json({ error: 'It was not you — guess somebody else' }, { status: 400 });
+      }
+      if (state.phase !== 'voting') {
+        return NextResponse.json({ error: 'Guessing is closed' }, { status: 409 });
+      }
 
       state.votes ??= {};
       state.votes[voter.id] = guessed.id;
+
+      // Reveal once everybody who can guess has, so the room is not left
+      // waiting on a tap nobody knows they have to make.
+      const guessers = presentPlayers(room).filter((p) => p.id !== state.performerId);
+      if (guessers.every((p) => p.id in state.votes!)) {
+        state.phase = 'reveal';
+      }
+      return NextResponse.json({ room: await writeRoom(room) });
+    }
+
+    /** The mystery voice closes the guessing early — for a guesser who wandered off. */
+    case 'guess_voice_reveal': {
+      const state = room.guessTheVoiceState;
+      if (!state) return NextResponse.json({ error: 'No round in progress' }, { status: 409 });
+      if (body.playerId !== state.performerId) {
+        return NextResponse.json({ error: 'Only the mystery voice can end the guessing' }, { status: 403 });
+      }
+      if (state.phase !== 'voting') {
+        return NextResponse.json({ error: 'Nothing to reveal yet' }, { status: 409 });
+      }
+      state.phase = 'reveal';
       return NextResponse.json({ room: await writeRoom(room) });
     }
 
@@ -3077,6 +3169,25 @@ async function applyAction(
      * other mini-game and lets the series decide whether anything follows.
      */
     case 'complete_team_battle': {
+      // Bank the turn before moving on. This never recorded one, so the series
+      // looked for the first player without a result, found the same debater
+      // again, and sent them straight back into the debate — forever. Debate
+      // finishes through complete_voice_turn now; this stays for older clients.
+      const active = room.players[room.activePlayerIndex];
+      if (active && !(room.roundResults ?? []).some((r) => r.playerId === active.id)) {
+        room.roundResults = [
+          ...(room.roundResults ?? []),
+          {
+            playerId: active.id,
+            playerName: active.name,
+            game: room.currentMiniGame ?? 'debate',
+            pointsEarned: 0,
+            performance: 0,
+            steps: 0,
+            rolled: false,
+          },
+        ];
+      }
       advanceRoundOrOpenShop(room);
       return NextResponse.json({ room: await writeRoom(room) });
     }
@@ -4401,6 +4512,7 @@ async function applyAction(
       me.lastVisible = body.visible !== false;
       if (wasAway) {
         me.connected = true;
+        delete me.awayAt;
         pushEvent(room, `🔌 ${me.name} reconnected`, 'system');
       }
       prunePresence(room);
@@ -4430,6 +4542,10 @@ async function applyAction(
       if (me && me.connected !== false) {
         me.connected = false;
         me.lastSeen = 0;
+        // Sent on every page unload, a refresh included. The grace period is
+        // what tells the two apart: the next heartbeat clears it, and if none
+        // arrives prunePresence hands their turn on.
+        me.awayAt = Date.now();
         unstickPhase(room);
       }
       return NextResponse.json({ room: await writeRoom(room) });

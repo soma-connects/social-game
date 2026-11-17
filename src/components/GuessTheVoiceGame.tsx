@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { RoomState, Player, GuessTheVoiceState } from '@/lib/types';
@@ -80,7 +80,24 @@ export default function GuessTheVoiceGame({
     }
   }, [isPerformer, localPhase, state?.prompt]);
 
+  /** Set while the mic is being opened, so a second tap cannot open a second recorder. */
+  const startingRef = useRef(false);
+  const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [recordError, setRecordError] = useState<string | null>(null);
+
+  /**
+   * Tap to start, tap to stop.
+   *
+   * This was hold-to-record on mousedown/touchstart. On a phone the first press
+   * opens the permission prompt; letting go of the button to answer it fired
+   * "stop" before anything had started, and the recorder then began with
+   * nobody holding it — recording until the page closed. A phone also fires
+   * mousedown after touchstart, which opened a second recorder on top.
+   */
   const startRecording = async () => {
+    if (startingRef.current || mediaRecorderRef.current?.state === 'recording') return;
+    startingRef.current = true;
+    setRecordError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
@@ -92,36 +109,51 @@ export default function GuessTheVoiceGame({
       };
 
       mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        stream.getTracks().forEach((track) => track.stop());
+        const audioBlob = new Blob(chunksRef.current, { type: mediaRecorder.mimeType || 'audio/webm' });
+        if (audioBlob.size === 0) {
+          setRecordError('Nothing was recorded — tap the mic and try again.');
+          return;
+        }
         const reader = new FileReader();
-        reader.readAsDataURL(audioBlob);
         reader.onloadend = async () => {
-          const base64Audio = reader.result as string;
-          // Send to server
-          await roomStore.send(roomId, { 
-              action: 'guess_voice_submit', 
-              playerId: myPlayer.id,
-              audioBlobUrl: base64Audio
-            });
+          const res = await roomStore.send(roomId, {
+            action: 'guess_voice_submit',
+            playerId: myPlayer.id,
+            audioBlobUrl: reader.result as string,
+          });
+          if (res.error) setRecordError(res.error);
         };
-        // Stop all tracks
-        stream.getTracks().forEach(track => track.stop());
+        reader.readAsDataURL(audioBlob);
       };
 
       mediaRecorder.start();
       setIsRecording(true);
+      // The server refuses long takes, so stop before reaching that.
+      stopTimerRef.current = setTimeout(stopRecording, 10_000);
     } catch (err) {
-      console.error("Microphone access denied or failed", err);
+      console.error('Microphone access denied or failed', err);
+      setRecordError('Could not open your microphone. Allow it in the browser and try again.');
+    } finally {
+      startingRef.current = false;
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      setLocalPhase('playback');
-    }
+    if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+    stopTimerRef.current = null;
+    if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
+    setIsRecording(false);
   };
+
+  // Never leave the mic open behind an unmounted round.
+  useEffect(
+    () => () => {
+      if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+      if (mediaRecorderRef.current?.state === 'recording') mediaRecorderRef.current.stop();
+    },
+    []
+  );
 
   const playDisguisedAudio = () => {
     if (clipUrl) {
@@ -157,7 +189,9 @@ export default function GuessTheVoiceGame({
     roomStore.completeMiniGame(roomId, 'guess_the_voice', reward);
   };
 
-  if (!state) return null;
+  if (!state) {
+    return <div className="p-8 text-center text-white/60">Setting up the round…</div>;
+  }
 
   return (
     <div className="flex flex-col h-full bg-slate-900/50 backdrop-blur-md text-white rounded-3xl p-4 sm:p-6 shadow-2xl relative overflow-hidden border border-white/5">
@@ -202,10 +236,7 @@ export default function GuessTheVoiceGame({
               </div>
             ) : (
               <button
-                onMouseDown={startRecording}
-                onMouseUp={stopRecording}
-                onTouchStart={startRecording}
-                onTouchEnd={stopRecording}
+                onClick={isRecording ? stopRecording : startRecording}
                 className={`w-32 h-32 rounded-full flex flex-col items-center justify-center gap-2 mx-auto transition-all ${
                   isRecording 
                     ? 'bg-red-500 shadow-[0_0_40px_rgba(239,68,68,0.6)] animate-pulse' 
@@ -215,15 +246,20 @@ export default function GuessTheVoiceGame({
                 {isRecording ? (
                   <>
                     <Square className="w-10 h-10 text-white fill-white" />
-                    <span className="font-bold">Release to Stop</span>
+                    <span className="font-bold">Tap to stop</span>
                   </>
                 ) : (
                   <>
                     <Mic className="w-10 h-10 text-white" />
-                    <span className="font-bold">Hold to Record</span>
+                    <span className="font-bold">Tap to record</span>
                   </>
                 )}
               </button>
+            )}
+            {recordError && (
+              <p className="text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-2 max-w-sm mx-auto">
+                {recordError}
+              </p>
             )}
           </motion.div>
         )}
@@ -282,9 +318,18 @@ export default function GuessTheVoiceGame({
             )}
             
             {localPhase === 'voting' && isPerformer && (
-              <div className="p-6 bg-white/5 rounded-2xl border border-white/10 text-center">
-                <Eye className="w-8 h-8 text-white/40 mx-auto mb-3" />
-                <div className="text-4xl">{myPlayer?.avatar?.emoji || '👤'}</div><p className="text-white/60">Watch them try to guess your voice!</p>
+              <div className="p-6 bg-white/5 rounded-2xl border border-white/10 text-center space-y-3">
+                <Eye className="w-8 h-8 text-white/40 mx-auto" />
+                <p className="text-white/60">Watch them try to guess your voice!</p>
+                <p className="text-xs text-white/40">
+                  {Object.keys(state.votes ?? {}).length} guess{Object.keys(state.votes ?? {}).length === 1 ? '' : 'es'} in — it reveals itself once everyone has guessed.
+                </p>
+                <button
+                  onClick={() => void roomStore.send(roomId, { action: 'guess_voice_reveal' })}
+                  className="px-5 py-2 rounded-xl bg-white/10 border border-white/20 text-sm font-bold hover:bg-white/20"
+                >
+                  Reveal now
+                </button>
               </div>
             )}
           </motion.div>

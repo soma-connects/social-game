@@ -263,3 +263,39 @@ describe('a wait on the board that nobody answers', () => {
     expect(room(roomId).roundResults.find((r: any) => r.playerId === host.id).steps).toBe(5);
   });
 });
+
+describe('a page reload in the middle of a match', () => {
+  it('keeps the turn of a player whose tab reloads', async () => {
+    const { roomId, host, ada } = await boardMatch();
+    expect(room(roomId).players[room(roomId).activePlayerIndex].id).toBe(host.id);
+
+    // pagehide fires on every reload, and another player's beat lands meanwhile.
+    await call(roomId, { action: 'mark_away' }, host);
+    const r = room(roomId);
+    r.players.find((p: any) => p.id === ada.id).lastSeen = 0; // forces Ada's beat to write and prune
+    store.rooms.set(roomId, r);
+    await call(roomId, { action: 'heartbeat' }, ada);
+    expect(room(roomId).players[room(roomId).activePlayerIndex].id).toBe(host.id);
+    expect(room(roomId).hostId).toBe(host.id);
+
+    // The reloaded page beats again and everything is as it was.
+    await call(roomId, { action: 'heartbeat' }, host);
+    expect(player(roomId, host.id).connected).toBe(true);
+    expect(player(roomId, host.id).awayAt).toBeUndefined();
+    expect(room(roomId).players[room(roomId).activePlayerIndex].id).toBe(host.id);
+  });
+
+  it('moves the room on once a closed tab does not come back', async () => {
+    const { roomId, host, ada } = await boardMatch();
+    await call(roomId, { action: 'mark_away' }, host);
+    const r = room(roomId);
+    r.players.find((p: any) => p.id === host.id).awayAt -= 60_000;
+    r.players.find((p: any) => p.id === ada.id).lastSeen = 0;
+    store.rooms.set(roomId, r);
+
+    await call(roomId, { action: 'heartbeat' }, ada);
+
+    expect(room(roomId).players[room(roomId).activePlayerIndex].id).toBe(ada.id);
+    expect(room(roomId).hostId).toBe(ada.id);
+  });
+});

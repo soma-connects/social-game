@@ -633,15 +633,19 @@ export default function TruthOrBluffGame({
           </div>
         </motion.div>
 
-        <motion.button
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 4 }}
-          onClick={handleContinue}
-          className="mt-4 px-12 py-4 bg-gradient-to-r from-partyPink to-purple-600 hover:from-partyPink/90 hover:to-purple-500 text-white font-black rounded-full shadow-xl shadow-partyPink/20 transform hover:scale-105 active:scale-95 transition-all text-xl uppercase tracking-widest"
-        >
-          CONTINUE
-        </motion.button>
+        {isMyTurn ? (
+          <motion.button
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 4 }}
+            onClick={handleContinue}
+            className="mt-4 px-12 py-4 bg-gradient-to-r from-partyPink to-purple-600 hover:from-partyPink/90 hover:to-purple-500 text-white font-black rounded-full shadow-xl shadow-partyPink/20 transform hover:scale-105 active:scale-95 transition-all text-xl uppercase tracking-widest"
+          >
+            CONTINUE
+          </motion.button>
+        ) : (
+          <p className="mt-4 text-sm text-white/60 font-bold">Waiting for {activePlayer?.name ?? 'them'} to continue…</p>
+        )}
       </motion.div>
     );
   };

@@ -51,6 +51,13 @@ export type Player = {
   /** Set when they left on purpose, or were dropped for going quiet. */
   connected?: boolean;
   /**
+   * Epoch ms their tab said it was closing, while they are still within the
+   * grace period for coming back. A refresh sends exactly the same signal as a
+   * closed tab, so for a few seconds the room holds their turn, their place in
+   * the roll order and the host role instead of handing them on.
+   */
+  awayAt?: number;
+  /**
    * Set on someone who joined while a match was already being played.
    *
    * They watch first instead of being dropped into a turn they know nothing

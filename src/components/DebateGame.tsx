@@ -371,9 +371,12 @@ export default function DebateGame({
             await roomStore.send(roomId, { action: 'complete_trap', coinsLost: 0 });
           } catch (e) {}
         } else if (room.roomType === 'team_battle') {
-          try {
-            await roomStore.send(roomId, { action: 'complete_team_battle' });
-          } catch (e) {}
+          // Banked like every other game, so the crew is credited and the
+          // series moves on to the next performer. Winning the room scores
+          // full marks, a split room half, and losing still something for
+          // standing up and arguing.
+          const iWon = winnerId !== null && (winnerId === 1 ? amIPlayer1 : amIPlayer2);
+          roomStore.completeMiniGame(roomId, 'debate', winnerId === null ? 50 : iWon ? 100 : 20);
         } else {
           roomStore.completeMiniGame(roomId, 'debate', 100);
         }

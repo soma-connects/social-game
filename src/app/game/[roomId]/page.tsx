@@ -630,7 +630,7 @@ export default function GameRoomPage() {
           onLeaveGame={handleLeaveGame}
           onEndMatch={() => roomStore.endMatch(roomId)}
           canEndMatch={myPlayer.isHost && room.phase !== 'lobby'}
-          showThemeSelector={chrome.themes}
+          showThemeSelector={chrome.themes && myPlayer.isHost}
           onOpenGuide={guide.show}
         />
       </div>
@@ -1173,7 +1173,7 @@ export default function GameRoomPage() {
         open={showBoardActions && isImmersiveBoard}
         roomId={roomId}
         currentTheme={currentTheme}
-        showThemeSelector={chrome.themes}
+        showThemeSelector={chrome.themes && myPlayer.isHost}
         showInventory={chrome.inventory}
         inventory={myPlayer.inventory}
         isMyTurn={itemsUsable}

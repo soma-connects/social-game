@@ -14,7 +14,9 @@ interface TeamBattleGameSelectProps {
 
 export default function TeamBattleGameSelect({ room, myPlayerId }: TeamBattleGameSelectProps) {
   const isHost = room.hostId === myPlayerId;
-  const [selectedGames, setSelectedGames] = useState<MiniGameId[]>(MINI_GAMES.slice(0, 3).map((g) => g.id));
+  // Starts empty. Three games came pre-ticked, often below the fold, so tapping
+  // the game you wanted could turn one of them off instead.
+  const [selectedGames, setSelectedGames] = useState<MiniGameId[]>([]);
 
   const toggleGame = (gameId: MiniGameId) => {
     setSelectedGames(prev => 
@@ -50,7 +52,9 @@ export default function TeamBattleGameSelect({ room, myPlayerId }: TeamBattleGam
               onClick={() => isHost && toggleGame(gameInfo.id)}
               disabled={!isHost}
               className={`text-left p-4 rounded-2xl border transition-all ${
-                isSelected 
+                // The pick lives on the host's screen only, so guests are not
+                // shown a highlight that has nothing to do with the host's draft.
+                isSelected && isHost
                   ? 'bg-white/10 border-partyYellow shadow-[0_0_15px_rgba(255,236,72,0.3)]' 
                   : 'bg-black/40 border-white/10 opacity-70 hover:opacity-100 hover:border-white/30'
               }`}
@@ -71,9 +75,11 @@ export default function TeamBattleGameSelect({ room, myPlayerId }: TeamBattleGam
       </div>
 
       <div className="flex flex-col items-center justify-center pt-8 border-t border-white/10">
-        <div className="text-sm font-bold text-gray-300 mb-4 uppercase tracking-widest">
-          Series Length: <span className="text-partyYellow">{selectedGames.length} Rounds</span>
-        </div>
+        {isHost && (
+          <div className="text-sm font-bold text-gray-300 mb-4 uppercase tracking-widest">
+            Series Length: <span className="text-partyYellow">{selectedGames.length} Rounds</span>
+          </div>
+        )}
         
         {isHost ? (
           <button

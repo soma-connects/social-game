@@ -199,3 +199,16 @@ describe('Trivia in a series', () => {
     expect(room(roomId).triviaState ?? null).toBeNull();
   });
 });
+
+describe('Trivia scoring', () => {
+  it('banks nothing for a wrong answer, whatever the phone claims', async () => {
+    const { roomId, players } = await series('trivia_showdown');
+    const first = active(roomId);
+    room(roomId).triviaState = { question: 'Q?', phase: 'reveal', winnerId: null };
+    const before = first.score;
+
+    await call(roomId, { action: 'complete_voice_turn', pointsEarned: 100 }, players[first.id]);
+
+    expect(room(roomId).players.find((p: any) => p.id === first.id).score).toBe(before);
+  });
+});

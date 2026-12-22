@@ -3405,7 +3405,14 @@ async function applyAction(
       const game: MiniGameId = room.currentMiniGame ?? 'voice_arena';
       // The round is banked, so its recording has served its purpose.
       if (game === 'guess_the_voice') clearRoomClip(roomId);
-      const basePoints = Math.max(0, Number(body.pointsEarned) || 0);
+      // Trivia is graded here, on the server, so its score is too: the client's
+      // figure used to be banked as sent, right answer or not.
+      const basePoints =
+        game === 'trivia_showdown'
+          ? room.triviaState?.phase === 'reveal' && room.triviaState.winnerId === active.id
+            ? 100
+            : 0
+          : Math.max(0, Number(body.pointsEarned) || 0);
       const socialRound = room.socialRound?.targetPlayerId === active.id ? room.socialRound : null;
       const reactionBonus = sumReactionBonus(socialRound?.reactions ?? []);
       const passVotes = socialRound?.judgeVotes.filter((vote) => vote.vote === 'pass').length ?? 0;

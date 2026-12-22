@@ -279,3 +279,36 @@ describe('banking a mini-game', () => {
     expect(room(roomId).phase).toBe('powerup_shop');
   });
 });
+
+describe('ending a room vote', () => {
+  it('applies a sudden-death setback once, however many phones ask', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    const r = room(roomId);
+    r.phase = 'debate';
+    r.players.find((p: any) => p.id === people[0].id).boardPosition = 10;
+    r.debateState = { player1Id: people[0].id, player2Id: people[1].id, topic: 't', side1: 'For', side2: 'Against', phase: 'voting', votes: {}, source: 'trap' };
+    store.rooms.set(roomId, r);
+
+    expect((await call(roomId, { action: 'debate_reveal' }, people[0])).status).toBe(200);
+    const after = room(roomId).players.find((p: any) => p.id === people[0].id).boardPosition;
+    expect((await call(roomId, { action: 'debate_reveal' }, people[1])).status).toBe(200);
+
+    expect(room(roomId).players.find((p: any) => p.id === people[0].id).boardPosition).toBe(after);
+  });
+
+  it('takes Truth or Bluff votes only while open and never from the bluffer', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo']);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    const r = room(roomId);
+    r.phase = 'truth_or_bluff';
+    r.truthBluffState = { performerId: people[0].id, prompt: 'p', claims: ['a', 'b'], votes: {}, phase: 'voting' };
+    store.rooms.set(roomId, r);
+
+    expect((await call(roomId, { action: 'truth_bluff_vote', voteIndex: 1 }, people[0])).status).toBe(403);
+    expect((await call(roomId, { action: 'truth_bluff_vote', voteIndex: 7 }, people[1])).status).toBe(400);
+    expect((await call(roomId, { action: 'truth_bluff_vote', voteIndex: 1 }, people[1])).status).toBe(200);
+    await call(roomId, { action: 'truth_bluff_reveal' }, people[0]);
+    expect((await call(roomId, { action: 'truth_bluff_vote', voteIndex: 0 }, people[2])).status).toBe(409);
+  });
+});

@@ -224,7 +224,7 @@ export default function RoadmapBoard({ room, activePlayer, canRoll, onNextTurn, 
       <div className="absolute bottom-10 right-1/4 w-80 h-80 bg-partyYellow/15 blur-3xl rounded-full pointer-events-none" />
 
       {/* Board Background Music */}
-      <BackgroundMusic screen="board" />
+      <BackgroundMusic screen="board" raised />
 
       {/* Whose turn it is, and how long they have left. Without the clock the
           room has no idea whether to wait or whether the game has stalled. */}

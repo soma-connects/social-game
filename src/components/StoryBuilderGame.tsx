@@ -5,6 +5,8 @@ import { RoomState, Player, StoryBuilderState } from '@/lib/types';
 import { aiGameMaster } from '@/lib/aiGameMaster';
 import { speechEngine } from '@/lib/speechService';
 import { roomStore } from '@/lib/roomStore';
+import { STORY_STARTERS } from '@/lib/gameContent';
+import { useRevealWhenDue } from '@/hooks/useRevealWhenDue';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, Send, Sparkles, CheckCircle2 } from 'lucide-react';
 import { micStream } from '@/lib/micStream';
@@ -48,7 +50,7 @@ export default function StoryBuilderGame({
   useEffect(() => {
     if (isMyTurn && localPhase === 'prompting' && !promptText) {
       // The active player generates the prompt
-      const prompt = aiGameMaster.getRandomChallenge('story_builder');
+      const prompt = { text: STORY_STARTERS[Math.floor(Math.random() * STORY_STARTERS.length)] };
       setPromptText(prompt.text);
       // Wait for user to trigger start, or just start it automatically on server
     }
@@ -61,7 +63,6 @@ export default function StoryBuilderGame({
         setTimeLeft((prev) => {
           if (prev <= 1) {
             clearInterval(timer);
-            if (isMyTurn) handleReveal();
             return 0;
           }
           return prev - 1;
@@ -78,6 +79,8 @@ export default function StoryBuilderGame({
       console.error(e);
     }
   };
+
+  useRevealWhenDue(localPhase === 'voting' && timeLeft === 0, isMyTurn, handleReveal);
 
   const handleStartGame = async () => {
     try {

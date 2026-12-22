@@ -359,6 +359,26 @@ export const DARES = NOLLYWOOD_DARES;
  * Deliberately bland and the same for everybody: the room is meant to guess
  * from the voice, not from who would say it.
  */
+/**
+ * Opening lines for Story Builder — the first sentence of a story the room
+ * carries on. It used to borrow a random host prompt from any game, so a story
+ * could open on a debate question or a dare.
+ */
+export const STORY_STARTERS = [
+  'The danfo driver took a wrong turn and ended up on the moon.',
+  'Nobody expected the wedding cake to start talking.',
+  'At exactly midnight, every phone in Lagos rang at once.',
+  'The goat walked into the bank and asked for a loan.',
+  'Grandma\'s secret recipe turned out to be a treasure map.',
+  'The power came back on, and the fridge had a confession to make.',
+  'A stranger at the bus stop said, "You are not supposed to be here yet."',
+  'The class trip to the zoo went wrong the moment the parrot learned our names.',
+  'On the first day of the new job, the boss was a cat.',
+  'The suya man refused to sell to anyone wearing red, and today we found out why.',
+  'We found a door in the back of the wardrobe that led to 1995.',
+  'The aliens landed, looked around, and asked for jollof.',
+];
+
 export const GUESS_VOICE_LINES = [
   'The quick brown fox jumps over the lazy dog',
   'Please mind the gap between the train and the platform',

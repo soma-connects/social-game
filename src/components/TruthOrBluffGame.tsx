@@ -6,6 +6,7 @@ import { aiGameMaster } from '@/lib/aiGameMaster';
 import { speechEngine } from '@/lib/speechService';
 import { audioSFX } from '@/lib/audioFeedback';
 import { roomStore } from '@/lib/roomStore';
+import { useRevealWhenDue } from '@/hooks/useRevealWhenDue';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, MicOff, Send, Vote, Eye, Sparkles, Clock, CheckCircle2, XCircle, Volume2, Radio } from 'lucide-react';
 import { micStream } from '@/lib/micStream';
@@ -73,9 +74,6 @@ export default function TruthOrBluffGame({
         setTimeLeft((prev) => {
           if (prev <= 1) {
             clearInterval(timer);
-            if (isMyTurn) {
-              handleReveal();
-            }
             return 0;
           }
           return prev - 1;
@@ -92,6 +90,8 @@ export default function TruthOrBluffGame({
       console.error(e);
     }
   };
+
+  useRevealWhenDue(localPhase === 'voting' && timeLeft === 0, isMyTurn, handleReveal);
 
   const handleStartSpeaking = () => {
     setLocalPhase('speaking');

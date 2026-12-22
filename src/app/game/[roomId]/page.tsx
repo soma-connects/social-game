@@ -327,7 +327,13 @@ export default function GameRoomPage() {
   // ------------------------------------------------------------- guest join
 
   if (!myPlayer) {
-    const isFull = room.players.length >= MAX_PLAYERS;
+    // In the lobby the server hands a departed player's seat to whoever is at
+    // the door, so count only the people still here — counting everyone said
+    // "full" to a newcomer the server would have let in.
+    const isFull =
+      room.phase === 'lobby'
+        ? room.players.filter((p) => p.connected !== false || p.isLocal).length >= MAX_PLAYERS
+        : room.players.length >= MAX_PLAYERS;
     const hostName = room.players.find((p) => p.isHost)?.name || room.players[0]?.name || 'The host';
     // Said before they join, not discovered after: someone arriving mid-match
     // watches until the next round or match. See latecomers.ts.
@@ -453,8 +459,13 @@ export default function GameRoomPage() {
     }
   })();
   const WATCHING_LEVEL = 0.5;
-  const music: { screen: 'mini_game' | 'asteroid_defense'; level: number } | null = (() => {
+  const music: { screen: 'mini_game' | 'asteroid_defense' | 'team_battle'; level: number } | null = (() => {
     switch (room.phase) {
+      // The Team Battle intro plays the crew track itself; the draft and the
+      // final recap carry it on rather than going silent.
+      case 'team_battle_select':
+      case 'team_battle_recap':
+        return { screen: 'team_battle', level: 1 };
       case 'powerup_shop':
       case 'roast_intermission':
       case 'truth_or_dare_round':
@@ -989,6 +1000,8 @@ export default function GameRoomPage() {
                   <div className="bg-slate-900 border border-partyYellow rounded-3xl p-6 max-w-md w-full text-center space-y-6 shadow-2xl">
                     <Map className="w-12 h-12 text-partyYellow mx-auto animate-bounce" />
                     <h2 className="text-2xl font-black text-white">FORK IN THE ROAD!</h2>
+                    {/* This card covers the board's own clock. */}
+                    <ForkClock deadline={room.rollDeadline ?? null} />
                     {isMyTurn ? (
                       <>
                         <p className="text-gray-300">Choose your path wisely to proceed.</p>
@@ -1022,7 +1035,7 @@ export default function GameRoomPage() {
                               >
                                 <span>{isRisky ? '💀 RISKY PATH' : '🌱 SAFER PATH'}</span>
                                 <span className="opacity-80 text-xs text-right">
-                                  {FORK_TILE_NAMES[node.type] ?? 'Tile'} #{landmark + 1}
+                                  {FORK_TILE_NAMES[node.type] ?? 'Tile'} #{landmark}
                                   <span className="block opacity-70">{steps} space{steps === 1 ? '' : 's'} away</span>
                                 </span>
                               </button>
@@ -1517,6 +1530,22 @@ function BoardPeek({
         </div>
       )}
     </div>
+  );
+}
+
+/** Seconds left to choose a path, shown on the fork card. */
+function ForkClock({ deadline }: { deadline: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!deadline) return null;
+  const left = Math.max(0, Math.ceil((deadline - now) / 1000));
+  return (
+    <p className={`text-sm font-black font-mono ${left <= 10 ? 'text-red-300 animate-pulse' : 'text-gray-300'}`}>
+      {left}s to choose — then the first path is taken for you
+    </p>
   );
 }
 

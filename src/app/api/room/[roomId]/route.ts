@@ -2723,10 +2723,21 @@ async function applyAction(
     }
 
     case 'truth_bluff_vote': {
-      if (room.truthBluffState) {
-        if (!room.truthBluffState.votes) room.truthBluffState.votes = {};
-        room.truthBluffState.votes[body.playerId] = body.voteIndex;
+      const state = room.truthBluffState;
+      // Only while the vote is open, never from the bluffer, and only for a
+      // claim that exists. Votes used to land after the reveal too.
+      if (!state || state.phase !== 'voting') {
+        return NextResponse.json({ error: 'Voting is closed' }, { status: 409 });
       }
+      if (body.playerId === state.performerId) {
+        return NextResponse.json({ error: 'You cannot vote on your own claims' }, { status: 403 });
+      }
+      const voteIndex = Number(body.voteIndex);
+      if (!Number.isInteger(voteIndex) || voteIndex < 0 || voteIndex >= state.claims.length) {
+        return NextResponse.json({ error: 'Pick one of the statements' }, { status: 400 });
+      }
+      state.votes ??= {};
+      state.votes[body.playerId] = voteIndex;
       return NextResponse.json({ room: await writeRoom(room) });
     }
 
@@ -2799,6 +2810,10 @@ async function applyAction(
     case 'story_builder_reveal': {
       const state = room.storyBuilderState;
       if (!state) return NextResponse.json({ error: 'No story in progress' }, { status: 409 });
+      // Sent by every phone once the vote clock runs out, until one lands —
+      // so a repeat is a no-op, not a second set of memories banked.
+      if (state.phase === 'reveal') return NextResponse.json({ room });
+      if (state.phase !== 'voting') return NextResponse.json({ error: 'Nothing to reveal yet' }, { status: 409 });
 
       state.phase = 'reveal';
       state.revealedAt = Date.now();
@@ -2905,6 +2920,10 @@ async function applyAction(
     case 'debate_reveal': {
       const state = room.debateState;
       if (!state) return NextResponse.json({ error: 'No debate in progress' }, { status: 409 });
+      // Repeats are expected (see useRevealWhenDue) and must not apply a
+      // sudden-death setback twice.
+      if (state.phase === 'reveal') return NextResponse.json({ room });
+      if (state.phase !== 'voting') return NextResponse.json({ error: 'Nothing to reveal yet' }, { status: 409 });
 
       state.phase = 'reveal';
       state.revealedAt = Date.now();
@@ -3027,6 +3046,10 @@ async function applyAction(
     }
 
     case 'truth_bluff_reveal': {
+      if (room.truthBluffState?.phase === 'reveal') return NextResponse.json({ room });
+      if (room.truthBluffState && room.truthBluffState.phase !== 'voting') {
+        return NextResponse.json({ error: 'Nothing to reveal yet' }, { status: 409 });
+      }
       if (room.truthBluffState) {
         const secrets = await readSecrets(roomId);
         const lieIndex = secrets.lieIndex ?? null;

@@ -524,13 +524,13 @@ export default function VoiceGameController({ room, activePlayer, onCompleteTurn
           <div className="p-6 rounded-2xl bg-emerald-500/20 border border-emerald-500 text-center space-y-3 animate-fadeIn">
             <CheckCircle2 className="w-14 h-14 text-emerald-400 mx-auto animate-bounce" />
             <h3 className="text-3xl font-black text-white">{reactionMsg}</h3>
-            <p className="text-base font-extrabold text-partyYellow">+{scoreEarned} ROADMAP POINTS AWARDED!</p>
+            <p className="text-base font-extrabold text-partyYellow">+{scoreEarned} POINTS AWARDED!</p>
 
             <button
               onClick={() => onCompleteTurn(scoreEarned)}
               className="w-full bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-base py-4 rounded-2xl flex items-center justify-center gap-2 transition-all shadow-xl"
             >
-              <span>PROCEED TO ROADMAP BOARD</span>
+              <span>CONTINUE</span>
               <ArrowRight className="w-5 h-5" />
             </button>
           </div>
@@ -549,7 +549,7 @@ export default function VoiceGameController({ room, activePlayer, onCompleteTurn
               onClick={() => onCompleteTurn(0)}
               className="w-full bg-gray-700 hover:bg-gray-600 text-white font-black text-base py-4 rounded-2xl flex items-center justify-center gap-2 transition-all shadow-lg"
             >
-              <span>CONTINUE TO ROADMAP BOARD</span>
+              <span>CONTINUE</span>
               <ArrowRight className="w-5 h-5" />
             </button>
           </div>

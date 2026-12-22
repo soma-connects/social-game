@@ -927,7 +927,7 @@ export default function PitchBirdCanvas({ player, roomId, onComplete }: PitchBir
                 onClick={handleFinish}
                 className="bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-base px-8 py-3.5 rounded-2xl transition-all shadow-xl"
               >
-                CONTINUE TO ROADMAP →
+                CONTINUE →
               </button>
             </div>
           </div>

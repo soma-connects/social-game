@@ -5,6 +5,8 @@ import { RoomState, Player, DebateState } from '@/lib/types';
 import { aiGameMaster } from '@/lib/aiGameMaster';
 import { speechEngine } from '@/lib/speechService';
 import { roomStore } from '@/lib/roomStore';
+import { DUEL_TOPICS } from '@/lib/gameContent';
+import { useRevealWhenDue } from '@/hooks/useRevealWhenDue';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, Send, Sparkles } from 'lucide-react';
 import { micStream } from '@/lib/micStream';
@@ -48,7 +50,9 @@ export default function DebateGame({
 
   useEffect(() => {
     if (isMyTurn && localPhase === 'intro' && !topic) {
-      const prompt = aiGameMaster.getRandomChallenge('debate');
+      // The duel list, not the host's prompt pool: that has three debate
+      // topics, and once a phone had used them it served dares instead.
+      const prompt = { text: DUEL_TOPICS[Math.floor(Math.random() * DUEL_TOPICS.length)] };
       setTopic(prompt.text);
       // Determine players for side1 and side2. 
       // Typically the backend sets this, but for now we'll just show the generated challenge if it has sides
@@ -64,7 +68,6 @@ export default function DebateGame({
         setTimeLeft((prev) => {
           if (prev <= 1) {
             clearInterval(timer);
-            if (isMyTurn) handleReveal();
             return 0;
           }
           return prev - 1;
@@ -79,6 +82,8 @@ export default function DebateGame({
       await roomStore.send(roomId, { action: 'debate_reveal', playerId: myPlayer.id });
     } catch (e) {}
   };
+
+  useRevealWhenDue(localPhase === 'voting' && timeLeft === 0, isMyTurn, handleReveal);
 
   const handleStartGame = async () => {
     try {

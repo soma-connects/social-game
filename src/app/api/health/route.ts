@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { adminDb, describeCredentialSource } from '@/lib/firebase/server';
 import { callerKey, consume } from '@/lib/server/rateLimit';
+import { callStateBackend } from '@/lib/server/callState';
+import { redisPipeline } from '@/lib/server/redis';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +44,9 @@ export async function GET(request: Request) {
       privateKeyLooksValid: config.privateKeyLooksValid,
     },
     firestore: { reachable: false, database: 'default', error: null as string | null },
+    // Not part of `ok`: without it the game still runs and only voice calls
+    // suffer. 'memory' on the live site means calls will not connect reliably.
+    voiceRelay: { store: callStateBackend(), reachable: true, error: null as string | null },
     gemini: { keyPresent: !!process.env.GEMINI_API_KEY },
   };
 
@@ -55,6 +60,15 @@ export async function GET(request: Request) {
     report.ok = true;
   } catch (error) {
     report.firestore.error = error instanceof Error ? error.message : String(error);
+  }
+
+  if (report.voiceRelay.store === 'redis') {
+    try {
+      await redisPipeline([['PING']]);
+    } catch (error) {
+      report.voiceRelay.reachable = false;
+      report.voiceRelay.error = error instanceof Error ? error.message : String(error);
+    }
   }
 
   return NextResponse.json(report, { status: report.ok ? 200 : 503 });

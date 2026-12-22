@@ -11,8 +11,18 @@
 import { micStream, MicError } from './micStream';
 import { roomStore } from './roomStore';
 import { appCheckHeaders } from './firebase/client';
+import { CONNECTING_POLL_MS, nextPollDelay } from './voicePoll';
 
-const SIGNAL_POLL_MS = 1000;
+/** Gives up on a signalling request, so one stuck request cannot stall the call. */
+const SIGNAL_TIMEOUT_MS = 8000;
+/** Candidates arrive in a burst; waiting this long sends them as one request. */
+const ICE_BATCH_MS = 150;
+/** Tries per batch before giving up; the re-offer logic then starts over. */
+const MAX_SEND_ATTEMPTS = 3;
+/** Failed polls in a row before the player is told. One is just a mobile network. */
+const RELAY_FAILURES_BEFORE_ERROR = 2;
+const RELAY_ERROR =
+  'The voice call cannot reach the game server, so players may not hear each other yet. Retrying…';
 
 /** How often to measure whether outbound audio is actually moving, per peer. */
 const OUTBOUND_CHECK_MS = 4000;
@@ -123,8 +133,8 @@ interface Peer {
    * be retried instead of sitting half-open forever.
    */
   lastOfferAt?: number;
-  /** Consecutive polls this peer has been missing from the call roster. */
-  missedPresence: number;
+  /** When this peer was first found missing from the call roster. */
+  missingSince?: number;
   /** outbound-rtp bytesSent as of the last stats check, to detect real growth. */
   lastOutboundBytes?: number;
   /**
@@ -141,14 +151,13 @@ interface Peer {
 }
 
 /**
- * Polls a peer may be absent from the call roster before being torn down.
+ * How long a peer may be absent from the call roster before being torn down.
  *
- * Presence is a 6s server-side window refreshed by each poll, so a single
- * missed or slow request is normal and must not drop a working call. Five polls
- * is comfortably longer than any hiccup and still clears a peer who really left
- * within a few seconds.
+ * Presence is a server-side window refreshed by each poll, so a missed or slow
+ * request is normal and must not drop a working call. In time rather than in
+ * polls, because the gap between polls varies (see voicePoll.ts).
  */
-const PRESENCE_GRACE_POLLS = 5;
+const PRESENCE_GRACE_MS = 5000;
 
 /**
  * How long to wait before re-sending an offer that produced no answer.
@@ -180,7 +189,20 @@ class VoiceChatManager {
   private localStream: MediaStream | null = null;
   private unsubscribeStream: (() => void) | null = null;
 
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private polling = false;
+  /** Bumped on join and leave, so replies to an earlier call are ignored. */
+  private callEpoch = 0;
+  private joinedAt = 0;
+  private unsettledSince: number | null = null;
+  private pollFailures = 0;
+  private relayError: string | null = null;
+  /** Messages waiting to be sent, oldest first. */
+  private outbox: SignalMessage[] = [];
+  private outboxTimer: ReturnType<typeof setTimeout> | null = null;
+  private outboxDueAt = 0;
+  private sending = false;
+  private sendAttempts = 0;
   private outboundCheckTimer: ReturnType<typeof setInterval> | null = null;
   private levelFrame: number | null = null;
   private audioCtx: AudioContext | null = null;
@@ -245,7 +267,8 @@ class VoiceChatManager {
     return {
       status: this.status,
       muted: micStream.isMuted(),
-      error: this.error,
+      // The relay first: while it is down it is the cause of the others.
+      error: this.relayError ?? this.error,
       speaking: this.localSpeaking && !micStream.isMuted(),
       audioBlocked: this.audioBlocked,
       peers: [...this.peers.values()].map((peer) => ({
@@ -486,7 +509,8 @@ class VoiceChatManager {
     this.unsubscribeStream?.();
     this.unsubscribeStream = micStream.onStreamChange((next) => this.onLocalStreamChanged(next));
 
-    this.pollTimer = setInterval(() => void this.pollSignals(), SIGNAL_POLL_MS);
+    this.resetSignalling();
+    this.joinedAt = Date.now();
     void this.pollSignals();
 
     this.outboundCheckTimer = setInterval(() => void this.checkOutboundAudio(), OUTBOUND_CHECK_MS);
@@ -548,11 +572,7 @@ class VoiceChatManager {
       // Best effort — the peers also notice via connection state.
       void this.post({ action: 'leave', playerId: this.myId });
     }
-
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
+    this.resetSignalling();
     if (this.outboundCheckTimer) {
       clearInterval(this.outboundCheckTimer);
       this.outboundCheckTimer = null;
@@ -681,21 +701,22 @@ class VoiceChatManager {
       presentIds.filter((id) => id !== this.myId && this.roomMemberIds.has(id))
     );
 
+    const now = Date.now();
+
     // Drop peers who have left the call, but only after a grace period — a
     // single slow poll must not tear down a working connection.
     this.peers.forEach((peer, id) => {
       if (onCall.has(id)) {
-        peer.missedPresence = 0;
+        peer.missingSince = undefined;
         return;
       }
-      peer.missedPresence += 1;
-      if (peer.missedPresence >= PRESENCE_GRACE_POLLS) {
+      peer.missingSince ??= now;
+      if (now - peer.missingSince >= PRESENCE_GRACE_MS) {
         this.destroyPeer(peer);
         this.peers.delete(id);
       }
     });
 
-    const now = Date.now();
     onCall.forEach((id) => {
       let peer = this.peers.get(id);
       if (!peer) peer = this.createPeer(id);
@@ -723,6 +744,12 @@ class VoiceChatManager {
       void this.makeOffer(peer, peer.failed === true);
     });
 
+    const allConnected = [...onCall].every((id) => {
+      const peer = this.peers.get(id);
+      return peer?.pc.connectionState === 'connected' && !peer.failed;
+    });
+    this.unsettledSince = allConnected ? null : (this.unsettledSince ?? now);
+
     this.emit();
   }
 
@@ -744,7 +771,7 @@ class VoiceChatManager {
     if (peer.lastResetRequestAt !== undefined && now - peer.lastResetRequestAt < RESET_AFTER_MS * 2) return;
 
     peer.lastResetRequestAt = now;
-    void this.send({ kind: 'reset', from: this.myId, to: peer.id });
+    this.send({ kind: 'reset', from: this.myId, to: peer.id });
   }
 
   /** Throws away a peer connection and builds a fresh one in its place. */
@@ -788,7 +815,6 @@ class VoiceChatManager {
       speaking: false,
       pendingCandidates: [],
       remoteDescriptionSet: false,
-      missedPresence: 0,
       session: newSessionId(),
       offerCount: 0,
       createdAt: Date.now(),
@@ -842,7 +868,7 @@ class VoiceChatManager {
 
     pc.onicecandidate = (event) => {
       if (event.candidate && this.myId) {
-        void this.send({
+        this.send({
           kind: 'ice',
           from: this.myId,
           to: peerId,
@@ -879,6 +905,12 @@ class VoiceChatManager {
     };
 
     pc.onconnectionstatechange = () => {
+      // Repair needs quick polls again, and the next one may be seconds away.
+      if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
+        this.unsettledSince ??= Date.now();
+        if (this.pollTimer && this.pollFailures === 0) this.schedulePoll(CONNECTING_POLL_MS);
+      }
+
       if (pc.connectionState !== 'disconnected' && peer.disconnectTimer) {
         clearTimeout(peer.disconnectTimer);
         peer.disconnectTimer = undefined;
@@ -1085,7 +1117,7 @@ class VoiceChatManager {
       await peer.pc.setLocalDescription(offer);
       peer.offerCount += 1;
       peer.pendingOfferId = `${peer.session}:${peer.offerCount}`;
-      await this.send({
+      this.send({
         kind: 'offer',
         from: this.myId,
         to: peer.id,
@@ -1101,41 +1133,149 @@ class VoiceChatManager {
 
   // ------------------------------------------------------------ signalling
 
-  private async post(body: Record<string, unknown>): Promise<any> {
-    if (!this.roomId) return null;
+  /** Drops everything queued or scheduled for the call that just ended. */
+  private resetSignalling(): void {
+    this.callEpoch += 1;
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    if (this.outboxTimer) clearTimeout(this.outboxTimer);
+    this.pollTimer = null;
+    this.outboxTimer = null;
+    this.outbox = [];
+    this.sending = false;
+    this.sendAttempts = 0;
+    this.polling = false;
+    this.pollFailures = 0;
+    this.relayError = null;
+    this.unsettledSince = null;
+  }
+
+  /** `data` is null when the request failed; `retry` says whether trying again could help. */
+  private async post(body: Record<string, unknown>): Promise<{ data: any; retry: boolean }> {
+    if (!this.roomId) return { data: null, retry: false };
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), SIGNAL_TIMEOUT_MS);
     try {
       const res = await fetch(`/api/room/${this.roomId}/signal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: abort.signal,
       });
-      if (!res.ok) return null;
-      return await res.json();
+      if (!res.ok) return { data: null, retry: res.status >= 500 };
+      return { data: await res.json(), retry: false };
     } catch {
-      return null;
+      return { data: null, retry: true };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  private send(message: SignalMessage): Promise<any> {
-    return this.post({ action: 'send', playerId: this.myId, message });
+  /**
+   * Queues a message for another player.
+   *
+   * One queue, sent one request at a time, so messages arrive in the order they
+   * were made. As separate requests a candidate could overtake the offer it
+   * belongs to, and the other side throws away candidates for a connection it
+   * has not heard of.
+   */
+  private send(message: SignalMessage): void {
+    this.outbox.push(message);
+    this.scheduleSend(message.kind === 'ice' ? ICE_BATCH_MS : 0);
   }
 
+  private scheduleSend(delay: number): void {
+    if (this.sending) return; // flushOutbox picks up whatever is left
+    const dueAt = Date.now() + delay;
+    if (this.outboxTimer) {
+      if (this.outboxDueAt <= dueAt) return;
+      clearTimeout(this.outboxTimer);
+    }
+    this.outboxDueAt = dueAt;
+    this.outboxTimer = setTimeout(() => {
+      this.outboxTimer = null;
+      void this.flushOutbox();
+    }, delay);
+  }
+
+  private async flushOutbox(): Promise<void> {
+    if (this.sending || this.outbox.length === 0 || !this.myId) return;
+    const epoch = this.callEpoch;
+    const messages = this.outbox;
+    this.outbox = [];
+    this.sending = true;
+
+    const { data, retry } = await this.post({ action: 'send', playerId: this.myId, messages });
+    if (epoch !== this.callEpoch) return;
+    this.sending = false;
+
+    if (!data && retry && ++this.sendAttempts < MAX_SEND_ATTEMPTS) {
+      this.outbox = [...messages, ...this.outbox];
+      this.scheduleSend(1000 * this.sendAttempts);
+      return;
+    }
+    this.sendAttempts = 0;
+    if (this.outbox.length > 0) {
+      this.scheduleSend(this.outbox.every((m) => m.kind === 'ice') ? ICE_BATCH_MS : 0);
+    }
+  }
+
+  private schedulePoll(delay: number): void {
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
+      void this.pollSignals();
+    }, delay);
+  }
+
+  /** One poll, which schedules the next; two never overlap, so messages stay in order. */
   private async pollSignals(): Promise<void> {
-    if (!this.myId || this.status === 'off') return;
+    if (!this.myId || this.status === 'off' || this.polling) return;
+    const epoch = this.callEpoch;
+    this.polling = true;
 
-    const data = await this.post({ action: 'poll', playerId: this.myId });
-    const messages: SignalMessage[] = data?.messages ?? [];
+    try {
+      const { data } = await this.post({ action: 'poll', playerId: this.myId });
+      if (epoch !== this.callEpoch) return;
+      this.noteRelay(data !== null);
 
-    for (const message of messages) {
-      await this.handleSignal(message);
+      for (const message of (data?.messages ?? []) as SignalMessage[]) {
+        await this.handleSignal(message);
+        if (epoch !== this.callEpoch) return;
+      }
+
+      // Signals first, so a peer who just answered is already marked as such and
+      // does not get a redundant offer.
+      if (Array.isArray(data?.present)) this.reconcilePeers(data.present as string[]);
+    } catch (error) {
+      console.error('[VoiceChat] Handling a signalling poll failed:', error);
+    } finally {
+      if (epoch === this.callEpoch) {
+        this.polling = false;
+        this.schedulePoll(
+          nextPollDelay({
+            now: Date.now(),
+            joinedAt: this.joinedAt,
+            unsettledSince: this.unsettledSince,
+            failures: this.pollFailures,
+          })
+        );
+      }
     }
+  }
 
-    // Signals first, so a peer who just answered is already marked as such and
-    // does not get a redundant offer. The server returns this on every poll and
-    // it was previously ignored entirely.
-    if (Array.isArray(data?.present)) {
-      this.reconcilePeers(data.present as string[]);
-    }
+  /**
+   * Tells the player when the server cannot pass messages on.
+   *
+   * Without this the call sits on "live" with nobody audible and nothing said.
+   * Audio that is already connected does not go through the server, so the call
+   * is left running and the message clears itself once a poll succeeds.
+   */
+  private noteRelay(ok: boolean): void {
+    this.pollFailures = ok ? 0 : this.pollFailures + 1;
+    const next = this.pollFailures >= RELAY_FAILURES_BEFORE_ERROR ? RELAY_ERROR : null;
+    if (next === this.relayError) return;
+    this.relayError = next;
+    this.emit();
   }
 
   private async handleSignal(message: SignalMessage): Promise<void> {
@@ -1167,7 +1307,7 @@ class VoiceChatManager {
 
           const answer = await target.pc.createAnswer();
           await target.pc.setLocalDescription(answer);
-          await this.send({
+          this.send({
             kind: 'answer',
             from: this.myId!,
             to: message.from,

@@ -80,12 +80,10 @@ import {
   readRoom,
   readSecrets,
   writeRoom,
-  setRoomClip,
-  getRoomClip,
-  clearRoomClip,
   writeSecrets,
   type RoomSecrets,
 } from '@/lib/server/roomServer';
+import { clearRoomClip, getRoomClip, logCallStateFailure, setRoomClip } from '@/lib/server/callState';
 import { acceptedAnswers, pickTriviaQuestion, rememberTrivia } from '@/lib/triviaBank';
 import { gradeSpokenAnswer } from '@/lib/triviaGrade';
 import {
@@ -2033,7 +2031,6 @@ function startNextRound(room: RoomState): void {
   room.debateState = null;
   room.triviaState = null;
   room.guessTheVoiceState = null;
-  clearRoomClip(room.roomId);
   pushEvent(room, `🔄 Round ${room.roundNumber} — back to the mini-games`, 'system');
   advanceRoundOrOpenShop(room);
 }
@@ -2096,7 +2093,11 @@ export async function GET(_request: Request, { params }: { params: { roomId: str
   }
   // Clients read the room from Firestore directly, so this is only a debugging
   // and health-check surface now. Presence pruning rides on the heartbeat.
-  if (prunePresence(room)) await writeRoom(room);
+  const hadClip = !!room.guessTheVoiceState?.clipAt;
+  if (prunePresence(room)) {
+    await writeRoom(room);
+    await dropFinishedClip(room, hadClip);
+  }
   return NextResponse.json(room);
 }
 
@@ -2177,8 +2178,10 @@ export async function POST(request: Request, { params }: { params: { roomId: str
     }
 
     try {
+      const hadClip = !!room.guessTheVoiceState?.clipAt;
       const response = await applyAction(room, action, body);
       if (response.status >= 400) return refusal(roomId, action, response);
+      await dropFinishedClip(room, hadClip);
 
       // Matches are won deep inside synchronous helpers (a tile landing, a
       // powerup shove), which cannot await a Firestore write. This is the one
@@ -2206,6 +2209,23 @@ export async function POST(request: Request, { params }: { params: { roomId: str
         );
       }
     }
+  }
+}
+
+/**
+ * Deletes the Guess the Voice recording once an action has ended its round.
+ *
+ * Rounds end inside synchronous helpers that cannot await a network call, and a
+ * request that was not awaited may never be sent once a serverless function has
+ * answered. So they only clear `clipAt`, and the deletion happens here, after
+ * the room is written. If it fails the clip still expires by itself.
+ */
+async function dropFinishedClip(room: RoomState, hadClip: boolean): Promise<void> {
+  if (!hadClip || room.guessTheVoiceState?.clipAt) return;
+  try {
+    await clearRoomClip(room.roomId);
+  } catch (error) {
+    logCallStateFailure('deleting a voice clip', error);
   }
 }
 
@@ -2771,7 +2791,7 @@ async function applyAction(
 
       const clip = typeof body.audioBlobUrl === 'string' ? body.audioBlobUrl : '';
       if (clip) {
-        // Held in server memory for the round, so an unbounded take is memory
+        // Held on the server for the round, so an unbounded take is storage
         // anyone in a room could fill. A party prompt is a few seconds.
         if (clip.length > MAX_CLIP_CHARS) {
           return NextResponse.json(
@@ -2779,9 +2799,17 @@ async function applyAction(
             { status: 413 }
           );
         }
-        // Held in memory for this round only — never written into the room
-        // document, which anyone with the code can read and nothing cleared.
-        state.clipAt = setRoomClip(roomId, clip);
+        // Held for this round only — never written into the room document,
+        // which anyone with the code can read and nothing cleared.
+        try {
+          state.clipAt = await setRoomClip(roomId, clip);
+        } catch (error) {
+          logCallStateFailure('saving a voice clip', error);
+          return NextResponse.json(
+            { error: 'That recording could not be sent — try again' },
+            { status: 503 }
+          );
+        }
         state.audioBlobUrl = null;
         if (body.playerId) state.performerId = String(body.playerId);
         if (!body.phase) state.phase = 'playback';
@@ -2792,7 +2820,13 @@ async function applyAction(
 
     /** Read-only: hands this round's clip to a player in the room. */
     case 'guess_voice_clip': {
-      const clip = room.guessTheVoiceState ? getRoomClip(roomId) : null;
+      let clip: string | null = null;
+      try {
+        if (room.guessTheVoiceState?.clipAt) clip = await getRoomClip(roomId);
+      } catch (error) {
+        logCallStateFailure('loading a voice clip', error);
+        return NextResponse.json({ error: 'The recording could not be loaded' }, { status: 503 });
+      }
       if (!clip) return NextResponse.json({ error: 'No clip for this round' }, { status: 404 });
       return NextResponse.json({ clip }, { headers: { 'Cache-Control': 'no-store' } });
     }
@@ -3096,7 +3130,7 @@ async function applyAction(
       // and buy a full six-node move.
       const game: MiniGameId = room.currentMiniGame ?? 'voice_arena';
       // The round is banked, so its recording has served its purpose.
-      if (game === 'guess_the_voice') clearRoomClip(roomId);
+      if (game === 'guess_the_voice' && room.guessTheVoiceState) room.guessTheVoiceState.clipAt = null;
       const basePoints = Math.max(0, Number(body.pointsEarned) || 0);
       const socialRound = room.socialRound?.targetPlayerId === active.id ? room.socialRound : null;
       const reactionBonus = sumReactionBonus(socialRound?.reactions ?? []);
@@ -4250,7 +4284,6 @@ async function applyAction(
       }
       if (room.enabledMiniGames?.includes('guess_the_voice')) {
         room.guessTheVoiceState = { performerId: '', prompt: '', audioBlobUrl: null, clipAt: null, phase: 'prompting', votes: {} };
-        clearRoomClip(room.roomId);
       }
 
       if (room.roomType === 'team_battle') {
@@ -4332,7 +4365,6 @@ async function applyAction(
       room.debateState = null;
       room.triviaState = null;
       room.guessTheVoiceState = null;
-      clearRoomClip(room.roomId);
       room.aiMasterState = null;
       room.truthOrDareState = null;
 

@@ -46,8 +46,8 @@ type Line = {
   waiters: Set<() => void>;
 };
 
-// globalThis so the cache survives dev hot reloads; one Cloud Run instance
-// means one cache for the whole deployment.
+// globalThis so the cache survives dev hot reloads. Per server
+// instance: another instance simply generates the line again.
 const lines: Map<string, Line> = ((globalThis as unknown as { __hostTtsLines?: Map<string, Line> }).__hostTtsLines ??=
   new Map());
 

@@ -64,11 +64,10 @@ steps:
       - --region=${_REGION}
       - --platform=managed
       - --allow-unauthenticated
-      # One instance, pinned. WebRTC signalling mailboxes live in process memory
-      # (see lib/server/roomServer.ts), so a second container would hold its own
-      # separate set and players on different instances would never connect to
-      # each other's audio. Room state is in Firestore and would be fine; voice
-      # would fail silently, which is the worst way for it to fail.
+      # One instance, pinned, because this service has no Redis credentials and
+      # voice call state then lives in process memory (lib/server/callState.ts):
+      # on a second container players would not hear each other. Set
+      # KV_REST_API_URL and KV_REST_API_TOKEN on the service before raising it.
       - --min-instances=1
       - --max-instances=1
       # Existing runtime env vars, GEMINI_API_KEY among them, are left alone.

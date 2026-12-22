@@ -1,22 +1,22 @@
 import { NextResponse } from 'next/server';
+import { readRoom } from '@/lib/server/roomServer';
 import {
   SignalMessage,
-  clearVoicePresence,
-  drainSignals,
-  enqueueSignal,
-  getVoicePresence,
-  readRoom,
-} from '@/lib/server/roomServer';
+  enqueueSignals,
+  leaveCall,
+  logCallStateFailure,
+  pollCall,
+} from '@/lib/server/callState';
 
 export const dynamic = 'force-dynamic';
 
 // WebRTC signalling relay.
 //
-// Cloud Run supports WebSockets, but the room state is already driven by short
-// polling and a party game only needs a handful of messages to set up a call, so
-// this rides the same mechanism instead of adding a socket server. Each player
+// Serverless functions are a poor fit for WebSockets, and a party game only needs
+// a handful of messages to set up a call, so this is short polling. Each player
 // has a mailbox; peers drop offers/answers/ICE candidates into it and the owner
-// drains it on the next poll.
+// drains it on the next poll. The mailboxes are shared between server instances
+// (see lib/server/callState.ts), because two players may reach different ones.
 //
 // The server never inspects SDP or candidates — it only relays them between two
 // players who are already in the same room.
@@ -34,9 +34,30 @@ function isValidSignal(value: unknown): value is SignalMessage {
   );
 }
 
-// In-memory cache for room membership to avoid hammering Firestore on every 1s WebRTC poll.
+// Per-instance cache of room membership, to avoid a Firestore read on every poll.
+// Being per instance is harmless: a miss only costs the read.
 const memberCache = new Map<string, { members: Set<string>; cachedAt: number }>();
 const MEMBER_CACHE_TTL_MS = 12_000;
+
+/**
+ * Says plainly that the relay is down. The game itself does not depend on it,
+ * so this is the only route that reports the failure, and the client shows it.
+ */
+function relayDown(what: string, error: unknown): NextResponse {
+  logCallStateFailure(what, error);
+  return NextResponse.json(
+    { error: 'The voice call service is not responding', code: 'voice_relay_down' },
+    { status: 503 }
+  );
+}
+
+async function answerPoll(roomId: string, playerId: string): Promise<NextResponse> {
+  try {
+    return NextResponse.json(await pollCall(roomId, playerId));
+  } catch (error) {
+    return relayDown('poll', error);
+  }
+}
 
 export async function POST(request: Request, { params }: { params: { roomId: string } }) {
   const roomId = params.roomId.toUpperCase();
@@ -50,15 +71,12 @@ export async function POST(request: Request, { params }: { params: { roomId: str
 
   const playerId = String(body.playerId ?? '');
 
-  // Fast-path for WebRTC 1-second polling: if membership is already cached, return immediately
-  // without paying for an expensive Firestore read every single second.
+  // Fast-path for polling: if membership is already cached, return immediately
+  // without paying for an expensive Firestore read every time.
   if (body.action === 'poll') {
     const cached = memberCache.get(roomId);
     if (cached && Date.now() - cached.cachedAt < MEMBER_CACHE_TTL_MS && cached.members.has(playerId)) {
-      return NextResponse.json({
-        messages: drainSignals(roomId, playerId),
-        present: getVoicePresence(roomId),
-      });
+      return answerPoll(roomId, playerId);
     }
   }
 
@@ -79,34 +97,33 @@ export async function POST(request: Request, { params }: { params: { roomId: str
   switch (body.action) {
     case 'send': {
       const messages: unknown[] = Array.isArray(body.messages) ? body.messages : [body.message];
-      let sent = 0;
 
-      for (const raw of messages) {
-        if (!isValidSignal(raw)) continue;
-        // A player may only send as themselves, and only to someone in the room.
-        if (raw.from !== playerId) continue;
-        if (!room.players.some((p) => p.id === raw.to)) continue;
-        if (await enqueueSignal(roomId, raw)) sent++;
+      const accepted = messages.filter(
+        (raw): raw is SignalMessage =>
+          // A player may only send as themselves, and only to someone in the room.
+          isValidSignal(raw) && raw.from === playerId && room.players.some((p) => p.id === raw.to)
+      );
+
+      try {
+        await enqueueSignals(roomId, accepted);
+      } catch (error) {
+        return relayDown('send', error);
       }
-
-      return NextResponse.json({ sent });
+      return NextResponse.json({ sent: accepted.length });
     }
 
-    // Draining doubles as the presence heartbeat, so one request per tick covers
-    // both "anything for me?" and "I am still on the call".
-    case 'poll': {
-      return NextResponse.json({
-        messages: await drainSignals(roomId, playerId),
-        present: await getVoicePresence(roomId),
-      });
-    }
+    case 'poll':
+      return answerPoll(roomId, playerId);
 
     case 'leave': {
-      await clearVoicePresence(roomId, playerId);
-      for (const peer of room.players) {
-        if (peer.id !== playerId) {
-          await enqueueSignal(roomId, { kind: 'bye', from: playerId, to: peer.id });
-        }
+      try {
+        await leaveCall(
+          roomId,
+          playerId,
+          room.players.map((p) => p.id).filter((id) => id !== playerId)
+        );
+      } catch (error) {
+        return relayDown('leave', error);
       }
       return NextResponse.json({ ok: true });
     }

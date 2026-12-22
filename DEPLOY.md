@@ -74,19 +74,50 @@ scale.
 
 ## Room state lives in Firestore
 
-Rooms, the event feed and (cached in-process, per instance) the WebRTC
-signalling mailboxes are backed by Firestore (`src/lib/server/roomServer.ts`,
+Rooms and the event feed are backed by Firestore (`src/lib/server/roomServer.ts`,
 via `adminDb` from `src/lib/firebase/server.ts`). `writeRoom` uses a
 transaction keyed on a `rev` counter, so two overlapping requests can't
 silently clobber each other — the loser gets a `RoomConflictError` and the
-route replays the action against fresh state. This is what makes the app safe
-to run across multiple stateless instances (Vercel serverless functions,
-or Cloud Run scaled past one container) — there's no in-memory single-instance
-requirement anymore.
+route replays the action against fresh state.
 
 Private per-room data (trivia answers, player auth tokens, hidden mines) lives
 in a `rooms/{id}/private` subcollection that `firestore.rules` denies browsers
 any access to — see that file.
+
+## Voice call state lives in Redis
+
+WebRTC signalling mailboxes, the list of who is on the call, and the current
+Guess the Voice recording are shared through Redis
+(`src/lib/server/callState.ts`, over Upstash's REST API). Vercel runs many
+server instances, and two players can reach different ones: kept in process
+memory, one player's call offer is never seen by the other and voice silently
+fails to connect.
+
+- **Setup.** Connect an Upstash Redis database to the project (Vercel → Storage).
+  That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. The
+  `UPSTASH_REDIS_REST_URL` / `_TOKEN` names work too.
+- **Without it** the app uses process memory: right for local development, wrong
+  for more than one instance. On Vercel it logs a `[call-state]` error.
+- **Check it** at `/api/health`: `voiceRelay` should read `"store": "redis"`,
+  `"reachable": true`.
+- **If Redis fails** the game carries on. The signal route answers 503, and the
+  voice bar tells players the call cannot reach the server until it recovers.
+
+### Command budget
+
+A poll costs 3 commands. Players poll every second while connecting and every
+4 seconds once everybody is connected (`src/lib/voicePoll.ts`).
+
+| 6-player call | Commands |
+| --- | --- |
+| Setting up all 15 connections | a few hundred, once |
+| Each hour, connected | about 16,200 |
+| 500,000 a month (Upstash free tier) | about 30 hours of calls |
+
+Polling every second throughout would be about 64,800 an hour, or under 8 hours a
+month. `SETTLED_POLL_MS` is the number to change, but keep it well below
+`PRESENCE_WINDOW_MS` or players flicker off the call. Upstash bills each call
+inside a Lua script as well, so a script would not lower the count.
 
 ### Required env vars
 
@@ -199,20 +230,11 @@ they cannot be supplied later as runtime env vars. A `--source .` build
 produces a bundle with an empty Firebase config: the app serves, renders, and
 never reaches Firestore.
 
-`--min-instances=1 --max-instances=1` in `cloudbuild.yaml` is **required**, and
-an earlier version of this file was wrong to say otherwise. Room state does
-live in Firestore — but WebRTC signalling mailboxes do not. They are `Map`s
-held on `globalThis` in `src/lib/server/roomServer.ts`, because signalling is
-far too chatty for a database round trip, and `/api/room/[roomId]/signal`
-reads and writes them directly. On a second instance a player gets a different
-process with its own empty set of mailboxes, so two players who land on
-different containers never exchange offers, answers or ICE candidates. Room
-state syncs, the lobby looks healthy, and **voice silently never connects** —
-the worst way for it to fail, and the hardest to attribute to a deploy flag.
-
-Lifting the pin means moving the mailboxes into Redis first. That work exists
-on the `teams-and-mobile-declutter` branch ("Move WebRTC signalling into Redis
-so the app can run on more than one instance") and is not merged.
+`--min-instances=1 --max-instances=1` in `cloudbuild.yaml` is needed only while
+the Cloud Run service has no Redis credentials, because voice call state then
+falls back to that one container's memory. Set `KV_REST_API_URL` and
+`KV_REST_API_TOKEN` on the service (see "Voice call state lives in Redis")
+before raising the limit.
 
 `GEMINI_API_KEY`, `ADMIN_DASHBOARD_TOKEN` and the Cloudflare TURN credentials
 are real secrets and stay runtime env vars on the service — never build args,

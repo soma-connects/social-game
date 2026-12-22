@@ -6,11 +6,21 @@ import { Chess, Square } from 'chess.js';
 import { roomStore } from '@/lib/roomStore';
 import { getBotMove } from '@/lib/chess/chessEngine';
 import { ChessPieceColor, ChessMoveProposal } from '@/lib/chess/chessTypes';
+import { interpretUtterance, orderTargets, renamePiece } from '@/lib/chess/voiceChess';
+import { speechEngine } from '@/lib/speechService';
+import { useUtteranceListener } from '@/hooks/useUtteranceListener';
 import ChessBoard from './ChessBoard';
 import ChessClocks from './ChessClocks';
+import NameRoyals, { readSavedRoyals } from './NameRoyals';
+import VoiceChessPanel from './VoiceChessPanel';
 import BackgroundMusic from '../BackgroundMusic';
 import { audioSFX } from '@/lib/audioFeedback';
 import { Flag, RotateCcw, MessageSquare, Check, X, ShieldAlert, Sparkles, Bot, Users, Swords, Trophy, Lightbulb } from 'lucide-react';
+
+/** How long a spoken move waits before it is played, so "no" can stop it. */
+const SPOKEN_MOVE_MS = 2000;
+/** A half-heard name must be this close before the piece rises early. */
+const EARLY_RISE_SCORE = 0.85;
 
 interface ChessGameProps {
   room: RoomState;
@@ -46,6 +56,170 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
     const moves = chess.moves({ square: selectedSquare, verbose: true });
     return moves.map((m) => m.to as Square);
   }, [chess, selectedSquare, isMyTurn]);
+
+  // ── Voice Chess ───────────────────────────────────────────────────────────
+  const voice = cs?.voice ?? null;
+  const flipBoard = myColor === 'b' && !isSpectator;
+  const [micOn, setMicOn] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [heard, setHeard] = useState('');
+  const [hint, setHint] = useState<string | null>(null);
+  /** When a spoken "no" last stopped a move. */
+  const stoppedAt = useRef(0);
+  const [pending, setPending] = useState<{ from: Square; to: Square; label: string; fen: string } | null>(null);
+
+  const canName =
+    !!voice && !isSpectator && !cs?.winner && (cs?.history.length ?? 0) <= (myColor === 'w' ? 0 : 1);
+
+  /** Names worth warning the recogniser about: mine, and any I could capture. */
+  const keyterms = useMemo(() => {
+    if (!voice || !isMyTurn) return [];
+    const enemy = voice.names[myColor === 'w' ? 'b' : 'w'];
+    const takeable = chess.moves({ verbose: true }).map((m) => enemy[m.to]?.name);
+    return [...new Set([...Object.values(voice.names[myColor]).map((p) => p.name), ...takeable])].filter(
+      (n): n is string => !!n
+    );
+  }, [voice, isMyTurn, myColor, chess]);
+
+  const handleUtterance = (text: string, settled: boolean) => {
+    if (!voice || !cs || !isMyTurn) return;
+    setHeard(text);
+
+    const command = interpretUtterance(text, {
+      own: voice.names[myColor],
+      enemy: voice.names[myColor === 'w' ? 'b' : 'w'],
+      moves: chess.moves({ verbose: true }).map((m) => ({ from: m.from, to: m.to })),
+      selected: selectedSquare,
+      flipped: flipBoard,
+    });
+
+    // While a move is counting down only "no" matters, and it works at once:
+    // waiting for the end of the sentence could lose the race.
+    if (pending) {
+      if (command.kind === 'cancel') {
+        stoppedAt.current = Date.now();
+        setPending(null);
+        setHint('Stopped. Say another number, or call someone else.');
+      }
+      return;
+    }
+
+    if (!settled) {
+      if (command.kind === 'select' && command.score >= EARLY_RISE_SCORE) setSelectedSquare(command.square as Square);
+      return;
+    }
+
+    switch (command.kind) {
+      case 'select':
+        setHint(null);
+        setSelectedSquare(command.square as Square);
+        audioSFX.playTap();
+        break;
+      case 'move': {
+        const victim = chess.get(command.to as Square) ? voice.names[myColor === 'w' ? 'b' : 'w'][command.to]?.name : null;
+        const mover = voice.names[myColor][command.from]?.name ?? 'Piece';
+        setHint(null);
+        setSelectedSquare(command.from as Square);
+        setPending({
+          from: command.from as Square,
+          to: command.to as Square,
+          label: victim ? `${mover} takes ${victim} on ${command.to.toUpperCase()}` : `${mover} to ${command.to.toUpperCase()}`,
+          fen: cs.fen,
+        });
+        break;
+      }
+      case 'cancel':
+        // The finished version of the "no" already acted on, not a second one.
+        if (Date.now() - stoppedAt.current < 2500) break;
+        setHint(null);
+        setSelectedSquare(null);
+        break;
+      case 'stuck':
+        setHint(`${command.name} cannot move right now.`);
+        break;
+      case 'unsure':
+        setHint(`Did you mean ${command.names.join(' or ')}?`);
+        break;
+      case 'bad_square':
+        setHint(`${command.name} cannot go to ${command.said.toUpperCase()}.`);
+        break;
+      case 'none':
+        setHint(selectedSquare ? 'Say one of the numbers on the board.' : 'No piece by that name. Try again.');
+        break;
+    }
+  };
+
+  const { connected } = useUtteranceListener({
+    roomId,
+    active: micOn && !!voice && isMyTurn && !cs?.winner && !naming,
+    keyterms,
+    onUtterance: handleUtterance,
+    onStopped: (error) => {
+      setMicOn(false);
+      setHint(error ? error.message : 'The mic stopped. Tap it to carry on.');
+    },
+  });
+
+  // Plays the spoken move once the moment to say "no" has passed.
+  useEffect(() => {
+    if (!pending) return;
+    if (pending.fen !== cs?.fen || cs?.winner) {
+      setPending(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setPending(null);
+      setSelectedSquare(null);
+      setHeard('');
+      const res = await roomStore.makeChessMove(roomId, myPlayer.id, pending.from, pending.to, 'q');
+      if (res?.error) setHint(res.error);
+      else audioSFX.playChoiSuccess();
+    }, SPOKEN_MOVE_MS);
+    return () => clearTimeout(timer);
+  }, [pending, cs?.fen, cs?.winner, roomId, myPlayer.id]);
+
+  // What was said about the last position means nothing in this one.
+  useEffect(() => {
+    setHeard('');
+    setHint(null);
+  }, [cs?.fen]);
+
+  // Bring back the king and queen this player named last time.
+  const royalsRestored = useRef(false);
+  useEffect(() => {
+    if (!canName || !voice || royalsRestored.current) return;
+    royalsRestored.current = true;
+    // There the king and queen are people in the room, which is the joke.
+    if (voice.nameSet === 'friends') return;
+    const rank = myColor === 'w' ? 1 : 8;
+    void (async () => {
+      const saved = readSavedRoyals();
+      for (const piece of ['k', 'q'] as const) {
+        const draft = saved[piece];
+        if (!draft) continue;
+        // Checked here first: a clash with this set of names is nobody's
+        // mistake, so it should not surface as a room error.
+        const square = `${piece === 'k' ? 'e' : 'd'}${rank}`;
+        if (renamePiece(voice, myColor, square, draft.name, draft.heard).status === 'ok') await roomStore.nameChessPiece(roomId, piece, draft.name, draft.heard);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canName, roomId]);
+
+  const toggleMic = async () => {
+    if (micOn) {
+      setMicOn(false);
+      return;
+    }
+    setHint(null);
+    speechEngine.setMuted(false);
+    const blocked = await speechEngine.probeMicPermission();
+    if (blocked) {
+      setHint(blocked.message);
+      return;
+    }
+    setMicOn(true);
+  };
 
   /**
    * Drives the computer opponent.
@@ -87,6 +261,8 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
   const handleSquareClick = useCallback(
     async (sq: Square) => {
       if (cs?.winner || !isMyTurn) return;
+      // A tap always overrules a spoken move that is still counting down.
+      setPending(null);
 
       const piece = chess.get(sq);
 
@@ -249,8 +425,47 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
         proposal={myTeamProposal}
         lastMove={cs.lastMove}
         onSquareClick={handleSquareClick}
-        flipBoard={myColor === 'b' && !isSpectator}
+        flipBoard={flipBoard}
+        voice={
+          voice && {
+            names: voice.names,
+            side: isSpectator ? cs.turn : myColor,
+            numbered: orderTargets(validDestinations, flipBoard),
+            called: pending?.to ?? null,
+          }
+        }
       />
+
+      {voice && !cs.winner && !isSpectator && (
+        naming && canName ? (
+          <NameRoyals
+            roomId={roomId}
+            king={voice.names[myColor][myColor === 'w' ? 'e1' : 'e8']}
+            queen={voice.names[myColor][myColor === 'w' ? 'd1' : 'd8']}
+            onClose={() => setNaming(false)}
+          />
+        ) : (
+          <VoiceChessPanel
+            micOn={micOn}
+            connected={connected}
+            isMyTurn={isMyTurn}
+            selectedName={selectedSquare ? voice.names[myColor][selectedSquare]?.name ?? null : null}
+            heard={heard}
+            firstSquare={orderTargets(validDestinations, flipBoard)[0] ?? null}
+            hint={hint}
+            pending={pending && { key: `${pending.from}${pending.to}`, label: pending.label }}
+            pendingMs={SPOKEN_MOVE_MS}
+            lastLine={voice.lastLine}
+            canName={canName}
+            onToggleMic={() => void toggleMic()}
+            onCancelPending={() => setPending(null)}
+            onOpenNaming={() => setNaming(true)}
+          />
+        )
+      )}
+      {voice && (isSpectator || cs.winner) && voice.lastLine && (
+        <p className="text-sm text-center font-bold text-cyan-200">{voice.lastLine}</p>
+      )}
 
       {/* Move History / SAN ticker */}
       <div className="w-full flex items-center gap-2 overflow-x-auto py-1 px-2 rounded-lg bg-slate-950/60 border border-white/5 text-xs text-slate-400 no-scrollbar">

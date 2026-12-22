@@ -34,6 +34,23 @@ export interface ChessClockState {
   isRunning: boolean;
 }
 
+/** Which names the pieces start with in Voice Chess. */
+export type VoiceNameSet = 'nigerian' | 'english' | 'mixed' | 'friends';
+
+export interface VoicePiece {
+  name: string;
+  /** Spellings the recogniser produced when the player said this name. */
+  heard: string[];
+}
+
+export interface VoiceChessState {
+  nameSet: VoiceNameSet;
+  /** Who is standing where, by square. */
+  names: Record<ChessPieceColor, Record<string, VoicePiece>>;
+  /** What just happened, by name: "Emeka captured Bisi!" */
+  lastLine: string | null;
+}
+
 export interface ChessRoomState {
   mode: ChessGameMode;
   timeControl: ChessTimeControl;
@@ -62,4 +79,7 @@ export interface ChessRoomState {
   
   botDifficulty?: BotDifficulty;
   lastMove?: { from: string; to: string; san: string } | null;
+
+  /** Present only in Voice Chess, where every piece has a name to call. */
+  voice?: VoiceChessState | null;
 }

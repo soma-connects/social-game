@@ -426,8 +426,9 @@ export default function GameRoomPage() {
         mode: numPlayers >= 4 ? ('2v2' as const) : numPlayers === 1 ? ('vs_ai' as const) : ('1v1' as const),
         timeControl: 'blitz_5m' as const,
         botDifficulty: 'navigator' as const,
+        voiceNames: null,
       };
-      await roomStore.startChessMatch(roomId, chess.mode, chess.timeControl, chess.botDifficulty);
+      await roomStore.startChessMatch(roomId, chess.mode, chess.timeControl, chess.botDifficulty, chess.voiceNames);
     } else if (mode === 'ludo') {
       audioSFX.playChoiSuccess();
       await roomStore.startLudoMatch(roomId, options?.ludo?.humanSeats);

@@ -609,8 +609,20 @@ class RoomStoreManager {
     return this.post(roomId, { action: 'guess_voice_vote', voterId, guessedPlayerId });
   }
 
-  public startChessMatch(roomId: string, mode: '1v1' | '2v2' | 'vs_ai', timeControl: string, botDifficulty?: string) {
-    return this.post(roomId, { action: 'chess_start_match', mode, timeControl, botDifficulty });
+  /** @param voiceNames turns on Voice Chess with that set of piece names. */
+  public startChessMatch(
+    roomId: string,
+    mode: '1v1' | '2v2' | 'vs_ai',
+    timeControl: string,
+    botDifficulty?: string,
+    voiceNames?: string | null
+  ) {
+    return this.post(roomId, { action: 'chess_start_match', mode, timeControl, botDifficulty, voiceNames });
+  }
+
+  /** Voice Chess: names the caller's own king or queen. */
+  public nameChessPiece(roomId: string, piece: 'k' | 'q', name: string, heard: string[]) {
+    return this.post(roomId, { action: 'chess_name_piece', piece, name, heard });
   }
 
   public makeChessMove(roomId: string, playerId: string, from: string, to: string, promotion?: string) {

@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { Chess, Square } from 'chess.js';
-import { ChessPieceColor, ChessMoveProposal } from '@/lib/chess/chessTypes';
+import { ChessPieceColor, ChessMoveProposal, VoicePiece } from '@/lib/chess/chessTypes';
 
 interface ChessBoardProps {
   fen: string;
@@ -14,6 +14,18 @@ interface ChessBoardProps {
   lastMove?: { from: string; to: string } | null;
   onSquareClick: (square: Square) => void;
   flipBoard?: boolean;
+  /**
+   * Voice Chess: whose names to show. Only one side is tagged, because 32 names
+   * on a phone is unreadable; the other side's appear on pieces you can take.
+   */
+  voice?: {
+    names: Record<ChessPieceColor, Record<string, VoicePiece>>;
+    side: ChessPieceColor;
+    /** Where the selected piece can go, in the order they are numbered. */
+    numbered: string[];
+    /** The square just called, while there is still time to say no. */
+    called: string | null;
+  } | null;
 }
 
 /**
@@ -143,6 +155,7 @@ export default function ChessBoard({
   lastMove,
   onSquareClick,
   flipBoard = false,
+  voice = null,
 }: ChessBoardProps) {
   const chess = useMemo(() => new Chess(fen), [fen]);
 
@@ -184,6 +197,13 @@ export default function ChessBoard({
 
             const isCheckedKing = checkedKingSquare === sq;
 
+            const callNumber = voice ? voice.numbered.indexOf(sq) + 1 : 0;
+            const nameTag =
+              voice && piece && (piece.color === voice.side || callNumber > 0)
+                ? voice.names[piece.color][sq]?.name
+                : undefined;
+            const isFloating = !!voice && isSelected && !!piece;
+
             return (
               <div
                 key={sq}
@@ -195,6 +215,8 @@ export default function ChessBoard({
                 // to do.
                 style={{ backgroundColor: isLight ? SQUARE_LIGHT : SQUARE_DARK }}
                 className={`relative flex items-center justify-center cursor-pointer transition-all duration-150 ${
+                  isFloating ? 'z-20' : ''
+                } ${
                   isSelected ? 'ring-2 ring-inset ring-amber-300' : ''
                 } ${isProposalSource ? 'ring-2 ring-inset ring-purple-400' : ''} ${
                   isProposalDest ? 'ring-2 ring-inset ring-emerald-400 animate-pulse' : ''
@@ -217,8 +239,9 @@ export default function ChessBoard({
                 )}
 
                 {/* Coordinate labels, tinted against their own square so they
-                    stay legible on both colours. */}
-                {fIdx === 0 && (
+                    stay legible on both colours. A numbered square already
+                    carries its full name. */}
+                {fIdx === 0 && !callNumber && (
                   <span
                     className="absolute top-0.5 left-1 text-[9px] font-black pointer-events-none"
                     style={{ color: isLight ? SQUARE_DARK : SQUARE_LIGHT, opacity: 0.75 }}
@@ -226,17 +249,19 @@ export default function ChessBoard({
                     {rank}
                   </span>
                 )}
-                {rIdx === 7 && (
+                {rIdx === 7 && !callNumber && (
                   <span
-                    className="absolute bottom-0.5 right-1 text-[9px] font-black pointer-events-none"
+                    className={`absolute right-1 text-[9px] font-black pointer-events-none ${
+                      voice ? 'top-0.5' : 'bottom-0.5'
+                    }`}
                     style={{ color: isLight ? SQUARE_DARK : SQUARE_LIGHT, opacity: 0.75 }}
                   >
-                    {file}
+                    {voice ? file.toUpperCase() : file}
                   </span>
                 )}
 
                 {/* Valid Move Indicator */}
-                {isValidDest && !piece && (
+                {isValidDest && !piece && !callNumber && (
                   <div
                     className="w-[28%] h-[28%] rounded-full pointer-events-none"
                     style={{ backgroundColor: 'rgba(16,185,129,0.85)', boxShadow: '0 0 8px rgba(16,185,129,0.9)' }}
@@ -250,6 +275,23 @@ export default function ChessBoard({
                     className="absolute inset-[6%] rounded-full pointer-events-none"
                     style={{ border: '3px solid rgba(239,68,68,0.9)', boxShadow: '0 0 10px rgba(239,68,68,0.6)' }}
                   />
+                )}
+
+                {/* Voice Chess: the number to call for this square, with the
+                    square's real name beside it. The number is what a newcomer
+                    needs (and is easier to recognise, since half the letters
+                    on a board rhyme); the name is there to be picked up. */}
+                {callNumber > 0 && (
+                  <span
+                    className={`absolute z-10 flex items-center justify-center rounded-lg text-slate-950 font-black leading-none pointer-events-none shadow-md ${
+                      voice?.called === sq ? 'bg-emerald-400 ring-2 ring-white animate-pulse' : 'bg-amber-300'
+                    } ${
+                      piece ? 'top-0 right-0 h-[17px] px-1 gap-1 text-[13px]' : 'flex-col gap-0.5 w-[74%] h-[80%] text-lg sm:text-2xl'
+                    }`}
+                  >
+                    <span className="leading-none">{callNumber}</span>
+                    <span className="leading-none text-[10px] sm:text-xs font-bold">{sq.toUpperCase()}</span>
+                  </span>
                 )}
 
                 {/* 2v2 Teammate Proposed Target Marker */}
@@ -266,10 +308,18 @@ export default function ChessBoard({
                     on a dark one, now that the squares actually contrast. */}
                 {piece && (
                   <div
-                    className="w-[85%] h-[85%] p-0.5 flex items-center justify-center transition-transform hover:scale-105 active:scale-95 relative"
+                    className={`w-[85%] h-[85%] p-0.5 flex items-center justify-center transition-transform relative ${
+                      isFloating
+                        ? 'duration-300 -translate-y-[22%] scale-[1.18] motion-reduce:transition-none'
+                        : nameTag
+                        ? '-translate-y-[9%] scale-[0.86]'
+                        : 'hover:scale-105 active:scale-95'
+                    }`}
                     style={{
                       filter:
-                        piece.color === 'w'
+                        isFloating
+                          ? 'drop-shadow(0 12px 7px rgba(0,0,0,0.6))'
+                          : piece.color === 'w'
                           ? 'drop-shadow(0 1px 2px rgba(0,0,0,0.85))'
                           : 'drop-shadow(0 1px 2px rgba(255,255,255,0.35))',
                     }}
@@ -278,6 +328,20 @@ export default function ChessBoard({
                       ? WHITE_PIECE_SVGS[piece.type.toUpperCase()]
                       : PIECE_SVGS[piece.type]}
                   </div>
+                )}
+
+                {nameTag && (
+                  <span
+                    className={`absolute bottom-0 inset-x-0 z-10 text-center truncate px-px text-[8px] sm:text-[10px] leading-[1.35] font-bold pointer-events-none ${
+                      isFloating
+                        ? 'bg-amber-300 text-slate-950'
+                        : piece?.color === voice?.side
+                        ? 'bg-slate-950/80 text-white'
+                        : 'bg-red-700 text-white'
+                    }`}
+                  >
+                    {nameTag}
+                  </span>
                 )}
               </div>
             );

@@ -187,6 +187,7 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
       'Tap a piece to see valid moves, then tap the square to move.',
       'Keep an eye on your clock timer.',
       'Confer with teammates in 2v2 or take on the bot in solo.',
+      'In Voice Chess, turn on the mic, call a piece by name, then say the number on a square: “Musa, go to 1”.',
     ],
     scoring: 'Win by checkmate, resignation, or opponent timeout.',
     usesMic: false,

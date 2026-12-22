@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Bot, Dices, Gamepad2, Globe, Play, Sparkles, Swords, Timer, Users, X } from 'lucide-react';
+import { Bot, Dices, Gamepad2, Globe, Mic, Play, Sparkles, Swords, Timer, Users, X } from 'lucide-react';
 import {
   LanguageCode,
   MiniGameId,
@@ -18,7 +18,8 @@ import {
   TRUTH_OR_DARE_PROMPT_SOURCES,
   TRUTH_OR_DARE_SELECTION_LABELS,
 } from '@/lib/truthOrDareContent';
-import { BotDifficulty, ChessGameMode, ChessTimeControl } from '@/lib/chess/chessTypes';
+import { BotDifficulty, ChessGameMode, ChessTimeControl, VoiceNameSet } from '@/lib/chess/chessTypes';
+import { VOICE_NAME_SETS } from '@/lib/chess/voiceChess';
 import { vibeArt } from '@/lib/gameIcons';
 import GameIcon from './GameIcon';
 import TruthOrDareIdeas from './TruthOrDareIdeas';
@@ -41,7 +42,13 @@ export type GameModeId =
  * state everyone in the lobby can see — so they have nothing to carry here.
  */
 export type ModeLaunchOptions = {
-  chess?: { mode: ChessGameMode; timeControl: ChessTimeControl; botDifficulty: BotDifficulty };
+  chess?: {
+    mode: ChessGameMode;
+    timeControl: ChessTimeControl;
+    botDifficulty: BotDifficulty;
+    /** Set for Voice Chess, null for the ordinary game. */
+    voiceNames: VoiceNameSet | null;
+  };
   ludo?: { humanSeats: number };
 };
 
@@ -187,6 +194,17 @@ export default function ModeSetupModal({
   );
   const [timeControl, setTimeControl] = useState<ChessTimeControl>('blitz_5m');
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('navigator');
+  const [voiceChosen, setVoiceChosen] = useState<VoiceNameSet | null>(null);
+  // One caller per side, so 2 v 2 stays tap-only whatever was picked before.
+  const voiceNames =
+    chessMode === '2v2' || (voiceChosen === 'friends' && humanCount < 2) ? null : voiceChosen;
+
+  const chooseVoice = (set: VoiceNameSet | null) => {
+    setVoiceChosen(set);
+    // Calling a move takes longer than tapping one, so the fast clocks would
+    // decide the match on time.
+    if (set && timeControl !== 'casual') setTimeControl('rapid_10m');
+  };
 
   // Re-derived every render rather than trusted from state, so a player leaving
   // while the sheet is open cannot leave a format picked that no longer fits.
@@ -210,7 +228,7 @@ export default function ModeSetupModal({
 
   const launch = () => {
     onLaunch({
-      chess: { mode: chessMode, timeControl, botDifficulty },
+      chess: { mode: chessMode, timeControl, botDifficulty, voiceNames },
       ludo: { humanSeats: seats },
     });
   };
@@ -290,6 +308,39 @@ export default function ModeSetupModal({
               </div>
 
               <div className="space-y-3">
+                <SectionHeading
+                  icon={<Mic className="w-4 h-4 text-partyPink" />}
+                  title="HOW DO YOU MOVE?"
+                  hint={
+                    chessMode === '2v2'
+                      ? 'Voice Chess is for 1 v 1 and vs AI.'
+                      : 'Voice Chess gives every piece a name. Call “Emeka”, he rises, then say a number.'
+                  }
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <OptionTile accent="pink" selected={!voiceNames} onClick={() => chooseVoice(null)}>
+                    <span className="font-extrabold text-xs block">Tap</span>
+                    <span className="text-[10px] text-gray-400 block">Classic chess</span>
+                  </OptionTile>
+                  {VOICE_NAME_SETS.map((set) => {
+                    const alone = set.id === 'friends' && humanCount < 2;
+                    return (
+                    <OptionTile
+                      key={set.id}
+                      accent="pink"
+                      selected={voiceNames === set.id}
+                      disabled={chessMode === '2v2' || alone}
+                      onClick={() => chooseVoice(set.id)}
+                    >
+                      <span className="font-extrabold text-xs block">Voice: {set.label}</span>
+                      <span className="text-[10px] text-gray-400 block">{alone ? 'Needs 2 players' : set.blurb}</span>
+                    </OptionTile>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-3">
                 <SectionHeading icon={<Timer className="w-4 h-4 text-partyYellow" />} title="CLOCK" />
                 <div className="grid grid-cols-3 gap-2">
                   {TIME_CONTROLS.map((tc) => (
@@ -297,6 +348,7 @@ export default function ModeSetupModal({
                       key={tc.id}
                       accent="yellow"
                       selected={timeControl === tc.id}
+                      disabled={!!voiceNames && (tc.id === 'bullet_1m' || tc.id === 'blitz_3m')}
                       onClick={() => setTimeControl(tc.id)}
                     >
                       <span className="font-extrabold text-xs block">{tc.label}</span>

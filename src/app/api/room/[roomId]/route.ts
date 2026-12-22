@@ -12,6 +12,7 @@ import {
 } from '@/lib/types';
 import { Chess } from 'chess.js';
 import { ChessRoomState, ChessTimeControl, BotDifficulty, ChessPieceColor } from '@/lib/chess/chessTypes';
+import { dealInFriends, isVoiceNameSet, moveVoiceNames, renamePiece, startingVoiceState } from '@/lib/chess/voiceChess';
 import { LudoRoomState, LudoColor, LudoPlayer, LudoToken } from '@/lib/ludo/ludoTypes';
 import {
   canMoveLudoToken,
@@ -4507,6 +4508,18 @@ async function applyAction(
       else if (timeControl === 'rapid_10m') { baseTimeMs = 600_000; incMs = 5_000; }
       else if (timeControl === 'casual') { baseTimeMs = 86_400_000; incMs = 0; } // 24h
 
+      // Voice Chess has one caller per side, so it is not offered in 2v2.
+      let voice = mode !== '2v2' && isVoiceNameSet(body.voiceNames) ? startingVoiceState(body.voiceNames) : null;
+      if (voice?.nameSet === 'friends') {
+        const [white, second] = room.players;
+        const black = mode === '1v1' ? second : null;
+        voice = dealInFriends(
+          voice,
+          { w: white?.name ?? null, b: black?.name ?? null },
+          room.players.filter((p) => p !== white && p !== black).map((p) => p.name)
+        );
+      }
+
       const chess = new Chess();
       const whitePlayers: any[] = [];
       const blackPlayers: any[] = [];
@@ -4558,11 +4571,14 @@ async function applyAction(
           incrementMs: incMs,
           lastTickTimestamp: Date.now(),
           activeColor: 'w',
-          isRunning: timeControl !== 'casual',
+          // In Voice Chess it starts on White's first move instead, so naming a
+          // king and queen does not cost anybody time.
+          isRunning: timeControl !== 'casual' && !voice,
         },
         proposals: { w: null, b: null },
         botDifficulty,
         lastMove: null,
+        voice,
       };
 
       pushEvent(room, `♟️ Chess Match started! Mode: ${mode.toUpperCase()}`, 'system');
@@ -4611,6 +4627,11 @@ async function applyAction(
         }
         cs.clocks.lastTickTimestamp = now;
         cs.clocks.activeColor = chess.turn();
+        if (cs.voice) {
+          if (cs.history.length === 0 && cs.timeControl !== 'casual') cs.clocks.isRunning = true;
+          cs.voice = moveVoiceNames(cs.voice, move);
+          if (move.captured && cs.voice.lastLine) pushEvent(room, `♟️ ${cs.voice.lastLine}`, 'system');
+        }
 
         cs.fen = chess.fen();
         cs.pgn = chess.pgn();
@@ -4644,6 +4665,33 @@ async function applyAction(
       } catch (err: any) {
         return NextResponse.json({ error: err?.message || 'Invalid move' }, { status: 400 });
       }
+    }
+
+    /** Voice Chess: a player gives their own king or queen a name. */
+    case 'chess_name_piece': {
+      const cs = room.chessState;
+      if (!cs?.voice) return NextResponse.json({ error: 'No Voice Chess match here' }, { status: 400 });
+
+      const color: ChessPieceColor | null = cs.whitePlayers.some((p) => p.playerId === body.callerId)
+        ? 'w'
+        : cs.blackPlayers.some((p) => p.playerId === body.callerId)
+        ? 'b'
+        : null;
+      if (!color) return NextResponse.json({ error: 'Only the players can name pieces' }, { status: 403 });
+      if (body.piece !== 'k' && body.piece !== 'q') {
+        return NextResponse.json({ error: 'You can name your king and your queen' }, { status: 400 });
+      }
+      // Until your own first move: after that the opponent has learned the
+      // names, and the queen may not be where she started.
+      if (cs.winner || cs.history.length > (color === 'w' ? 0 : 1)) {
+        return NextResponse.json({ error: 'Names are fixed once you have moved' }, { status: 409 });
+      }
+
+      const square = `${body.piece === 'k' ? 'e' : 'd'}${color === 'w' ? 1 : 8}`;
+      const result = renamePiece(cs.voice, color, square, body.name, body.heard);
+      if (result.status === 'refused') return NextResponse.json({ error: result.error }, { status: 400 });
+      cs.voice = result.voice;
+      return NextResponse.json({ room: await writeRoom(room) });
     }
 
     case 'chess_propose_move': {

@@ -38,6 +38,8 @@ export interface SpeechError {
 
 export interface SpeechMatchResult {
   transcript: string;
+  /** Only the words since the speaker last paused, for games that take commands. */
+  utterance: string;
   isMatch: boolean;
   confidence: number;
   isFinal: boolean;
@@ -61,6 +63,8 @@ export interface StreamingListenOptions extends ListenOptions {
   roomId: string;
   /** See StreamingOptions.mode. Single words and short answers want 'command'. */
   mode?: 'command' | 'dictation';
+  /** Unusual words to expect, such as names. Only some recognisers use them. */
+  keyterms?: string[];
   /** Reports which recogniser ended up listening, for a badge or diagnostics. */
   onEngine?: (engine: SpeechEngineKind) => void;
 }
@@ -509,6 +513,7 @@ class SpeechRecognitionService {
 
       onResult({
         transcript: transcript.trim(),
+        utterance: transcript.trim(),
         isMatch: best.isMatch,
         confidence: best.score,
         isFinal,
@@ -589,7 +594,7 @@ class SpeechRecognitionService {
    * marks the end of an utterance, matching what the browser path reported.
    */
   public listen(options: StreamingListenOptions): ListenSession {
-    const { roomId, targetWord, language, onResult, onError, onEngine, mode = 'command' } = options;
+    const { roomId, targetWord, language, onResult, onError, onEngine, keyterms, mode = 'command' } = options;
 
     // No streaming possible: go straight to the browser recogniser, still inside
     // the tap that started this, which iOS requires for recognition.start().
@@ -608,6 +613,7 @@ class SpeechRecognitionService {
     let fallback: ListenSession | null = null;
     let streamStop: (() => void) | null = null;
     let committed = '';
+    let utteranceSoFar = '';
 
     const stop = () => {
       if (stopped) return;
@@ -644,6 +650,7 @@ class SpeechRecognitionService {
       roomId,
       language: streamingLanguage(locale),
       mode,
+      keyterms,
       onProviderChange: (provider) => {
         this.diagnostics.engine = provider;
         onEngine?.(provider);
@@ -655,6 +662,8 @@ class SpeechRecognitionService {
         const clean = text.trim();
         const transcript = (clean ? `${committed} ${clean}` : committed).trim();
         if (isFinal && clean) committed = transcript;
+        const utterance = `${utteranceSoFar} ${clean}`.trim();
+        utteranceSoFar = speechFinal ? '' : isFinal ? utterance : utteranceSoFar;
         if (!transcript) return;
 
         // Score the newest words on their own as well as the whole run, so an
@@ -663,7 +672,7 @@ class SpeechRecognitionService {
         const whole = targetWord ? this.evaluateMatch(transcript, targetWord) : { isMatch: false, score: 0 };
         const best = latest.score >= whole.score ? latest : whole;
 
-        onResult({ transcript, isMatch: best.isMatch, confidence: best.score, isFinal: speechFinal });
+        onResult({ transcript, utterance, isMatch: best.isMatch, confidence: best.score, isFinal: speechFinal });
         if (best.isMatch) stop();
       },
     }).then((session) => {

@@ -1,0 +1,198 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * Drives the real room API through the problems a playtest turned up, with only storage
+ * replaced: what a round does to the people who played it, and where trivia
+ * comes from.
+ */
+
+const store = vi.hoisted(() => ({
+  rooms: new Map<string, any>(),
+  secrets: new Map<string, { tokens: Record<string, string> }>(),
+}));
+
+vi.mock('@/lib/firebase/server', () => ({ verifyUid: async () => null, adminDb: {} }));
+vi.mock('@/lib/server/sessionArchive', () => ({
+  newSessionId: () => 'test-session',
+  recordSessionCreated: async () => {},
+  recordSessionStarted: async () => {},
+  recordSessionCompleted: async () => {},
+}));
+vi.mock('@/lib/server/matchArchive', () => ({ archiveMatch: async () => {} }));
+vi.mock('@/lib/server/aiHost', () => ({
+  generateTriviaFromAi: async () => null,
+  askHost: async () => null,
+  coerceVibe: (vibe: unknown) => vibe ?? 'classic_party',
+  generateChallenge: async () => ({ challenge: 'x', hostLine: 'y' }),
+}));
+
+vi.mock('@/lib/server/roomServer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/server/roomServer')>();
+  return {
+    ...actual,
+    readRoom: async (roomId: string) => {
+      const room = store.rooms.get(roomId);
+      return room ? structuredClone(room) : null;
+    },
+    writeRoom: async (room: { roomId: string }) => {
+      store.rooms.set(room.roomId, structuredClone(room));
+      return structuredClone(room);
+    },
+    readSecrets: async (roomId: string) => {
+      let secrets = store.secrets.get(roomId);
+      if (!secrets) {
+        secrets = { tokens: {} };
+        store.secrets.set(roomId, secrets);
+      }
+      return secrets;
+    },
+    writeSecrets: async (roomId: string, secrets: { tokens: Record<string, string> }) => {
+      store.secrets.set(roomId, secrets);
+    },
+  };
+});
+
+import { POST } from '@/app/api/room/[roomId]/route';
+
+type Who = { id: string; token: string };
+
+let counter = 0;
+
+async function call(roomId: string, body: Record<string, unknown>, who?: Who) {
+  const res = await POST(
+    new Request(`http://test/api/room/${roomId}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: who?.token, ...body }),
+    }),
+    { params: { roomId } }
+  );
+  return { status: res.status, body: (await res.json()) as any };
+}
+
+
+
+async function roomWith(names: string[]) {
+  const roomId = `PT${++counter}`;
+  const created = await call(roomId, { action: 'create', playerName: names[0] });
+  const people: Who[] = [{ id: created.body.playerId, token: created.body.token }];
+  for (const name of names.slice(1)) {
+    const j = await call(roomId, { action: 'join', playerName: name });
+    people.push({ id: j.body.playerId, token: j.body.token });
+  }
+  return { roomId, people };
+}
+
+const room = (roomId: string) => store.rooms.get(roomId);
+const active = (roomId: string) => room(roomId).players[room(roomId).activePlayerIndex];
+
+beforeEach(() => {
+  store.rooms.clear();
+  store.secrets.clear();
+});
+
+describe('chess', () => {
+  it('resigns only for the side that asked', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'chess_start_match', mode: '1v1', timeControl: 'casual' }, people[0]);
+    const cs = room(roomId).chessState;
+    const adaIsWhite = cs.whitePlayers.some((s: any) => s.playerId === people[1].id);
+
+    // Ada names her opponent; the server must use Ada.
+    await call(roomId, { action: 'chess_resign', playerId: people[0].id }, people[1]);
+
+    expect(room(roomId).chessState.winner).toBe(adaIsWhite ? 'b' : 'w');
+  });
+
+  it('accepts nothing once the game is over', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'chess_start_match', mode: '1v1', timeControl: 'casual' }, people[0]);
+    await call(roomId, { action: 'chess_resign' }, people[0]);
+    const winner = room(roomId).chessState.winner;
+
+    expect((await call(roomId, { action: 'chess_resign' }, people[1])).status).toBe(409);
+    const white = room(roomId).chessState.whitePlayers[0].playerId === people[0].id ? people[0] : people[1];
+    expect((await call(roomId, { action: 'chess_make_move', from: 'e2', to: 'e4' }, white)).status).toBe(409);
+    expect(room(roomId).chessState.winner).toBe(winner);
+  });
+});
+
+describe('leaving the room', () => {
+  it('never hands the host role to a pass-and-play player', async () => {
+    const { roomId, people } = await roomWith(['Host']);
+    await call(roomId, { action: 'add_local_player', playerName: 'Lulu' }, people[0]);
+    const g = await call(roomId, { action: 'join', playerName: 'Gina' });
+
+    await call(roomId, { action: 'leave_room' }, people[0]);
+
+    expect(room(roomId).hostId).toBe(g.body.playerId);
+    // Lulu lived on the host's phone and went with it.
+    expect(room(roomId).players.map((p: any) => p.name)).toEqual(['Gina']);
+  });
+
+  it('keeps the turn with its player when someone seated earlier leaves', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo', 'Cy']);
+    await call(roomId, { action: 'update_minigames', miniGames: ['voice_arena'] }, people[0]);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    for (const who of [people[0], people[1]]) {
+      await call(roomId, { action: 'complete_voice_turn', pointsEarned: 50 }, who);
+      await call(roomId, { action: 'finish_roast' }, who);
+    }
+    expect(active(roomId).id).toBe(people[2].id);
+
+    await call(roomId, { action: 'kick_player', playerId: people[1].id }, people[0]);
+
+    expect(active(roomId).id).toBe(people[2].id);
+  });
+
+  it('frees a departed player’s seat in the lobby for someone arriving', async () => {
+    const { roomId, people } = await roomWith(['Host', 'A', 'B', 'C', 'D', 'E']);
+    await call(roomId, { action: 'mark_away' }, people[3]);
+
+    const late = await call(roomId, { action: 'join', playerName: 'Zed' });
+
+    expect(late.status).toBe(200);
+    expect(room(roomId).players.some((p: any) => p.id === people[3].id)).toBe(false);
+    expect(room(roomId).players).toHaveLength(6);
+  });
+});
+
+describe('Team Battle crews', () => {
+  it('will not start a series with an empty crew', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'set_team_mode', teamMode: true }, people[0]);
+    for (const p of people) await call(roomId, { action: 'switch_team', targetPlayerId: p.id, teamId: 'red' }, people[0]);
+    await call(roomId, { action: 'start_match' }, people[0]);
+
+    const res = await call(roomId, { action: 'team_battle_start_series', selectedGames: ['voice_arena'] }, people[0]);
+
+    expect(res.status).toBe(409);
+  });
+});
+
+describe('pass-and-play', () => {
+  it('lets the host report a local player’s turn to the spectators', async () => {
+    const { roomId, people } = await roomWith(['Host']);
+    await call(roomId, { action: 'add_local_player', playerName: 'Lulu' }, people[0]);
+    await call(roomId, { action: 'update_minigames', miniGames: ['voice_arena'] }, people[0]);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    await call(roomId, { action: 'complete_voice_turn', pointsEarned: 50 }, people[0]);
+    await call(roomId, { action: 'finish_roast' }, people[0]);
+    expect(active(roomId).name).toBe('Lulu');
+
+    const res = await call(roomId, { action: 'push_live_state', state: { prompt: 'x', attempting: true } }, people[0]);
+
+    expect(res.status).toBe(200);
+    expect(room(roomId).liveState.playerId).toBe(active(roomId).id);
+  });
+});
+
+describe('names', () => {
+  it('does not seat a player whose name is invisible', async () => {
+    const { roomId } = await roomWith(['Host']);
+    const res = await call(roomId, { action: 'join', playerName: '\u200B\u200B' });
+    const seated = room(roomId).players.find((p: any) => p.id === res.body.playerId);
+
+    expect(seated ? seated.name.replace(/\s/g, '').length > 0 : res.status >= 400).toBe(true);
+  });
+});

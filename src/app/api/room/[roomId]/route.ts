@@ -123,6 +123,13 @@ import { fallbackLine, hostFacts, rememberHostLine, spokenAnswer, type LineKind 
 
 export const dynamic = 'force-dynamic';
 
+/** The first avatar nobody in the room is wearing, so two people never match. */
+function freeAvatarIndex(room: RoomState): number {
+  const taken = new Set(room.players.map((p) => p.avatar?.id));
+  const free = AVATARS.findIndex((a) => !taken.has(a.id));
+  return free === -1 ? room.players.length : free;
+}
+
 function makePlayer(name: string, index: number, isHost: boolean): Player {
   return {
     // Random rather than timestamp-based. The old form —
@@ -293,7 +300,9 @@ function prunePresence(room: RoomState): boolean {
   // somebody else running their room.
   if (host?.connected === false && host.awayAt === undefined) {
     // Someone playing the match first; a watcher only if nobody else is here.
-    const heir = activePlayers(room)[0] ?? presentPlayers(room)[0];
+    // Never a pass-and-play player: they have no device to host from.
+    const heir =
+      activePlayers(room).find((p) => !p.isLocal) ?? presentPlayers(room).find((p) => !p.isLocal);
     if (heir) {
       host.isHost = false;
       heir.isHost = true;
@@ -334,6 +343,8 @@ function skipAbsentLudoSeat(room: RoomState): void {
   ls.diceValue = null;
   ls.consecutiveSixes = 0;
   ls.activeColor = nextLudoColor(ls, from, ludoSeatAbsent(room));
+  // Sixes count for one player's turn only.
+  ls.consecutiveSixes = 0;
   ls.lastActionText = `${seat.name} is away — ${from.toUpperCase()} passes.`;
 }
 
@@ -793,6 +804,11 @@ const SELF_PLAYER_ID_ACTIONS = new Set([
   'guess_voice_submit',
   'guess_voice_vote',
   'guess_voice_reveal',
+  // A resignation or a 2v2 suggestion is the caller's own. Both read playerId,
+  // and trusting the body let anyone resign the game for their opponent or
+  // put a suggestion in somebody else's name.
+  'chess_resign',
+  'chess_propose_move',
   'add_trap',
   'ai_master_respond',
   'ai_master_vote',
@@ -2368,6 +2384,17 @@ async function applyAction(
         });
       }
 
+      // In the lobby a seat held by somebody who has gone is given to the
+      // person at the door. Absent players were never removed, so a room could
+      // turn away a real arrival while the public list advertised free seats.
+      if (room.players.length >= MAX_PLAYERS && room.phase === 'lobby') {
+        const gone = room.players.filter((p) => p.connected === false && !p.isLocal && p.id !== room.hostId);
+        if (gone.length > 0) {
+          const ids = new Set(gone.map((p) => p.id));
+          room.players = room.players.filter((p) => !ids.has(p.id));
+          for (const p of gone) pushEvent(room, `💨 ${p.name}'s seat was freed — they had left`, 'system');
+        }
+      }
       if (room.players.length >= MAX_PLAYERS) {
         return NextResponse.json({ error: `Room is full (max ${MAX_PLAYERS} players)` }, { status: 409 });
       }
@@ -2379,7 +2406,7 @@ async function applyAction(
         displayName = `${name} (${n})`;
       }
 
-      const player = makePlayer(displayName, room.players.length, false);
+      const player = makePlayer(displayName, freeAvatarIndex(room), false);
       if (uid) player.uid = uid;
       if (room.roomType === 'team_battle') {
         // Drop them on the smaller crew so a late joiner does not lopside it.
@@ -2420,7 +2447,7 @@ async function applyAction(
         displayName = `${rawName} (${n})`;
       }
 
-      const player = makePlayer(displayName, room.players.length, false);
+      const player = makePlayer(displayName, freeAvatarIndex(room), false);
       player.isLocal = true;
       player.lastSeen = Date.now();
       player.connected = true;
@@ -2551,7 +2578,10 @@ async function applyAction(
     /** Live glimpse of the performer's attempt, for everyone else to watch. */
     case 'push_live_state': {
       const active = room.players[room.activePlayerIndex];
-      if (!active || active.id !== body.playerId) {
+      // A pass-and-play player's turn runs on the host's phone, so the host
+      // reports it — the caller id is the host's, never the local player's.
+      const reportsForLocal = !!active?.isLocal && body.playerId === room.hostId;
+      if (!active || (active.id !== body.playerId && !reportsForLocal)) {
         return NextResponse.json(
           { error: 'Only the active player reports live state' },
           { status: 403 }
@@ -3794,6 +3824,10 @@ async function applyAction(
       if (!target || !teamId) {
         return NextResponse.json({ error: 'Invalid team change' }, { status: 400 });
       }
+      // Crews are set before the battle, like the shuffle — not mid-series.
+      if (room.phase !== 'lobby' && room.phase !== 'team_battle_select') {
+        return NextResponse.json({ error: 'Crews are locked once the battle starts' }, { status: 409 });
+      }
       target.teamId = teamId;
       pushEvent(room, `${getTeam(teamId).icon} ${target.name} switched to ${getTeam(teamId).name}`, 'system');
       return NextResponse.json({ room: await writeRoom(room) });
@@ -3806,6 +3840,12 @@ async function applyAction(
       }
       // Nobody may sit the series out teamless — their points would vanish.
       ensureTeams(room);
+      // A battle needs two sides. Everyone could be swapped onto one crew and
+      // the series ran as Red against nobody.
+      const crewed = activePlayers(room);
+      if (!crewed.some((p) => p.teamId === 'red') || !crewed.some((p) => p.teamId === 'blue')) {
+        return NextResponse.json({ error: 'Both crews need at least one player' }, { status: 409 });
+      }
       // A new series is a new match: anyone who arrived during the last one plays.
       seatLatecomers(room);
 
@@ -4635,10 +4675,25 @@ async function applyAction(
         }
       }
 
-      room.players = room.players.filter((p) => p.id !== targetId);
-      room.roundResults = (room.roundResults ?? []).filter((r) => r.playerId !== targetId);
-      room.rollOrder = (room.rollOrder ?? []).filter((id) => id !== targetId);
-      room.shopReady = (room.shopReady ?? []).filter((id) => id !== targetId);
+      // Pass-and-play players live on the host's phone. When the host goes they
+      // go too — left behind they could inherit the room with no device to run
+      // it from.
+      const leaving = new Set([targetId]);
+      if (targetId === room.hostId) for (const p of room.players) if (p.isLocal) leaving.add(p.id);
+
+      // Keep the turn with whoever had it. Filtering the list shifted every
+      // later seat down by one, so removing somebody seated before the current
+      // player silently handed the turn to the player after them.
+      const activeBefore = room.players[room.activePlayerIndex];
+      const removedBefore = room.players
+        .slice(0, room.activePlayerIndex)
+        .filter((p) => leaving.has(p.id)).length;
+      room.players = room.players.filter((p) => !leaving.has(p.id));
+      room.roundResults = (room.roundResults ?? []).filter((r) => !leaving.has(r.playerId));
+      room.rollOrder = (room.rollOrder ?? []).filter((id) => !leaving.has(id));
+      room.shopReady = (room.shopReady ?? []).filter((id) => !leaving.has(id));
+      const stillHere = activeBefore ? room.players.findIndex((p) => p.id === activeBefore.id) : -1;
+      room.activePlayerIndex = stillHere !== -1 ? stillHere : room.activePlayerIndex - removedBefore;
       pushEvent(
         room,
         action === 'kick_player' ? `🚫 ${target.name} was removed` : `👋 ${target.name} left the game`,
@@ -4653,13 +4708,17 @@ async function applyAction(
 
       // Hand on the host badge if the host is the one who left.
       if (targetId === room.hostId) {
-        const heir = room.players[0];
+        // A real person, and one who is still here if anyone is.
+        const heir =
+          room.players.find((p) => !p.isLocal && p.connected !== false) ??
+          room.players.find((p) => !p.isLocal) ??
+          room.players[0];
         heir.isHost = true;
         room.hostId = heir.id;
         pushEvent(room, `👑 ${heir.name} is now the host`, 'system');
       }
 
-      if (room.activePlayerIndex >= room.players.length) room.activePlayerIndex = 0;
+      if (room.activePlayerIndex >= room.players.length || room.activePlayerIndex < 0) room.activePlayerIndex = 0;
       unstickPhase(room);
       return NextResponse.json({ room: await writeRoom(room) });
     }
@@ -4760,6 +4819,7 @@ async function applyAction(
 
       const { from, to, promotion } = body;
       const cs = room.chessState;
+      if (cs.winner) return NextResponse.json({ error: 'The game is over' }, { status: 409 });
       const chess = new Chess(cs.fen);
 
       // Verify the caller is on the side to move.
@@ -4845,6 +4905,17 @@ async function applyAction(
       if (!isWhite && !isBlack) {
         return NextResponse.json({ error: 'Only active team members can propose moves' }, { status: 403 });
       }
+      if (cs.winner) return NextResponse.json({ error: 'The game is over' }, { status: 409 });
+      if ((cs.turn === 'w') !== isWhite) {
+        return NextResponse.json({ error: 'It is not your side to move' }, { status: 409 });
+      }
+      // Checked now, so a teammate is never asked to approve a move that will
+      // only fail when they press PLAY IT.
+      try {
+        if (!new Chess(cs.fen).move({ from, to, promotion: promotion || 'q' })) throw new Error('illegal');
+      } catch {
+        return NextResponse.json({ error: 'That move is not legal' }, { status: 400 });
+      }
 
       const proposal = {
         proposerId: callerId,
@@ -4870,6 +4941,9 @@ async function applyAction(
       const isBlack = cs.blackPlayers.some((p) => p.playerId === callerId);
 
       if (!isWhite && !isBlack) return NextResponse.json({ error: 'Only players can resign' }, { status: 403 });
+      // A finished game stays finished: the winner resigning afterwards used to
+      // hand the result to the side that had already lost.
+      if (cs.winner) return NextResponse.json({ error: 'The game is over' }, { status: 409 });
 
       cs.winner = isWhite ? 'b' : 'w';
       cs.winReason = 'Resignation';
@@ -5042,6 +5116,8 @@ async function applyAction(
         ls.lastActionText = `3 consecutive 6s! ${activeColor.toUpperCase()} forfeits turn.`;
         // Advance turn
         ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
+        // Sixes count for one player's turn only.
+        ls.consecutiveSixes = 0;
         return NextResponse.json({ room: await writeRoom(room) });
       }
 
@@ -5053,6 +5129,8 @@ async function applyAction(
         ls.hasRolled = false;
         ls.diceValue = null;
         ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
+        // Sixes count for one player's turn only.
+        ls.consecutiveSixes = 0;
       } else if (validMoves.length === 1) {
         // Auto-move single option for speedy mobile play!
         const token = validMoves[0];
@@ -5093,6 +5171,8 @@ async function applyAction(
           ls.hasRolled = false;
           ls.diceValue = null;
           ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
+          // Sixes count for one player's turn only.
+          ls.consecutiveSixes = 0;
         }
       }
 
@@ -5169,6 +5249,8 @@ async function applyAction(
         ls.hasRolled = false;
         ls.diceValue = null;
         ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
+        // Sixes count for one player's turn only.
+        ls.consecutiveSixes = 0;
       }
 
       return NextResponse.json({ room: await writeRoom(room) });

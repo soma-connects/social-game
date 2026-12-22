@@ -278,7 +278,13 @@ export function newToken(): string {
  * enforced once, since every one of these strings is stored verbatim.
  */
 export function playerText(value: unknown, max: number): string {
-  return String(value ?? '').trim().slice(0, max);
+  // Invisible characters out first: a name made of zero-width spaces passed
+  // the trim and put a player on screen with no name at all.
+  const visible = String(value ?? '')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g, '')
+    .trim();
+  // Cut by character, not by UTF-16 unit, so an emoji is never split in half.
+  return Array.from(visible).slice(0, max).join('').trim();
 }
 
 export function pushEvent(room: RoomState, text: string, type: EventLog['type']): void {

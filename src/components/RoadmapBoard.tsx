@@ -40,6 +40,20 @@ export default function RoadmapBoard({ room, activePlayer, canRoll, onNextTurn, 
   // Initialize from server state so we don't get trapped on refresh
   const serverHasRolled = room.roundResults?.find(r => r.playerId === activePlayer.id)?.rolled ?? false;
   const [hasRolled, setHasRolled] = useState(serverHasRolled);
+  /**
+   * NEXT TURN appears exactly where ROLL DICE was, so a second tap meant for
+   * the dice skipped the landing everyone was about to watch. It wakes up a
+   * moment after it appears.
+   */
+  const [nextArmed, setNextArmed] = useState(false);
+  useEffect(() => {
+    if (!hasRolled) {
+      setNextArmed(false);
+      return;
+    }
+    const timer = setTimeout(() => setNextArmed(true), 1500);
+    return () => clearTimeout(timer);
+  }, [hasRolled]);
 
   const [tileMessage, setTileMessage] = useState('');
   const [banner, setBanner] = useState<string | null>(null);
@@ -384,7 +398,8 @@ export default function RoadmapBoard({ room, activePlayer, canRoll, onNextTurn, 
           canRoll && (
             <button
               onClick={onNextTurn}
-              className="w-full py-4 px-6 rounded-full bg-emerald-500 hover:bg-emerald-400 text-partyDark font-black text-base flex items-center justify-center gap-3 shadow-2xl transition-all transform hover:scale-105 active:scale-95 border border-emerald-300 glow-emerald"
+              disabled={!nextArmed}
+              className="w-full py-4 px-6 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-partyDark font-black text-base flex items-center justify-center gap-3 shadow-2xl transition-all transform hover:scale-105 active:scale-95 border border-emerald-300 glow-emerald"
             >
               <span>NEXT TURN</span>
               <ArrowRight className="w-5 h-5" />

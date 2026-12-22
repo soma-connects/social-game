@@ -415,3 +415,35 @@ describe('Ludo seats', () => {
     expect(humans).toEqual([people[0].id, people[2].id]);
   });
 });
+
+describe('a host dropped by a slow server', () => {
+  it('gets the room back when they reconnect', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    const r = room(roomId);
+    r.players.find((p: any) => p.id === people[0].id).lastSeen = Date.now() - 120_000;
+    r.players.find((p: any) => p.id === people[1].id).lastSeen = 0;
+    store.rooms.set(roomId, r);
+
+    await call(roomId, { action: 'heartbeat' }, people[1]);
+    expect(room(roomId).hostId).toBe(people[1].id);
+
+    await call(roomId, { action: 'heartbeat' }, people[0]);
+    expect(room(roomId).hostId).toBe(people[0].id);
+    expect(room(roomId).players.find((p: any) => p.id === people[1].id).isHost).toBe(false);
+  });
+});
+
+describe('ending a match early', () => {
+  it('says who was leading', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    const r = room(roomId);
+    r.players.find((p: any) => p.id === people[1].id).score = 240;
+    store.rooms.set(roomId, r);
+
+    await call(roomId, { action: 'end_match' }, people[0]);
+
+    expect(JSON.stringify(room(roomId).events)).toContain('Ada was leading with 240');
+  });
+});

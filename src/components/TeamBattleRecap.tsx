@@ -12,6 +12,8 @@ interface TeamBattleRecapProps {
   room: RoomState;
   myPlayer: Player;
   onGoHome: () => void;
+  /** Host only: ends the series and takes the whole room back to the lobby. */
+  onBackToLobby?: () => void;
 }
 
 /**
@@ -22,7 +24,7 @@ interface TeamBattleRecapProps {
  * not on a finish line — so it gets its own treatment rather than being forced
  * into a winner shape.
  */
-export default function TeamBattleRecap({ room, myPlayer, onGoHome }: TeamBattleRecapProps) {
+export default function TeamBattleRecap({ room, myPlayer, onGoHome, onBackToLobby }: TeamBattleRecapProps) {
   const scores = room.teamScores ?? { red: 0, blue: 0 };
   const winningTeam = room.winningTeam ? getTeam(room.winningTeam) : null;
   const iWon = !!room.winningTeam && myPlayer.teamId === room.winningTeam;
@@ -120,13 +122,26 @@ export default function TeamBattleRecap({ room, myPlayer, onGoHome }: TeamBattle
         </p>
       )}
 
-      <div className="flex justify-center pt-2">
+      {/* The only button used to be BACK TO HOME, which takes you out of the
+          room — so a guest tapping the one thing on screen left the party, and
+          the host had to find END MATCH in a menu to play again. */}
+      <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+        {myPlayer.isHost ? (
+          <button
+            onClick={onBackToLobby}
+            className="w-full sm:w-auto bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-base px-8 py-3.5 rounded-2xl transition-all"
+          >
+            BACK TO LOBBY
+          </button>
+        ) : (
+          <p className="text-xs text-gray-300 font-bold">Waiting for the host to take everyone back to the lobby…</p>
+        )}
         <button
           onClick={onGoHome}
-          className="bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-base px-8 py-3.5 rounded-2xl transition-all flex items-center gap-2"
+          className="w-full sm:w-auto glass-pill hover:bg-white/15 text-gray-200 border border-white/20 font-black text-sm px-6 py-3 rounded-2xl transition-all flex items-center justify-center gap-2"
         >
-          <Home className="w-5 h-5" />
-          BACK TO HOME
+          <Home className="w-4 h-4" />
+          LEAVE THE ROOM
         </button>
       </div>
     </motion.div>

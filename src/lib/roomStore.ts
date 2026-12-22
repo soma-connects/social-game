@@ -284,7 +284,9 @@ class RoomStoreManager {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        const error = (data as { error?: string }).error ?? `Request failed (${res.status})`;
+        const error =
+          (data as { error?: string }).error ??
+          (res.status >= 500 ? 'The game server is busy — try that again.' : `Request failed (${res.status})`);
 
         // The stored credential no longer matches any player in this room — it
         // was reset, or this is a session from before tokens existed. Clearing
@@ -300,7 +302,7 @@ class RoomStoreManager {
         if (roomId.toUpperCase() === (this.currentRoomId ?? '').toUpperCase()) {
           this.emit({ status: res.status === 404 ? 'missing' : 'error', error });
         }
-        return { error };
+        return { error, status: res.status };
       }
 
       if (typeof data.token === 'string') this.setMyToken(data.token, roomId);
@@ -341,12 +343,21 @@ class RoomStoreManager {
   public async joinRoom(roomId: string, playerName: string): Promise<{ room: RoomState | null; error?: string }> {
     // Sent so a refresh re-claims the seat this browser already holds instead of
     // burning another slot, or colliding with someone of the same name.
-    const data = await this.post(roomId, {
-      action: 'join',
-      playerName,
-      playerId: this.getMyPlayerId(roomId) ?? '',
-      idToken: await getIdToken(),
-    });
+    // Retried when the server is busy. Joining is safe to repeat — the seat id
+    // sent below re-claims the same seat — and a newcomer told "Request failed
+    // (500)" on a slow evening usually just gave up.
+    const idToken = await getIdToken();
+    let data: Awaited<ReturnType<typeof this.post>> = {};
+    for (let attempt = 0; attempt < 3; attempt++) {
+      data = await this.post(roomId, {
+        action: 'join',
+        playerName,
+        playerId: this.getMyPlayerId(roomId) ?? '',
+        idToken,
+      });
+      if (!data.error || !(typeof data.status === 'number' && data.status >= 500)) break;
+      await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+    }
     if (data.error) return { room: null, error: data.error };
     if (data.playerId) this.setMyPlayerId(String(data.playerId), roomId);
     return { room: (data.room as RoomState) ?? null };

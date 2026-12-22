@@ -113,7 +113,7 @@ export default function SpectatorView({ activePlayer, live, label, movingOnAt }:
           }`}
         >
           <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-            They have to
+            Their challenge
           </p>
           <p className="text-3xl sm:text-4xl font-black text-partyYellow drop-shadow break-words">
             {live.prompt}

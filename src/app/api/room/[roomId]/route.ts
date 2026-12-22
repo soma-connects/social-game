@@ -307,6 +307,10 @@ function prunePresence(room: RoomState): boolean {
       host.isHost = false;
       heir.isHost = true;
       room.hostId = heir.id;
+      // Remembered so they get the room back if they return: a slow server
+      // can drop a host whose tab never closed, and the role used to stay with
+      // whoever had been handed it.
+      room.formerHostId = host.id;
       changed = true;
       pushEvent(room, `👑 ${heir.name} is now the host`, 'system');
     }
@@ -3669,6 +3673,10 @@ async function applyAction(
       if (body.callerId === dare.targetPlayerId) {
         return NextResponse.json({ error: 'You cannot judge your own dare' }, { status: 403 });
       }
+      const judge = room.players.find((p) => p.id === body.callerId);
+      if (judge && isSittingOut(room, judge)) {
+        return NextResponse.json({ error: 'You are watching this round — the players judge it' }, { status: 403 });
+      }
       const target = room.players.find((p) => p.id === dare.targetPlayerId);
       if (target) {
         if (body.passed) {
@@ -4678,6 +4686,14 @@ async function applyAction(
       if (room.phase === 'lobby') {
         return NextResponse.json({ error: 'Already in the lobby' }, { status: 409 });
       }
+      // Scores are wiped below; say who was ahead before they go, or ending
+      // early leaves nobody knowing who was winning.
+      const leader =
+        room.phase !== 'game_over'
+          ? [...room.players].filter((p) => p.score > 0).sort((a, b) => b.score - a.score)[0]
+          : undefined;
+      // Copied, not referenced — the player's score is reset before the feed line.
+      const leaderAtEnd = leader ? { name: leader.name, score: leader.score } : null;
 
       await clearMines(roomId);
 
@@ -4738,7 +4754,12 @@ async function applyAction(
       room.aiMasterState = null;
       room.truthOrDareState = null;
 
-      pushEvent(room, `🏁 ${room.players.find((p) => p.id === body.callerId)?.name ?? 'The host'} ended the match — back to the lobby`, 'system');
+      pushEvent(
+        room,
+        `🏁 ${room.players.find((p) => p.id === body.callerId)?.name ?? 'The host'} ended the match — back to the lobby` +
+          (leaderAtEnd ? ` (${leaderAtEnd.name} was leading with ${leaderAtEnd.score})` : ''),
+        'system'
+      );
       return NextResponse.json({ room: await writeRoom(room) });
     }
 
@@ -4808,6 +4829,15 @@ async function applyAction(
         me.connected = true;
         delete me.awayAt;
         pushEvent(room, `🔌 ${me.name} reconnected`, 'system');
+        // The host's own room, given back.
+        if (room.formerHostId === me.id && room.hostId !== me.id) {
+          const standIn = room.players.find((p) => p.id === room.hostId);
+          if (standIn) standIn.isHost = false;
+          me.isHost = true;
+          room.hostId = me.id;
+          pushEvent(room, `👑 ${me.name} is back as the host`, 'system');
+        }
+        if (room.formerHostId === me.id) delete room.formerHostId;
       }
       prunePresence(room);
       const commitMine = await expireStalledRoll(roomId, room, now);
@@ -4867,6 +4897,7 @@ async function applyAction(
       // go too — left behind they could inherit the room with no device to run
       // it from.
       const leaving = new Set([targetId]);
+      if (room.formerHostId === targetId) delete room.formerHostId;
       if (targetId === room.hostId) for (const p of room.players) if (p.isLocal) leaving.add(p.id);
 
       // Keep the turn with whoever had it. Filtering the list shifted every

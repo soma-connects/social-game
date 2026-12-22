@@ -118,6 +118,16 @@ export default function GameRoomPage() {
    * that document, so anything put there is public by definition.
    */
   const [privateNotice, setPrivateNotice] = useState<string | null>(null);
+  // A private note is for the moment it is about. It had no timeout and
+  // followed its owner into the next game, covering the Truth or Dare wheel.
+  useEffect(() => {
+    if (!privateNotice) return;
+    const timer = setTimeout(() => setPrivateNotice(null), 10_000);
+    return () => clearTimeout(timer);
+  }, [privateNotice]);
+  useEffect(() => {
+    setPrivateNotice(null);
+  }, [snapshot.room?.phase]);
   const [guestNameInput, setGuestNameInput] = useState('');
   const [isJoining, setIsJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -584,7 +594,10 @@ export default function GameRoomPage() {
         // room can read. Without this the player who paid 130 coins would have
         // no idea anything had happened.
         if (typeof res?.minePlantedAt === 'number') {
-          setPrivateNotice(`💥 Mine buried on space ${res.minePlantedAt}. Only you know.`);
+          // In spaces from where you stand: the space's id is not a number
+          // printed anywhere on the board.
+          const ahead = boardProgress(res.minePlantedAt) - boardProgress(myPlayer.boardPosition);
+          setPrivateNotice(`💥 Mine buried ${ahead} space${ahead === 1 ? '' : 's'} ahead of you. Only you know.`);
         }
       })
       .catch((err) => setPrivateNotice(err?.message ?? 'That powerup did not work'));
@@ -723,7 +736,12 @@ export default function GameRoomPage() {
           )}
 
           {room.phase === 'team_battle_recap' && (
-            <TeamBattleRecap room={room} myPlayer={myPlayer} onGoHome={() => router.push('/')} />
+            <TeamBattleRecap
+              room={room}
+              myPlayer={myPlayer}
+              onGoHome={() => router.push('/')}
+              onBackToLobby={() => void roomStore.endMatch(roomId)}
+            />
           )}
 
           {room.phase === 'qualifying_voice' && (

@@ -658,6 +658,8 @@ export type RoomState = {
   /** Server clock at the last write, used to tell a live room from a dead one. */
   updatedAt?: number;
   hostId: string;
+  /** A host dropped by the presence timeout, who gets the room back if they return. */
+  formerHostId?: string | null;
   phase: GamePhase;
   /**
    * Identifies this opening of the room for the usage funnel.

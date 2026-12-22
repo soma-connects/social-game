@@ -487,34 +487,30 @@ export default function VoiceGameController({ room, activePlayer, onCompleteTurn
               Your browser asks for microphone access the first time. The clock starts once you allow it.
             </p>
 
-            {/* Honest manual path: for browsers with no speech recognition, and for
-                trap words the recogniser will never transcribe. */}
+            {/* A way out for a phone that cannot hear the player. This used to be
+                "OPPONENTS JUDGE THIS ROUND (PASS)" — on the performer's own screen,
+                so anyone could award themselves 95% before saying a word. */}
             <button
-              onClick={() => finishRound('matched', 0.9)}
+              onClick={() => finishRound('failed')}
               disabled={isStarting}
               className="w-full min-h-11 glass-pill hover:bg-white/20 text-gray-300 font-bold text-[11px] sm:text-xs px-3 py-2.5 rounded-xl border border-white/20 flex items-center justify-center gap-2 text-center disabled:opacity-50"
             >
-              <Gavel className="w-3.5 h-3.5" />
-              <span>OPPONENTS JUDGE THIS ROUND MANUALLY (PASS)</span>
+              <XCircle className="w-3.5 h-3.5" />
+              <span>MIC NOT WORKING? SKIP THIS TURN</span>
             </button>
           </div>
         )}
 
+        {/* Only a way to stop. The PASS button beside it was the player judging
+            their own attempt. */}
         {status === 'listening' && (
-          <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              onClick={() => finishRound('matched', 0.9)}
-              className="min-h-11 glass-pill hover:bg-white/20 text-emerald-300 font-bold text-xs px-3 py-2.5 rounded-xl border border-emerald-400/40 flex items-center justify-center gap-2"
-            >
-              <Gavel className="w-3.5 h-3.5" />
-              <span>JUDGE: PASS</span>
-            </button>
+          <div className="pt-2">
             <button
               onClick={() => finishRound('failed')}
-              className="min-h-11 glass-pill hover:bg-white/20 text-red-300 font-bold text-xs px-3 py-2.5 rounded-xl border border-red-400/40 flex items-center justify-center gap-2"
+              className="w-full min-h-11 glass-pill hover:bg-white/20 text-red-300 font-bold text-xs px-3 py-2.5 rounded-xl border border-red-400/40 flex items-center justify-center gap-2"
             >
               <XCircle className="w-3.5 h-3.5" />
-              <span>JUDGE: FAIL</span>
+              <span>GIVE UP THIS ONE</span>
             </button>
           </div>
         )}
@@ -524,7 +520,7 @@ export default function VoiceGameController({ room, activePlayer, onCompleteTurn
           <div className="p-6 rounded-2xl bg-emerald-500/20 border border-emerald-500 text-center space-y-3 animate-fadeIn">
             <CheckCircle2 className="w-14 h-14 text-emerald-400 mx-auto animate-bounce" />
             <h3 className="text-3xl font-black text-white">{reactionMsg}</h3>
-            <p className="text-base font-extrabold text-partyYellow">+{scoreEarned} POINTS AWARDED!</p>
+            <p className="text-base font-extrabold text-partyYellow">Game score: {scoreEarned} — see your coins on the recap</p>
 
             <button
               onClick={() => onCompleteTurn(scoreEarned)}

@@ -185,3 +185,17 @@ describe('Guess the Voice', () => {
     expect(room(roomId).guessTheVoiceState.phase).toBe('prompting');
   });
 });
+
+describe('Trivia in a series', () => {
+  it('gives the next performer a new question, not the last one', async () => {
+    const { roomId, players } = await series('trivia_showdown');
+    const first = active(roomId);
+    room(roomId).triviaState = { question: 'Old?', phase: 'reveal' };
+
+    await call(roomId, { action: 'complete_voice_turn', pointsEarned: 0 }, players[first.id]);
+    await call(roomId, { action: 'finish_roast' }, players[first.id]);
+
+    expect(active(roomId).id).not.toBe(first.id);
+    expect(room(roomId).triviaState ?? null).toBeNull();
+  });
+});

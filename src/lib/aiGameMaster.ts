@@ -149,8 +149,8 @@ class AiGameMasterEngine {
    * is still talking hears the host, and Spelling Bee's host reads out the
    * very word the player is about to be marked on.
    */
-  public speakAndWait(text: string, maxMs = 8000): Promise<void> {
-    if (this.voiceMuted) return Promise.resolve();
+  public speakAndWait(text: string, maxMs = 8000, evenIfMuted = false): Promise<void> {
+    if (this.voiceMuted && !evenIfMuted) return Promise.resolve();
     return Promise.race([
       this.speakWithGemini(text),
       new Promise<void>((resolve) => setTimeout(resolve, maxMs)),

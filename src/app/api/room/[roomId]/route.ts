@@ -425,6 +425,11 @@ function unstickPhase(room: RoomState): void {
 function freshRoomGame(room: RoomState, game: MiniGameId, performer: Player): void {
   if (game === 'truth_or_bluff') {
     room.truthBluffState = null;
+  } else if (game === 'trivia_showdown') {
+    // Without this the next player was handed the last player's question —
+    // already answered and revealed in front of the room — and the server
+    // refused their buzz and answer, so even the right answer scored nothing.
+    room.triviaState = null;
   } else if (game === 'story_builder') {
     room.storyBuilderState = { prompt: '', story: [], currentPlayerIndex: 0, phase: 'prompting', votes: {} };
   } else if (game === 'debate') {

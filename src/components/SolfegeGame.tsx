@@ -218,25 +218,6 @@ export default function SolfegeGame({ player, roomId, onComplete }: SolfegeGameP
     beginRound();
   };
 
-  // ── Mic refused ───────────────────────────────────────────────────────────
-  if (micError) {
-    return (
-      <div className="glass-card rounded-3xl p-8 border border-amber-500/50 text-center space-y-4 bg-slate-900/70">
-        <AlertTriangle className="w-12 h-12 text-amber-400 mx-auto" />
-        <h3 className="text-xl font-black text-white">MICROPHONE BLOCKED</h3>
-        <p className="text-sm text-gray-300">
-          Karaoke needs to hear you. Allow the microphone for this site, then reload.
-        </p>
-        <button
-          onClick={() => onComplete(0)}
-          className="bg-gray-700 hover:bg-gray-600 text-white font-black text-sm px-6 py-3 rounded-2xl"
-        >
-          SKIP THIS TURN
-        </button>
-      </div>
-    );
-  }
-
   const off = liveCents ?? 0;
   const quality = liveCents === null ? null : classify(liveCents);
   const direction = directionFor(liveCents ?? Number.POSITIVE_INFINITY);
@@ -270,6 +251,27 @@ export default function SolfegeGame({ player, roomId, onComplete }: SolfegeGameP
   // Marker position, inverted because higher pitch belongs at the top.
   const markerPct = Math.max(0, Math.min(100, 50 - (off / METER_RANGE) * 50));
 
+
+  // ── Mic refused ───────────────────────────────────────────────────────────
+  // After every hook. It used to return above a useEffect, so a blocked mic
+  // changed the number of hooks run and crashed the whole page.
+  if (micError) {
+    return (
+      <div className="glass-card rounded-3xl p-8 border border-amber-500/50 text-center space-y-4 bg-slate-900/70">
+        <AlertTriangle className="w-12 h-12 text-amber-400 mx-auto" />
+        <h3 className="text-xl font-black text-white">MICROPHONE BLOCKED</h3>
+        <p className="text-sm text-gray-300">
+          Karaoke needs to hear you. Allow the microphone for this site, then reload.
+        </p>
+        <button
+          onClick={() => onComplete(0)}
+          className="bg-gray-700 hover:bg-gray-600 text-white font-black text-sm px-6 py-3 rounded-2xl"
+        >
+          SKIP THIS TURN
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="glass-card rounded-3xl p-5 sm:p-6 border border-partyPink/40 bg-slate-900/70 space-y-5">
       {/* Header */}
@@ -458,7 +460,7 @@ export default function SolfegeGame({ player, roomId, onComplete }: SolfegeGameP
       {stage === 'finished' && (
         <div className="py-6 text-center space-y-4 animate-fadeIn">
           <Music className="w-14 h-14 text-partyYellow mx-auto animate-bounce" />
-          <h4 className="text-3xl font-black text-white">{totalScore} POINTS</h4>
+          <h4 className="text-3xl font-black text-white">Game score {totalScore}</h4>
           <p className="text-xs text-gray-300">
             {totalScore >= 350
               ? 'Your ear sharp! Choir don call you.'

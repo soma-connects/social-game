@@ -134,8 +134,8 @@ export default function RoastIntermission({
               <p className="text-xs text-partyCyan font-bold">
                 {turnResult
                   ? room.roomType === 'team_battle'
-                    ? `${turnResult.pointsEarned} points for the crew`
-                    : `${turnResult.pointsEarned} points banked • ${turnResult.steps} steps earned`
+                    ? `${turnResult.pointsEarned} coins for the crew`
+                    : `${turnResult.pointsEarned} coins banked • ${turnResult.steps} steps earned`
                   : 'Voice round complete'}
               </p>
             </div>
@@ -204,8 +204,8 @@ export default function RoastIntermission({
         {/* Turn Performance & Badges Card */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left pt-2">
           <div className="glass-pill rounded-2xl p-4 border border-partyYellow/30 space-y-1">
-            <span className="text-[10px] font-black text-partyYellow uppercase">Skill Points</span>
-            <p className="text-2xl font-black text-white">{turnResult?.pointsEarned ?? 0} PTS</p>
+            <span className="text-[10px] font-black text-partyYellow uppercase">Coins banked</span>
+            <p className="text-2xl font-black text-white">{turnResult?.pointsEarned ?? 0} COINS</p>
             <p className="text-[11px] text-gray-400">Earned from mini-game performance</p>
           </div>
 

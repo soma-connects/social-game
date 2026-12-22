@@ -134,7 +134,9 @@ export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: 
     // Listen only once the host has finished. A fixed 3.5s wait opened the mic
     // while "I repeat, <word>" was still coming out of the speaker — and the
     // match accepts the word itself, so the phone could pass its own round.
-    await aiGameMaster.speakAndWait(`Your word is: ${challenge.word}. I repeat, ${challenge.word}.`, 9000);
+    // Read even when the host's voice is muted: this is the one line the
+    // player cannot play without, and the word is never written on screen.
+    await aiGameMaster.speakAndWait(`Your word is: ${challenge.word}. I repeat, ${challenge.word}.`, 9000, true);
     await new Promise((r) => setTimeout(r, 300));
     
     startListening();
@@ -153,6 +155,8 @@ export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: 
     const accessError = await speechEngine.probeMicPermission();
     if (accessError) {
       setError(accessError);
+      // Out of "reading", or the screen sat on "Listen carefully..." for good.
+      setStatus('idle');
       return;
     }
     
@@ -312,7 +316,7 @@ export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: 
             </button>
 
             <div
-              className={`px-4 py-2 rounded-2xl border font-mono font-black text-lg transition-all flex items-center gap-2 ${
+              className={`shrink-0 px-2.5 sm:px-4 py-2 rounded-2xl border font-mono font-black text-base sm:text-lg transition-all flex items-center gap-1.5 sm:gap-2 ${
                 timeLeft <= 3 && status === 'listening'
                   ? 'bg-red-500/30 border-red-500 text-red-400 animate-pulse glow-terracotta'
                   : 'bg-partyDark border-partyYellow/40 text-partyYellow'
@@ -350,7 +354,35 @@ export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: 
         )}
 
         <div className="py-6 min-h-[160px] flex flex-col justify-center relative">
-          {status === 'idle' && !error && !sttUnavailable ? (
+          {status === 'idle' && (error || sttUnavailable) ? (
+            // No mic, or no speech recognition in this browser: say so and let
+            // the turn end, instead of leaving the player with no button until
+            // the room's three-minute timeout.
+            <div className="space-y-3 animate-fadeIn">
+              <p className="text-sm text-amber-200">
+                Spelling Bee needs your microphone and speech recognition, and this phone cannot give it one right now.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2 justify-center">
+                {error && !sttUnavailable && (
+                  <button
+                    onClick={() => {
+                      setError(null);
+                      void readWordAndListen();
+                    }}
+                    className="bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-sm px-5 py-3 rounded-2xl"
+                  >
+                    TRY AGAIN
+                  </button>
+                )}
+                <button
+                  onClick={() => onCompleteTurn(0)}
+                  className="bg-gray-700 hover:bg-gray-600 text-white font-black text-sm px-5 py-3 rounded-2xl"
+                >
+                  SKIP THIS TURN
+                </button>
+              </div>
+            </div>
+          ) : status === 'idle' ? (
             <div className="space-y-4 animate-fadeIn">
               <p className="text-sm text-gray-300">
                 The Game Master will read a word. You must spell it out loud.

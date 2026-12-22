@@ -840,7 +840,11 @@ export default function PitchBirdCanvas({ player, roomId, onComplete }: PitchBir
 
   // ─── Completion handler ──────────────────────────────────────────────
 
+  /** Once only: a double tap sent the finish twice and showed the second's refusal. */
+  const finishedRef = useRef(false);
   const handleFinish = useCallback(() => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
     stopDetection();
     onComplete(finalScore);
   }, [stopDetection, onComplete, finalScore]);
@@ -884,10 +888,10 @@ export default function PitchBirdCanvas({ player, roomId, onComplete }: PitchBir
 
         {/* Calibration overlay */}
         {gameState === 'calibrating' && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 backdrop-blur-sm rounded-3xl">
-            <div className="text-center space-y-4 px-6">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 backdrop-blur-sm rounded-3xl overflow-y-auto">
+            <div className="text-center space-y-4 px-6 py-4">
               <div className="flex justify-center animate-bounce"><Mic className="w-16 h-16 text-partyYellow" /></div>
-              <h3 className="text-2xl font-black text-white">CALIBRATING YOUR VOICE</h3>
+              <h3 className="text-2xl font-black text-white">{micError ? 'MICROPHONE BLOCKED' : 'CALIBRATING YOUR VOICE'}</h3>
               <p className="text-sm text-gray-300 max-w-xs mx-auto">
                 Slide <span className="text-partyYellow font-bold">&quot;AHHH&quot;</span> from your{' '}
                 <span className="text-blue-400 font-bold">DEEPEST</span> voice up to your{' '}
@@ -904,10 +908,21 @@ export default function PitchBirdCanvas({ player, roomId, onComplete }: PitchBir
                   Detecting: {pitch} Hz — Volume: {volume}%
                 </p>
               )}
+              {/* A blocked mic used to leave this screen up with no button at
+                  all until the room's three-minute timeout forfeited the turn —
+                  for fewer steps than simply crashing the bird. */}
               {micError && (
-                <p className="text-xs text-red-400">
-                  Microphone error — check permissions and try again.
-                </p>
+                <>
+                  <p className="text-xs text-red-400">
+                    PitchBird needs your microphone. Allow it for this site to play next time.
+                  </p>
+                  <button
+                    onClick={() => onComplete(0)}
+                    className="bg-gray-700 hover:bg-gray-600 text-white font-black text-sm px-6 py-3 rounded-2xl"
+                  >
+                    SKIP THIS TURN
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -922,7 +937,7 @@ export default function PitchBirdCanvas({ player, roomId, onComplete }: PitchBir
               <p className="text-sm text-gray-300">
                 You flew <span className="font-bold text-partyYellow">{Math.floor(stateRef.current.distance / 10)}m</span>
               </p>
-              <p className="text-2xl font-black text-partyYellow">+{finalScore} POINTS</p>
+              <p className="text-2xl font-black text-partyYellow">Game score {finalScore}</p>
               <button
                 onClick={handleFinish}
                 className="bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-base px-8 py-3.5 rounded-2xl transition-all shadow-xl"

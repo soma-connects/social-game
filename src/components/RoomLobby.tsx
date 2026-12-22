@@ -208,9 +208,7 @@ export default function RoomLobby({ room, myPlayer, onStartGame, onSelectMode, o
   };
 
   return (
-    // pb-28 on small screens keeps the whole lobby clear of the fixed mobile
-    // action bar, which otherwise covers whatever ends up last on the page.
-    <div className="max-w-5xl mx-auto px-2 sm:px-4 pt-4 pb-28 lg:pb-4 space-y-6 animate-fadeIn relative">
+    <div className="max-w-5xl mx-auto px-2 sm:px-4 py-4 space-y-6 animate-fadeIn relative">
       {/* Ambient Glow Blobs */}
       <div className="absolute top-10 left-10 w-72 h-72 bg-purple-600/15 blur-3xl rounded-full pointer-events-none" />
       <div className="absolute bottom-10 right-10 w-80 h-80 bg-emerald-500/15 blur-3xl rounded-full pointer-events-none" />

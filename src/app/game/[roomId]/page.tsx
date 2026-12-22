@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AwardsCeremony from '@/components/AwardsCeremony';
 import GameHeader from '@/components/GameHeader';
@@ -57,11 +57,15 @@ import LatecomerBanner from '@/components/LatecomerBanner';
 import VoicePill from '@/components/VoicePill';
 import HowItWorks, { useHowItWorks } from '@/components/HowItWorks';
 import { isSittingOut, latecomerPass, latecomerWhen, matchInProgress } from '@/lib/latecomers';
+import BlankNamePrompt from '@/components/BlankNamePrompt';
+import { MAX_PLAYER_NAME } from '@/lib/playerNames';
 import MiniGameBriefing, { useMiniGameBriefing } from '@/components/MiniGameBriefing';
 import { BRIEFINGS, PHASE_TO_BRIEFING, BriefingId } from '@/lib/miniGameBriefings';
 import { audioSFX } from '@/lib/audioFeedback';
 import { speechEngine } from '@/lib/speechService';
 import { voiceChat } from '@/lib/voiceChat';
+import { useVoiceState } from '@/lib/voiceCallActions';
+import { keepScreenAwake } from '@/lib/wakeLock';
 import { micStream } from '@/lib/micStream';
 import {
   UserPlus,
@@ -75,6 +79,7 @@ import {
   X,
   Map,
   Package,
+  MoreVertical,
   ChevronDown,
   ShieldAlert,
 } from 'lucide-react';
@@ -90,7 +95,6 @@ export default function GameRoomPage() {
   /** Mute/report target opened from the phone roster, the only player list a phone has. */
   const [rosterSafetyTarget, setRosterSafetyTarget] = useState<Player | null>(null);
   const [showMobileFeed, setShowMobileFeed] = useState(false);
-  const [showMobileInventory, setShowMobileInventory] = useState(false);
   const [showBoardActions, setShowBoardActions] = useState(false);
   const [boardMicMuted, setBoardMicMuted] = useState(() => speechEngine.getIsMicMuted());
   const [boardSoundMuted, setBoardSoundMuted] = useState(() => audioSFX.getMuted());
@@ -214,6 +218,17 @@ export default function GameRoomPage() {
   }, [roomId, myPlayerId]);
 
   /**
+   * The screen stays on during a match, and any time this player is on the call.
+   * A lobby or a finished match left open is allowed to sleep, to save battery.
+   */
+  const onCall = useVoiceState().status === 'live';
+  const inMatch = !!room && room.phase !== 'lobby' && room.phase !== 'game_over';
+  const stayAwake = !!myPlayerEarly && (inMatch || onCall);
+  useEffect(() => {
+    if (stayAwake) return keepScreenAwake(navigator, document);
+  }, [stayAwake]);
+
+  /**
    * The whole-game walkthrough, opened by itself on a first visit.
    *
    * Only once this browser has a seat, and only in the lobby or while watching
@@ -247,6 +262,11 @@ export default function GameRoomPage() {
    */
   const holdForBriefing = inGameOrMode && (briefingHolding || !guide.settled);
   const [reviewingBriefing, setReviewingBriefing] = useState(false);
+  const reviewBriefing = () => {
+    if (!activeBriefing) return;
+    setReviewingBriefing(true);
+    openBriefing(activeBriefing);
+  };
 
   const handleLeaveGame = useCallback(async () => {
     if (myPlayerId) await roomStore.leaveRoom(roomId, myPlayerId);
@@ -255,12 +275,11 @@ export default function GameRoomPage() {
     router.push('/');
   }, [roomId, myPlayerId, router]);
 
-  const handleJoinAsGuest = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      const name = guestNameInput.trim();
-      if (!name) return;
+  const [askGuestName, setAskGuestName] = useState(false);
+  const guestNameRef = useRef<HTMLInputElement>(null);
 
+  const joinAsGuest = useCallback(
+    async (name: string) => {
       setIsJoining(true);
       setJoinError(null);
       const result = await roomStore.joinRoom(roomId, name);
@@ -272,8 +291,15 @@ export default function GameRoomPage() {
       }
       audioSFX.playChoiSuccess();
     },
-    [guestNameInput, roomId]
+    [roomId]
   );
+
+  const handleJoinAsGuest = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = guestNameInput.trim();
+    if (name) void joinAsGuest(name);
+    else setAskGuestName(true);
+  };
 
   // ------------------------------------------------------------- connecting
 
@@ -349,16 +375,17 @@ export default function GameRoomPage() {
           ) : (
             <form onSubmit={handleJoinAsGuest} className="space-y-4 text-left">
               <div className="space-y-2">
-                <label className="text-xs font-extrabold text-gray-300 uppercase tracking-wider block">
+                <label htmlFor="guest-name" className="text-xs font-extrabold text-gray-300 uppercase tracking-wider block">
                   ENTER YOUR PLAYER NAME:
                 </label>
                 <input
+                  ref={guestNameRef}
+                  id="guest-name"
                   type="text"
                   placeholder="e.g. Sisi Vibe, Sharp Guy…"
                   value={guestNameInput}
                   onChange={(e) => setGuestNameInput(e.target.value)}
-                  maxLength={20}
-                  required
+                  maxLength={MAX_PLAYER_NAME}
                   className="w-full bg-partyDark/90 border border-white/25 rounded-2xl px-5 py-3.5 text-base text-white placeholder-gray-500 focus:outline-none focus:border-emerald-400 font-bold"
                 />
               </div>
@@ -371,7 +398,7 @@ export default function GameRoomPage() {
 
               <button
                 type="submit"
-                disabled={isJoining || !guestNameInput.trim()}
+                disabled={isJoining}
                 className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-partyDark font-black text-base py-4 rounded-2xl flex items-center justify-center gap-2 transition-all shadow-xl glow-emerald"
               >
                 <UserPlus className="w-5 h-5" />
@@ -393,6 +420,20 @@ export default function GameRoomPage() {
           </button>
         </div>
         <HowItWorks open={guide.open} onClose={guide.close} />
+        {askGuestName && (
+          <BlankNamePrompt
+            taken={room.players.map((p) => p.name)}
+            onUse={(name) => {
+              setGuestNameInput(name);
+              setAskGuestName(false);
+              void joinAsGuest(name);
+            }}
+            onCancel={() => {
+              setAskGuestName(false);
+              guestNameRef.current?.focus();
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -408,6 +449,19 @@ export default function GameRoomPage() {
   const isImmersiveBoard =
     (room.phase === 'roadmap_turn' || room.phase === 'branch_choice') &&
     (room.roomType === 'board_game' || room.roomType == null);
+
+  /**
+   * Chess and Ludo fill a phone: the header and call bar give way to one slim
+   * row. Unlike the roadmap these still scroll, for phones too short to fit.
+   */
+  const isFullScreenMatch = room.phase === 'chess_match' || room.phase === 'ludo_match';
+  const hideOnPhone = isImmersiveBoard || isFullScreenMatch ? 'hidden lg:block' : '';
+  const openMenu = () => {
+    // Both can be switched from elsewhere, so read them as the menu opens.
+    setBoardMicMuted(speechEngine.getIsMicMuted());
+    setBoardSoundMuted(audioSFX.getMuted());
+    setShowBoardActions(true);
+  };
 
   const handleStartMatch = () => {
     audioSFX.playNollywoodBrass();
@@ -524,16 +578,15 @@ export default function GameRoomPage() {
     <div className={isImmersiveBoard
       ? 'relative flex h-[100dvh] min-h-[100dvh] flex-col overflow-hidden bg-partyDark text-white lg:min-h-screen lg:h-auto lg:overflow-visible'
       : 'min-h-screen flex flex-col bg-partyDark text-white'}>
-      <div className={isImmersiveBoard ? 'hidden lg:block' : ''}>
+      <div className={hideOnPhone}>
         <GameHeader
           roomId={roomId}
           currentTheme={currentTheme}
           onSelectTheme={(t) => roomStore.setTheme(roomId, t)}
-          onOpenTrapPicker={() => setShowTrapPicker(true)}
           onGoHome={() => router.push('/')}
           onLeaveGame={handleLeaveGame}
-          onEndMatch={() => roomStore.endMatch(roomId)}
-          canEndMatch={myPlayer.isHost && room.phase !== 'lobby'}
+          onOpenMenu={openMenu}
+          menuBadge={chrome.inventory && myPlayer.inventory.length > 0}
           showThemeSelector={chrome.themes}
           onOpenGuide={guide.show}
         />
@@ -547,7 +600,9 @@ export default function GameRoomPage() {
 
       <div className={isImmersiveBoard
         ? 'mx-auto flex h-full min-h-0 w-full flex-1 flex-col gap-0 overflow-hidden p-0 lg:h-auto lg:min-h-0 lg:max-w-[1700px] lg:flex-row lg:gap-6 lg:p-6 lg:overflow-visible'
-        : 'max-w-[1700px] mx-auto w-full p-4 sm:p-6 flex flex-col lg:flex-row gap-5 xl:gap-6 flex-1'}>
+        : `max-w-[1700px] mx-auto w-full flex flex-col lg:flex-row lg:gap-5 xl:gap-6 flex-1 lg:p-6 ${
+            isFullScreenMatch ? 'p-2 gap-0' : `p-4 sm:p-6 gap-5 ${inGameOrMode ? 'pb-20' : ''}`
+          }`}>
         <div className={isImmersiveBoard ? 'hidden lg:block' : ''}>
           <LeftSidebar
             roomId={roomId}
@@ -564,8 +619,42 @@ export default function GameRoomPage() {
 
         <main className={isImmersiveBoard
           ? 'flex min-h-0 w-full flex-1 flex-col space-y-0 overflow-hidden lg:block lg:flex-none lg:space-y-6 lg:overflow-visible'
-          : 'flex-1 space-y-6'}>
-          <div className={isImmersiveBoard ? 'hidden lg:block' : ''}>
+          : `flex-1 lg:space-y-6 ${isFullScreenMatch ? 'space-y-2' : 'space-y-6'}`}>
+          {isFullScreenMatch && (
+            <div
+              className="flex items-center justify-between gap-2 px-2 lg:hidden"
+              style={{ paddingTop: 'env(safe-area-inset-top)' }}
+            >
+              <VoicePill
+                roomId={roomId}
+                players={room.players}
+                myPlayer={myPlayer}
+                micLive={micIsLive(room, myPlayer)}
+                isStranger={isStrangerRoom(room)}
+                onMicOptIn={(optIn) => void roomStore.setMicOptIn(roomId, optIn)}
+                iconWhenLive
+              />
+              <div className="flex items-center gap-2">
+                {activeBriefing && (
+                  <button
+                    onClick={reviewBriefing}
+                    aria-label="How does this game work?"
+                    className="w-11 h-11 rounded-full bg-slate-900/90 border border-partyYellow/50 text-partyYellow font-black text-lg active:scale-95 transition"
+                  >
+                    ?
+                  </button>
+                )}
+                <button
+                  onClick={openMenu}
+                  aria-label="Open menu"
+                  className="w-11 h-11 rounded-full bg-slate-900/90 border border-white/20 text-white flex items-center justify-center active:scale-95 transition"
+                >
+                  <MoreVertical className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+          )}
+          <div className={hideOnPhone}>
             <VoiceCallBar
               roomId={roomId}
               players={room.players}
@@ -896,7 +985,7 @@ export default function GameRoomPage() {
                 canRoll={isMyTurn && room.phase === 'roadmap_turn'}
                 onNextTurn={handleFinishRoadmapTurn}
                 immersive={isImmersiveBoard}
-                onOpenActions={() => setShowBoardActions(true)}
+                onOpenActions={openMenu}
                 notice={<LatecomerBanner room={room} player={myPlayer} variant="pill" />}
                 cornerControls={
                   <VoicePill
@@ -1050,7 +1139,7 @@ export default function GameRoomPage() {
       </div>
 
       <MobileBoardActions
-        open={showBoardActions && isImmersiveBoard}
+        open={showBoardActions}
         roomId={roomId}
         currentTheme={currentTheme}
         showThemeSelector={chrome.themes}
@@ -1073,113 +1162,6 @@ export default function GameRoomPage() {
         onEndMatch={() => roomStore.endMatch(roomId)}
         onOpenGuide={guide.show}
       />
-
-      {/* Mobile-Only Bottom Action Bar (Keeps mobile game view 100% clean & decluttered!) */}
-      {!isImmersiveBoard && <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 border-t border-white/15 p-2 px-4 flex items-center justify-around backdrop-blur-xl shadow-2xl">
-        <button
-          onClick={() => setShowMobilePlayers(true)}
-          className="flex flex-col items-center gap-0.5 text-gray-300 hover:text-partyYellow active:scale-95 transition-all"
-        >
-          <Users className="w-5 h-5 text-partyYellow" />
-          <span className="text-[10px] font-black uppercase">ROSTER ({room.players.length})</span>
-        </button>
-
-        <button
-          onClick={() => setShowMobileFeed(true)}
-          className="flex flex-col items-center gap-0.5 text-gray-300 hover:text-partyCyan active:scale-95 transition-all"
-        >
-          <ScrollText className="w-5 h-5 text-partyCyan" />
-          <span className="text-[10px] font-black uppercase">FEED ({room.events?.length ?? 0})</span>
-        </button>
-
-        {/* Replaces the old TRAPS shortcut. Traps are armed from the header and
-            almost nobody used the button, while the inventory — which decides
-            whether you can act on your turn — had no route at all on a phone:
-            RightSidebar is `hidden lg:block`, so below 1024px it never renders.
-
-            Hidden on the standalone boards, which have no powerups to hold. */}
-        {chrome.inventory && (
-        <button
-          onClick={() => setShowMobileInventory(true)}
-          className="flex flex-col items-center gap-0.5 text-gray-300 hover:text-partyPink active:scale-95 transition-all relative"
-        >
-          <Package className="w-5 h-5 text-partyPink" />
-          <span className="text-[10px] font-black uppercase">ITEMS ({myPlayer.inventory.length})</span>
-          {myPlayer.inventory.length > 0 && (
-            <span className="absolute -top-1 right-1 w-2 h-2 rounded-full bg-partyPink animate-pulse" />
-          )}
-        </button>
-        )}
-      </div>}
-
-      {/* Mobile inventory. Same powerups and the same rules as the desktop
-          sidebar, including the target picker for the offensive items. */}
-      {showMobileInventory && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md animate-fadeIn lg:hidden">
-          <div className="glass-card rounded-t-3xl sm:rounded-3xl p-5 border border-partyPink/50 w-full sm:max-w-md space-y-4 bg-slate-900/95 shadow-2xl max-h-[80vh] overflow-y-auto pb-8">
-            <div className="flex items-center justify-between pb-2 border-b border-white/10">
-              <h3 className="text-base font-black text-white flex items-center gap-2">
-                <Package className="w-5 h-5 text-partyPink" /> YOUR ITEMS
-              </h3>
-              <button
-                onClick={() => setShowMobileInventory(false)}
-                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-gray-300"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-[11px] text-gray-400">
-              {isMyTurn ? 'Your turn — items can be used now.' : 'You can only use items on your own turn.'}
-            </p>
-
-            {(() => {
-              const owned = SHOP_ITEMS.map((item) => ({
-                item,
-                count: myPlayer.inventory.filter((i) => i === item.id).length,
-              })).filter((entry) => entry.count > 0);
-
-              if (owned.length === 0) {
-                return (
-                  <div className="p-5 rounded-2xl bg-white/5 border border-white/10 text-center space-y-1">
-                    <p className="text-xs font-bold text-gray-300">Nothing yet</p>
-                    <p className="text-[10px] text-gray-400">Buy powerups in the shop between rounds.</p>
-                  </div>
-                );
-              }
-
-              return (
-                <div className="space-y-2">
-                  {owned.map(({ item, count }) => (
-                    <button
-                      key={item.id}
-                      disabled={!isMyTurn}
-                      onClick={() => {
-                        setShowMobileInventory(false);
-                        handleUsePowerup(item.id);
-                      }}
-                      className="w-full flex items-center gap-3 p-3 rounded-2xl border border-white/15 bg-white/5 enabled:hover:border-partyPink enabled:active:scale-[0.98] disabled:opacity-40 transition text-left"
-                    >
-                      <span className="text-2xl shrink-0">{item.icon}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-black text-sm text-white truncate">
-                          {item.name} {count > 1 && <span className="text-partyPink">x{count}</span>}
-                        </span>
-                        <span className="block text-[10px] text-gray-400 leading-snug">{item.description}</span>
-                      </span>
-                      {item.target === 'opponent' && (
-                        <span className="text-[9px] font-black text-partyYellow border border-partyYellow/40 rounded-full px-1.5 py-0.5 shrink-0">
-                          PICK
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      )}
 
       {/* Mobile Player Roster Pop-up Modal */}
       {showMobilePlayers && (
@@ -1357,16 +1339,14 @@ export default function GameRoomPage() {
       {/* Lets anyone pull the rules back up without waiting for the game to
           come round again. Hidden once the briefing itself is open, and on the
           phone board, where it would sit on the roll button's stack; the
-          board's ⋮ menu has the guide instead. */}
+          board's ⋮ menu has the guide instead. Chess and Ludo
+          have theirs in the top row: here it sat on the corner piece. */}
       {inGameOrMode && !briefingGame && activeBriefing && (
         <button
-          onClick={() => {
-            setReviewingBriefing(true);
-            openBriefing(activeBriefing);
-          }}
+          onClick={reviewBriefing}
           aria-label="How does this game work?"
           title="How does this game work?"
-          className={`${isImmersiveBoard ? 'hidden lg:block' : ''} fixed bottom-24 right-4 lg:bottom-6 z-40 w-11 h-11 rounded-full bg-slate-900/90 border border-partyYellow/50 text-partyYellow font-black text-lg shadow-xl backdrop-blur-md hover:bg-slate-800 active:scale-95 transition`}
+          className={`${hideOnPhone} fixed bottom-4 right-4 lg:bottom-6 z-40 w-11 h-11 rounded-full bg-slate-900/90 border border-partyYellow/50 text-partyYellow font-black text-lg shadow-xl backdrop-blur-md hover:bg-slate-800 active:scale-95 transition`}
         >
           ?
         </button>

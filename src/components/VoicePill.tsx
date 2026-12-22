@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Loader2, Mic, MicOff, PhoneCall } from 'lucide-react';
+import { Loader2, Mic, MicOff, PhoneCall, Volume2 } from 'lucide-react';
 import { Player } from '@/lib/types';
+import { voiceChat } from '@/lib/voiceChat';
 import { joinVoiceCall, toggleVoiceMute, useVoiceState } from '@/lib/voiceCallActions';
 
 interface VoicePillProps {
@@ -12,6 +13,8 @@ interface VoicePillProps {
   micLive: boolean;
   isStranger: boolean;
   onMicOptIn?: (optIn: boolean) => void;
+  /** Just an icon once on the call. Joining keeps its words, or nobody would. */
+  iconWhenLive?: boolean;
 }
 
 /**
@@ -24,7 +27,7 @@ interface VoicePillProps {
  * Only ever an extra control: the full VoiceCallBar stays mounted underneath,
  * because unmounting it is what hangs up.
  */
-export default function VoicePill({ roomId, players, myPlayer, micLive, isStranger, onMicOptIn }: VoicePillProps) {
+export default function VoicePill({ roomId, players, myPlayer, micLive, isStranger, onMicOptIn, iconWhenLive = false }: VoicePillProps) {
   const state = useVoiceState();
   const [joining, setJoining] = useState(false);
   const alone = players.length < 2;
@@ -58,6 +61,38 @@ export default function VoicePill({ roomId, players, myPlayer, micLive, isStrang
       >
         <PhoneCall className="h-3.5 w-3.5" />
         {state.status === 'error' ? 'RETRY CALL' : 'JOIN CALL'}
+      </button>
+    );
+  }
+
+  // On the call, but the browser will not play it without a tap. The full bar
+  // says so; where this stands in for the bar, silence would go unexplained.
+  if (state.audioBlocked) {
+    return (
+      <button
+        type="button"
+        onClick={() => voiceChat.resumeAudio()}
+        className={`${base} border-amber-300 bg-amber-400 text-partyDark`}
+      >
+        <Volume2 className="h-3.5 w-3.5" /> TAP TO HEAR
+      </button>
+    );
+  }
+
+  if (iconWhenLive) {
+    // A phone, not a mic: Voice Chess has a mic of its own right below.
+    return (
+      <button
+        type="button"
+        onClick={() => toggleVoiceMute({ isStranger, micLive, onMicOptIn })}
+        aria-label={state.muted ? 'On the call, muted. Tap to unmute' : 'On the call. Tap to mute'}
+        className={`flex h-11 w-11 items-center justify-center rounded-full border active:scale-95 transition ${
+          state.muted
+            ? 'border-red-400/60 bg-red-500/80 text-white'
+            : 'border-emerald-400/70 bg-emerald-500/20 text-emerald-300'
+        }`}
+      >
+        {state.muted ? <MicOff className="h-5 w-5" /> : <PhoneCall className="h-5 w-5" />}
       </button>
     );
   }

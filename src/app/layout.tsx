@@ -2,8 +2,11 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import StarfieldCanvas from "@/components/StarfieldCanvas";
 import AuthWarmup from "@/components/AuthWarmup";
+import { SITE_URL, homePreview } from "@/lib/sharePreview";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  ...homePreview,
   title: "Voice Party Arcade | High-Speed Voice & 3D Board Game",
   description: "Multiplayer voice party game, 3D roadmap board, AI host dares & karaoke arcade!",
   manifest: "/manifest.json",

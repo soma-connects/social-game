@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Mic, Play, Users, Sparkles, MessageCircle, Share2, Globe, Zap } from 'lucide-react';
 import { roomStore } from '@/lib/roomStore';
@@ -9,6 +9,8 @@ import { AVATARS } from '@/lib/gameContent';
 import AvatarIllustration from '@/components/AvatarIllustration';
 import PublicRoomBrowser from '@/components/PublicRoomBrowser';
 import PublicRoomGate, { hasAcknowledged } from '@/components/PublicRoomGate';
+import BlankNamePrompt from '@/components/BlankNamePrompt';
+import { MAX_PLAYER_NAME } from '@/lib/playerNames';
 import HowItWorks, { useHowItWorks } from '@/components/HowItWorks';
 
 export default function HomePage() {
@@ -22,13 +24,24 @@ export default function HomePage() {
   // The public room waiting on the safety acknowledgement, if one is pending.
   const [pendingPublicRoom, setPendingPublicRoom] = useState<string | null>(null);
 
+  /** What they were doing when we noticed there was no name, to carry on with. */
+  const [needsName, setNeedsName] = useState<((name: string) => void) | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  /** Nobody gets into a room nameless: runs `next` once there is a name. */
+  const withName = (next: (name: string) => void) => {
+    const name = hostName.trim();
+    if (name) next(name);
+    else setNeedsName(() => next);
+  };
+
   // Both flows wait for the server before navigating, so the game page never
   // opens onto a room that was never actually created.
-  const handleCreateRoom = async () => {
+  const createRoom = async (name: string) => {
     setBusy(true);
     setError(null);
     const newCode = roomStore.generateRoomCode();
-    const room = await roomStore.createRoom(newCode, hostName.trim() || 'Chief Boss', 'board_game');
+    const room = await roomStore.createRoom(newCode, name, 'board_game');
     setBusy(false);
 
     if (!room) {
@@ -40,10 +53,10 @@ export default function HomePage() {
   };
 
   /** Shared by the code form and the public browser once any gate has passed. */
-  const joinRoomById = async (code: string) => {
+  const joinRoomById = async (code: string, name: string) => {
     setBusy(true);
     setError(null);
-    const result = await roomStore.joinRoom(code, hostName.trim() || 'Guest Player');
+    const result = await roomStore.joinRoom(code, name);
     setBusy(false);
 
     if (result.error) {
@@ -60,19 +73,17 @@ export default function HomePage() {
    * The acknowledgement is asked once per browser and only here — a room a
    * friend sent you a link to does not need a warning about who is in it.
    */
-  const handleJoinPublicRoom = (roomId: string) => {
-    if (hasAcknowledged()) {
-      void joinRoomById(roomId);
-      return;
-    }
-    setPendingPublicRoom(roomId);
-  };
+  const handleJoinPublicRoom = (roomId: string) =>
+    withName((name) => {
+      if (hasAcknowledged()) void joinRoomById(roomId, name);
+      else setPendingPublicRoom(roomId);
+    });
 
-  const handleJoinRoom = async (e: React.FormEvent) => {
+  const handleJoinRoom = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanCode = joinCode.trim().toUpperCase();
     if (!cleanCode) return;
-    await joinRoomById(cleanCode);
+    withName((name) => void joinRoomById(cleanCode, name));
   };
 
   return (
@@ -142,11 +153,14 @@ export default function HomePage() {
           <div className="absolute -top-24 -right-24 w-48 h-48 bg-partyYellow/20 blur-2xl rounded-full pointer-events-none" />
 
           <div className="space-y-2">
-            <label className="text-xs font-extrabold text-gray-300 uppercase tracking-wider block">
+            <label htmlFor="player-name" className="text-xs font-extrabold text-gray-300 uppercase tracking-wider block">
               ENTER YOUR PLAYER NAME:
             </label>
             <input
+              ref={nameInput}
+              id="player-name"
               type="text"
+              maxLength={MAX_PLAYER_NAME}
               placeholder="e.g. Chief Agbada, Sisi Vibe..."
               value={hostName}
               onChange={(e) => setHostName(e.target.value)}
@@ -157,7 +171,7 @@ export default function HomePage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             <button
-              onClick={handleCreateRoom}
+              onClick={() => withName((name) => void createRoom(name))}
               disabled={busy}
               className="w-full bg-gradient-to-r from-partyYellow via-terracotta to-partyPink text-partyDark font-black text-base py-4 rounded-2xl flex items-center justify-center gap-2 transition-all transform hover:scale-[1.03] active:scale-95 disabled:opacity-50 disabled:hover:scale-100 shadow-2xl glow-yellow"
             >
@@ -194,12 +208,26 @@ export default function HomePage() {
 
         <HowItWorks open={guide.open} onClose={guide.close} />
 
+        {needsName && (
+          <BlankNamePrompt
+            onUse={(name) => {
+              setHostName(name);
+              setNeedsName(null);
+              needsName(name);
+            }}
+            onCancel={() => {
+              setNeedsName(null);
+              nameInput.current?.focus();
+            }}
+          />
+        )}
+
         {pendingPublicRoom && (
           <PublicRoomGate
             onAccept={() => {
               const roomId = pendingPublicRoom;
               setPendingPublicRoom(null);
-              void joinRoomById(roomId);
+              withName((name) => void joinRoomById(roomId, name));
             }}
             onCancel={() => setPendingPublicRoom(null)}
           />

@@ -340,7 +340,7 @@ export default function RoadmapBoard({ room, activePlayer, canRoll, onNextTurn, 
 
       {/* Keep the primary action clear of the camera controls and the system
           navigation gesture area during immersive mobile play. */}
-      <div className={`fixed ${immersive ? 'bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:bottom-6' : 'bottom-24 lg:bottom-6'} left-1/2 -translate-x-1/2 z-50 w-full max-w-xs px-4 flex flex-col items-center gap-2`}>
+      <div className={`fixed ${immersive ? 'bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:bottom-6' : 'bottom-6'} left-1/2 -translate-x-1/2 z-50 w-full max-w-xs px-4 flex flex-col items-center gap-2`}>
         {notice}
 
         {/* What the roll is already worth, before it is thrown.

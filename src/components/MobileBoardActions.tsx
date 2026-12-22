@@ -7,8 +7,9 @@ import {
   Home,
   LogOut,
   Mic,
-  MicOff,
+  Music,
   Package,
+  PhoneOff,
   ScrollText,
   Share2,
   Users,
@@ -18,6 +19,9 @@ import {
 } from 'lucide-react';
 import { MapTheme } from '@/lib/types';
 import { SHOP_ITEMS } from '@/lib/gameRules';
+import { voiceChat } from '@/lib/voiceChat';
+import { toggleMusic, useMusicMuted } from '@/lib/musicPreference';
+import { useVoiceState } from '@/lib/voiceCallActions';
 import ThemeSelector from './ThemeSelector';
 
 type ConfirmAction = 'leave' | 'end' | null;
@@ -48,7 +52,7 @@ interface MobileBoardActionsProps {
   onOpenGuide?: () => void;
 }
 
-/** Room actions reached from the roadmap's edge button on small screens. */
+/** Everything about the room that is not the game itself, on small screens. */
 export default function MobileBoardActions({
   open,
   roomId,
@@ -74,6 +78,8 @@ export default function MobileBoardActions({
   onOpenGuide,
 }: MobileBoardActionsProps) {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
+  const musicMuted = useMusicMuted();
+  const onCall = useVoiceState().status === 'live';
 
   if (!open) return null;
 
@@ -119,7 +125,7 @@ export default function MobileBoardActions({
     <div className="fixed inset-0 z-[70] lg:hidden" role="presentation">
       <button
         type="button"
-        aria-label="Close board actions"
+        aria-label="Close menu"
         className="absolute inset-0 bg-black/65 backdrop-blur-sm"
         onClick={onClose}
       />
@@ -136,7 +142,7 @@ export default function MobileBoardActions({
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.16em] text-partyCyan">Room {roomId}</p>
             <h2 id="board-actions-title" className="text-lg font-black text-white">
-              {confirmCopy ? 'Confirm action' : 'Board actions'}
+              {confirmCopy ? 'Confirm action' : 'Menu'}
             </h2>
           </div>
           <button type="button" autoFocus onClick={onClose} aria-label="Close" className="glass-pill rounded-xl p-2 text-white">
@@ -212,11 +218,13 @@ export default function MobileBoardActions({
             )}
 
             <div className="grid grid-cols-2 gap-2">
-              <ActionButton icon={<Users />} label="Roster" onClick={() => openPanel(onOpenRoster)} />
-              <ActionButton icon={<ScrollText />} label="Feed" onClick={() => openPanel(onOpenFeed)} />
+              <ActionButton icon={<Users />} label="Players" onClick={() => openPanel(onOpenRoster)} />
+              <ActionButton icon={<ScrollText />} label="Game feed" onClick={() => openPanel(onOpenFeed)} />
               <ActionButton icon={<Mic />} label={micMuted ? 'Unmute mic' : 'Mute mic'} onClick={onToggleMic} />
               <ActionButton icon={soundMuted ? <VolumeX /> : <Volume2 />} label={soundMuted ? 'Unmute sound' : 'Mute sound'} onClick={onToggleSound} />
+              <ActionButton icon={musicMuted ? <VolumeX /> : <Music />} label={musicMuted ? 'Turn music on' : 'Turn music off'} onClick={toggleMusic} />
               <ActionButton icon={<Share2 />} label="Share room" onClick={shareRoom} />
+              {onCall && <ActionButton icon={<PhoneOff />} label="Leave call" onClick={() => openPanel(() => voiceChat.leave())} />}
               {onOpenGuide && <ActionButton icon={<HelpCircle />} label="How it works" onClick={() => openPanel(onOpenGuide)} />}
             </div>
 
@@ -227,9 +235,11 @@ export default function MobileBoardActions({
               </section>
             )}
 
-            <button type="button" onClick={() => openPanel(onOpenTrapPicker)} className="glass-pill flex min-h-11 items-center justify-between rounded-xl px-3 py-3 text-left text-xs font-bold text-white">
-              <span>Set a trap word</span><span className="text-partyYellow">›</span>
-            </button>
+            {showInventory && (
+              <button type="button" onClick={() => openPanel(onOpenTrapPicker)} className="glass-pill flex min-h-11 items-center justify-between rounded-xl px-3 py-3 text-left text-xs font-bold text-white">
+                <span>Set a trap word</span><span className="text-partyYellow">›</span>
+              </button>
+            )}
             <button type="button" onClick={() => { onClose(); onGoHome(); }} className="glass-pill flex min-h-11 items-center gap-3 rounded-xl px-3 py-3 text-left text-xs font-bold text-white">
               <Home className="h-4 w-4 text-partyCyan" /> Back to home
             </button>

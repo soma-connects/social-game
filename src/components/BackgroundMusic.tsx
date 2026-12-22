@@ -1,11 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { Music, VolumeX } from 'lucide-react';
+import { toggleMusic, useMusicMuted } from '@/lib/musicPreference';
 import { SOUNDTRACKS, SoundtrackScreen } from '@/lib/soundtrack';
-
-/** Muting is a preference about the person, not the room, so it follows them. */
-const MUTE_KEY = 'voice_party_music_muted';
 
 interface BackgroundMusicProps {
   screen: SoundtrackScreen;
@@ -33,15 +31,9 @@ interface BackgroundMusicProps {
 export default function BackgroundMusic({ screen, showToggle = true }: BackgroundMusicProps) {
   const track = SOUNDTRACKS[screen];
   const audioRef = useRef<HTMLAudioElement>(null);
-  const [muted, setMuted] = useState(true);
-  const [ready, setReady] = useState(false);
-
-  // Read the stored preference after mount — localStorage does not exist during
-  // SSR, and reading it in render would desync the first paint.
-  useEffect(() => {
-    setMuted(typeof window !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1');
-    setReady(true);
-  }, []);
+  const stored = useMusicMuted();
+  const ready = stored !== null;
+  const muted = stored ?? true;
 
   const attemptPlay = useCallback(() => {
     const el = audioRef.current;
@@ -75,27 +67,17 @@ export default function BackgroundMusic({ screen, showToggle = true }: Backgroun
     };
   }, [ready, muted, attemptPlay, track.src]);
 
-  const toggle = () => {
-    setMuted((wasMuted) => {
-      const next = !wasMuted;
-      try {
-        localStorage.setItem(MUTE_KEY, next ? '1' : '0');
-      } catch {
-        /* private mode — the preference just will not persist */
-      }
-      return next;
-    });
-  };
-
   return (
     <>
       <audio ref={audioRef} src={track.src} loop preload="none" className="hidden" />
+      {/* Desktop only. On a phone it sat on whatever was in the corner, so there
+          the menu has it instead. */}
       {showToggle && ready && (
         <button
-          onClick={toggle}
+          onClick={toggleMusic}
           aria-label={muted ? 'Turn music on' : 'Turn music off'}
           title={muted ? 'Music off' : 'Music on'}
-          className={`fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-4 lg:bottom-6 z-40 w-11 h-11 rounded-full border shadow-xl backdrop-blur-md transition active:scale-95 flex items-center justify-center ${
+          className={`hidden lg:flex fixed bottom-6 left-4 z-40 w-11 h-11 rounded-full border shadow-xl backdrop-blur-md transition active:scale-95 items-center justify-center ${
             muted
               ? 'bg-slate-900/90 border-white/15 text-gray-500'
               : 'bg-slate-900/90 border-partyCyan/50 text-partyCyan'

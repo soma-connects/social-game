@@ -16,7 +16,6 @@ interface VoiceChessPanelProps {
   /** A spoken move about to be played, with a moment left to stop it. */
   pending: { key: string; label: string } | null;
   pendingMs: number;
-  lastLine: string | null;
   canName: boolean;
   onToggleMic: () => void;
   onCancelPending: () => void;
@@ -33,14 +32,13 @@ export default function VoiceChessPanel({
   hint,
   pending,
   pendingMs,
-  lastLine,
   canName,
   onToggleMic,
   onCancelPending,
   onOpenNaming,
 }: VoiceChessPanelProps) {
   const status = !micOn
-    ? 'Turn on the mic to call your pieces, or tap as usual.'
+    ? 'Tap the mic to call your pieces by name.'
     : !isMyTurn
     ? 'Mic rests until your turn.'
     : !connected
@@ -49,8 +47,10 @@ export default function VoiceChessPanel({
     ? `${selectedName} is ready. Say “go to 1” or “go to ${firstSquare.toUpperCase()}”.`
     : 'Listening. Call a piece by name.';
 
+  // The height never changes: the board is right below, and a board that shifts
+  // as the messages change is a board you tap the wrong square on.
   return (
-    <div className="w-full rounded-2xl border border-cyan-500/25 bg-slate-950/70 p-3 space-y-2">
+    <div className="w-full h-20 rounded-2xl border border-cyan-500/25 bg-slate-950/70 px-3 flex flex-col justify-center overflow-hidden">
       {pending ? (
         <div className="space-y-2" role="status">
           <div className="flex items-center justify-between gap-2">
@@ -91,12 +91,12 @@ export default function VoiceChessPanel({
             {micOn ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
           </button>
           <div className="min-w-0 flex-1" aria-live="polite">
-            <p className="text-xs font-bold text-slate-200">{status}</p>
             {hint ? (
-              <p className="text-xs text-amber-300">{hint}</p>
+              <p className="text-xs font-bold text-amber-300 line-clamp-2">{hint}</p>
             ) : (
-              micOn && isMyTurn && heard && <p className="text-xs text-slate-400 truncate">Heard: “{heard}”</p>
+              <p className="text-xs font-bold text-slate-200 line-clamp-2">{status}</p>
             )}
+            {micOn && isMyTurn && heard && <p className="text-xs text-slate-400 truncate">Heard: “{heard}”</p>}
           </div>
           {canName && (
             <button
@@ -108,7 +108,6 @@ export default function VoiceChessPanel({
           )}
         </div>
       )}
-      {lastLine && <p className="text-xs text-center font-bold text-cyan-200">{lastLine}</p>}
     </div>
   );
 }

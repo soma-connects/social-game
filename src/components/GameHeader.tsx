@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { Volume2, VolumeX, Mic, MicOff, Share2, Home, LogOut, MoreVertical, X, Flag, HelpCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Volume2, VolumeX, Mic, MicOff, Share2, Home, LogOut, MoreVertical, HelpCircle } from 'lucide-react';
 import { audioSFX } from '@/lib/audioFeedback';
 import { speechEngine } from '@/lib/speechService';
 import { micStream } from '@/lib/micStream';
@@ -12,15 +12,14 @@ interface GameHeaderProps {
   roomId: string;
   currentTheme: MapTheme;
   onSelectTheme: (theme: MapTheme) => void;
-  onOpenTrapPicker?: () => void;
   /** Back to the landing page, keeping this player in the room. */
   onGoHome: () => void;
   /** Leaves the room properly so the others are not left waiting on a ghost. */
   onLeaveGame: () => void;
-  /** Ends the match and returns the whole room to the lobby. Host only. */
-  onEndMatch?: () => void;
-  /** True when a match is actually running and the caller may end it. */
-  canEndMatch?: boolean;
+  /** Opens the room menu, on screens too small for the sidebars. */
+  onOpenMenu: () => void;
+  /** Marks the menu when this player is holding items they could use. */
+  menuBadge?: boolean;
   showThemeSelector?: boolean;
   /** Opens the "How it works" walkthrough. */
   onOpenGuide?: () => void;
@@ -30,20 +29,16 @@ export default function GameHeader({
   roomId,
   currentTheme,
   onSelectTheme,
-  onOpenTrapPicker,
   onGoHome,
   onLeaveGame,
-  onEndMatch,
-  canEndMatch = false,
+  onOpenMenu,
+  menuBadge = false,
   showThemeSelector = true,
   onOpenGuide,
 }: GameHeaderProps) {
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [confirmEnd, setConfirmEnd] = useState(false);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isMicMuted, setIsMicMuted] = useState(() => speechEngine.getIsMicMuted());
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     const unsub = micStream.onMuteChange((muted) => {
@@ -51,17 +46,6 @@ export default function GameHeader({
     });
     return unsub;
   }, []);
-
-  // Close mobile menu when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setShowMobileMenu(false);
-      }
-    };
-    if (showMobileMenu) document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showMobileMenu]);
 
   const toggleSound = () => {
     const muted = audioSFX.toggleMute();
@@ -79,7 +63,6 @@ export default function GameHeader({
     const url = `${window.location.origin}/game/${roomId}`;
     const text = `🔥 Oya join my game, make I clear you! Room Code: ${roomId}\nTap link to play: ${url}`;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
-    setShowMobileMenu(false);
   };
 
   return (
@@ -176,103 +159,19 @@ export default function GameHeader({
             </button>
           </div>
 
-          {/* Mobile overflow menu trigger */}
-          <div className="relative sm:hidden" ref={menuRef}>
-            <button
-              onClick={() => setShowMobileMenu(!showMobileMenu)}
-              className="glass-pill hover:bg-white/20 text-white p-1.5 rounded-lg transition-all"
-              title="More options"
-            >
-              {showMobileMenu ? <X className="w-4 h-4" /> : <MoreVertical className="w-4 h-4" />}
-            </button>
-
-            {showMobileMenu && (
-              <div className="absolute right-0 top-10 z-50 w-52 glass-card rounded-2xl p-2 border border-white/15 shadow-2xl bg-slate-900/95 backdrop-blur-xl space-y-1 animate-fadeIn">
-                {/* Theme */}
-                {showThemeSelector && (
-                  <div className="px-1 pb-1 border-b border-white/10">
-                    <ThemeSelector currentTheme={currentTheme} onSelectTheme={(t) => { onSelectTheme(t); setShowMobileMenu(false); }} />
-                  </div>
-                )}
-
-                <button
-                  onClick={shareToWhatsApp}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-white hover:bg-white/10 transition-all"
-                >
-                  <Share2 className="w-4 h-4 text-emerald-400" />
-                  SHARE TO WHATSAPP
-                </button>
-
-                <button
-                  onClick={() => { onGoHome(); setShowMobileMenu(false); }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-white hover:bg-white/10 transition-all"
-                >
-                  <Home className="w-4 h-4 text-partyCyan" />
-                  BACK TO HOME
-                </button>
-
-                {/* Ending the match is a different thing from leaving the room,
-                    and only the second existed. A group who wanted to abandon a
-                    match and try another mode had to disband and re-share the
-                    room code. */}
-                {canEndMatch && (
-                  <div className="border-t border-white/10 pt-1 mt-1">
-                    <button
-                      onClick={() => { setConfirmEnd(true); setShowMobileMenu(false); }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-amber-300 hover:bg-amber-500/15 transition-all"
-                    >
-                      <Flag className="w-4 h-4" />
-                      END MATCH — BACK TO LOBBY
-                    </button>
-                  </div>
-                )}
-
-                <div className="border-t border-white/10 pt-1 mt-1">
-                  <button
-                    onClick={() => { setConfirmLeave(true); setShowMobileMenu(false); }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-red-400 hover:bg-red-500/15 transition-all"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    LEAVE ROOM
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Players, feed, items and the rest. One menu for every screen below
+              desktop, where the sidebars that show them do not render. */}
+          <button
+            onClick={onOpenMenu}
+            className="relative lg:hidden glass-pill hover:bg-white/20 text-white p-1.5 rounded-lg transition-all"
+            title="Menu"
+            aria-label={menuBadge ? 'Open menu, you have items' : 'Open menu'}
+          >
+            <MoreVertical className="w-4 h-4" />
+            {menuBadge && <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-partyPink animate-pulse" />}
+          </button>
         </div>
       </div>
-
-      {/* Ending affects everyone in the room, not just the person pressing it. */}
-      {confirmEnd && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-          <div className="glass-card max-w-sm w-full rounded-3xl p-6 border border-amber-500/40 space-y-4 text-center bg-slate-900/95">
-            <Flag className="w-10 h-10 text-amber-300 mx-auto" />
-            <h3 className="text-xl font-black text-white">END THE MATCH?</h3>
-            <p className="text-xs text-gray-300">
-              Everyone goes back to the lobby and this match&apos;s scores and board
-              positions are cleared. Nobody leaves the room, so you can start
-              another mode straight away.
-            </p>
-            <div className="flex gap-3 pt-1">
-              <button
-                onClick={() => setConfirmEnd(false)}
-                className="flex-1 glass-pill hover:bg-white/20 text-white font-bold text-sm py-3 rounded-2xl border border-white/20"
-              >
-                KEEP PLAYING
-              </button>
-              <button
-                onClick={() => {
-                  onEndMatch?.();
-                  setConfirmEnd(false);
-                }}
-                className="flex-1 bg-amber-500 hover:bg-amber-400 text-partyDark font-black text-sm py-3 rounded-2xl transition-all"
-              >
-                END MATCH
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Leaving drops you out of the turn order, so make it deliberate. */}
       {confirmLeave && (

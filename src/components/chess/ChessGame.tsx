@@ -206,6 +206,8 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canName, roomId]);
 
+  const playArea = useRef<HTMLDivElement>(null);
+
   const toggleMic = async () => {
     if (micOn) {
       setMicOn(false);
@@ -219,6 +221,8 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
       return;
     }
     setMicOn(true);
+    // On a short phone, brings the mic and the whole board into view together.
+    playArea.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
   /**
@@ -334,7 +338,9 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
   }
 
   return (
-    <div className="flex flex-col items-center w-full max-w-lg mx-auto space-y-4 px-2 py-4 select-none">
+    <div className={`flex flex-col items-center w-full max-w-lg mx-auto px-2 select-none ${
+      voice ? 'space-y-2 lg:space-y-4 lg:py-4' : 'space-y-3 lg:space-y-4 lg:py-4'
+    }`}>
       {/* Chess had no music at all. Deliberately the sparsest track in the set —
           this screen is thinking time, and a busy loop turns irritating fast. */}
       <BackgroundMusic screen="chess" />
@@ -415,55 +421,59 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
         </div>
       )}
 
-      {/* Chess Board */}
-      <ChessBoard
-        fen={cs.fen}
-        myColor={myColor}
-        isMyTurn={isMyTurn}
-        selectedSquare={selectedSquare}
-        validDestinations={validDestinations}
-        proposal={myTeamProposal}
-        lastMove={cs.lastMove}
-        onSquareClick={handleSquareClick}
-        flipBoard={flipBoard}
-        voice={
-          voice && {
-            names: voice.names,
-            side: isSpectator ? cs.turn : myColor,
-            numbered: orderTargets(validDestinations, flipBoard),
-            called: pending?.to ?? null,
-          }
-        }
-      />
+      {/* The mic sits above the board: below it, it could be off
+          the bottom of a phone, which is no place for the main control of a voice game. */}
+      <div ref={playArea} className="w-full space-y-2 scroll-my-3">
+        {voice && !cs.winner && !isSpectator && (
+          naming && canName ? (
+            <NameRoyals
+              roomId={roomId}
+              king={voice.names[myColor][myColor === 'w' ? 'e1' : 'e8']}
+              queen={voice.names[myColor][myColor === 'w' ? 'd1' : 'd8']}
+              onClose={() => setNaming(false)}
+            />
+          ) : (
+            <VoiceChessPanel
+              micOn={micOn}
+              connected={connected}
+              isMyTurn={isMyTurn}
+              selectedName={selectedSquare ? voice.names[myColor][selectedSquare]?.name ?? null : null}
+              heard={heard}
+              firstSquare={orderTargets(validDestinations, flipBoard)[0] ?? null}
+              hint={hint}
+              pending={pending && { key: `${pending.from}${pending.to}`, label: pending.label }}
+              pendingMs={SPOKEN_MOVE_MS}
+              canName={canName}
+              onToggleMic={() => void toggleMic()}
+              onCancelPending={() => setPending(null)}
+              onOpenNaming={() => setNaming(true)}
+            />
+          )
+        )}
 
-      {voice && !cs.winner && !isSpectator && (
-        naming && canName ? (
-          <NameRoyals
-            roomId={roomId}
-            king={voice.names[myColor][myColor === 'w' ? 'e1' : 'e8']}
-            queen={voice.names[myColor][myColor === 'w' ? 'd1' : 'd8']}
-            onClose={() => setNaming(false)}
-          />
-        ) : (
-          <VoiceChessPanel
-            micOn={micOn}
-            connected={connected}
-            isMyTurn={isMyTurn}
-            selectedName={selectedSquare ? voice.names[myColor][selectedSquare]?.name ?? null : null}
-            heard={heard}
-            firstSquare={orderTargets(validDestinations, flipBoard)[0] ?? null}
-            hint={hint}
-            pending={pending && { key: `${pending.from}${pending.to}`, label: pending.label }}
-            pendingMs={SPOKEN_MOVE_MS}
-            lastLine={voice.lastLine}
-            canName={canName}
-            onToggleMic={() => void toggleMic()}
-            onCancelPending={() => setPending(null)}
-            onOpenNaming={() => setNaming(true)}
-          />
-        )
-      )}
-      {voice && (isSpectator || cs.winner) && voice.lastLine && (
+        {/* Chess Board */}
+        <ChessBoard
+          fen={cs.fen}
+          myColor={myColor}
+          isMyTurn={isMyTurn}
+          selectedSquare={selectedSquare}
+          validDestinations={validDestinations}
+          proposal={myTeamProposal}
+          lastMove={cs.lastMove}
+          onSquareClick={handleSquareClick}
+          flipBoard={flipBoard}
+          voice={
+            voice && {
+              names: voice.names,
+              side: isSpectator ? cs.turn : myColor,
+              numbered: orderTargets(validDestinations, flipBoard),
+              called: pending?.to ?? null,
+            }
+          }
+        />
+      </div>
+
+      {voice?.lastLine && (
         <p className="text-sm text-center font-bold text-cyan-200">{voice.lastLine}</p>
       )}
 

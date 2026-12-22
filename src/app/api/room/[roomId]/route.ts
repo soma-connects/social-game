@@ -138,7 +138,9 @@ function makePlayer(name: string, index: number, isHost: boolean): Player {
     badges: [],
     boardPosition: 0,
     lives: STARTING_LIVES,
-    inventory: isHost ? ['boost'] : [],
+    // Everyone starts empty-handed. The host used to get a free Rocket Nitro in
+    // the first match only — a head start nobody else had.
+    inventory: [],
     isHost,
     isReady: true,
   };
@@ -640,9 +642,12 @@ function openBoardPhase(room: RoomState): void {
   room.phase = 'roadmap_turn';
   syncActiveToRollOrder(room);
 
-  const leader = results.length > 0 ? results.sort((a, b) => b.performance - a.performance)[0] : null;
-  if (leader) {
-    pushEvent(room, `🥇 ${leader.playerName} won the mini-game round and rolls first`, 'buff');
+  // Named from the roll order itself. Re-sorting by performance alone picked a
+  // different player on a tie than the order did, so the feed announced one
+  // person and the dice went to another.
+  const first = room.players.find((p) => p.id === room.rollOrder?.[0]);
+  if (first && results.length > 0) {
+    pushEvent(room, `🥇 ${first.name} won the mini-game round and rolls first`, 'buff');
   }
 }
 
@@ -889,25 +894,52 @@ function armRollDeadline(room: RoomState): void {
  * the other five have no way to reach the next round. Ridden on the heartbeat,
  * so it needs no timer of its own and no client to request it.
  */
-function expireStalledRoll(room: RoomState, now: number): void {
+async function expireStalledRoll(
+  roomId: string,
+  room: RoomState,
+  now: number
+): Promise<() => Promise<void>> {
+  const noop = async () => {};
   // branch_choice counts too: a player who walks away at a fork stalls the room
   // exactly as hard as one who never rolls.
-  if (room.phase !== 'roadmap_turn' && room.phase !== 'branch_choice') return;
-  if (!room.rollDeadline || now < room.rollDeadline) return;
+  if (room.phase !== 'roadmap_turn' && room.phase !== 'branch_choice') return noop;
+  if (!room.rollDeadline || now < room.rollDeadline) return noop;
 
+  let commitMine = noop;
   const stalled = room.players[room.activePlayerIndex];
   if (stalled) {
-    pushEvent(room, `⏳ ${stalled.name} ran out of time to roll`, 'system');
-    // A fork left hanging is resolved down the first branch rather than left
-    // mid-move, so the token never sits between two nodes.
+    const rolled = (room.roundResults ?? []).find((r) => r.playerId === stalled.id)?.rolled;
+    pushEvent(
+      room,
+      rolled ? `⏳ ${stalled.name}'s turn timed out` : `⏳ ${stalled.name} ran out of time to roll`,
+      'system'
+    );
+    // A fork left hanging is finished down the first branch rather than left
+    // mid-move. It used to drop the player one node past the fork and throw
+    // the rest of the roll away, and skip any mine buried where they stopped.
     if (room.phase === 'branch_choice') {
-      const node = BOARD_GRAPH[stalled.boardPosition];
-      if (node?.next.length) applyLanding(room, stalled, node.next[0]);
+      let current = stalled.boardPosition;
+      let remaining = stalled.remainingSteps ?? 1;
+      while (remaining > 0) {
+        const node = BOARD_GRAPH[current];
+        if (!node || node.next.length === 0) break;
+        current = node.next[0];
+        remaining--;
+      }
       delete stalled.remainingSteps;
-      if (room.phase === 'branch_choice') room.phase = 'roadmap_turn';
+      room.phase = 'roadmap_turn';
+      applyLanding(room, stalled, current);
+      commitMine = await resolveMineLanding(roomId, room, stalled);
+      // The landing may have opened a dare or a duel, or ended the match. That
+      // is what the room does next; passing the dice on would skip it.
+      if (room.phase !== 'roadmap_turn') {
+        room.rollDeadline = null;
+        return commitMine;
+      }
     }
   }
   advanceRoll(room);
+  return commitMine;
 }
 
 /**
@@ -3390,6 +3422,9 @@ async function applyAction(
           active.boardPosition = currentId;
           active.remainingSteps = remaining;
           room.phase = 'branch_choice';
+          // A fresh clock for the choice. One 60s window used to have to cover
+          // using an item, rolling, picking a path and pressing NEXT TURN.
+          armRollDeadline(room);
           pushEvent(room, `🎲 ${active.name} earned ${roll} and reached a fork in the road!`, 'system');
           return NextResponse.json({ room: await writeRoom(room), roll, move: room.lastMove, waitingForBranch: true });
         }
@@ -3400,6 +3435,8 @@ async function applyAction(
       pushEvent(room, `🎲 ${active.name} moves ${roll} step${roll === 1 ? '' : 's'}`, 'system');
       const outcome = applyLanding(room, active, currentId);
       const commitMine = await resolveMineLanding(roomId, room, active);
+      // Time to watch the landing and press NEXT TURN.
+      if (room.phase === 'roadmap_turn') armRollDeadline(room);
       const rolled = await writeRoom(room);
       await commitMine();
 
@@ -3432,6 +3469,7 @@ async function applyAction(
           active.boardPosition = currentId;
           active.remainingSteps = remaining;
           pushEvent(room, `🧭 ${active.name} reached another fork!`, 'system');
+          armRollDeadline(room);
           return NextResponse.json({ room: await writeRoom(room), waitingForBranch: true });
         }
         currentId = node.next[0];
@@ -3445,6 +3483,7 @@ async function applyAction(
       room.phase = 'roadmap_turn';
       const outcome = applyLanding(room, active, currentId);
       const commitMine = await resolveMineLanding(roomId, room, active);
+      if (room.phase === 'roadmap_turn') armRollDeadline(room);
       const branched = await writeRoom(room);
       await commitMine();
 
@@ -3452,7 +3491,21 @@ async function applyAction(
     }
 
     case 'resolve_dare': {
-      const target = room.players.find((p) => p.id === body.targetPlayerId);
+      // One verdict per dare, from somebody other than the person dared. This
+      // accepted any player, at any time, for any target, as often as they
+      // liked: +100 coins on demand, or a 6-space setback for a rival, and two
+      // judges tapping at once applied both the pass and the fail.
+      const dare = room.currentDare;
+      if (room.phase !== 'peer_dare' || !dare) {
+        return NextResponse.json({ error: 'There is no dare to judge right now' }, { status: 409 });
+      }
+      if (body.targetPlayerId && body.targetPlayerId !== dare.targetPlayerId) {
+        return NextResponse.json({ error: 'That is not the dare on the table' }, { status: 409 });
+      }
+      if (body.callerId === dare.targetPlayerId) {
+        return NextResponse.json({ error: 'You cannot judge your own dare' }, { status: 403 });
+      }
+      const target = room.players.find((p) => p.id === dare.targetPlayerId);
       if (target) {
         if (body.passed) {
           target.score += 100;
@@ -3503,6 +3556,12 @@ async function applyAction(
 
       const item = getShopItem(powerupId);
       if (!item) return NextResponse.json({ error: 'Unknown powerup' }, { status: 400 });
+      // Items belong to your turn on the board. During the shop the "active"
+      // player is just whoever played the last mini-game, so one player could
+      // freeze or bomb the rest while nobody else could respond.
+      if (room.phase !== 'roadmap_turn') {
+        return NextResponse.json({ error: 'Items can only be used on your turn on the board' }, { status: 409 });
+      }
 
       const owned = active.inventory.indexOf(powerupId);
       if (owned === -1) {
@@ -3533,7 +3592,11 @@ async function applyAction(
           );
         }
       } else if (item.target === 'leader') {
-        target = [...activePlayers(room)].sort((a, b) => b.score - a.score)[0];
+        // The richest rival. Including the user meant a leader who bombed paid
+        // 150 coins to blow 50 off themselves.
+        target = activePlayers(room)
+          .filter((p) => p.id !== active.id)
+          .sort((a, b) => b.score - a.score)[0];
         if (!target) return NextResponse.json({ error: 'Nobody to target' }, { status: 409 });
       }
 
@@ -3655,10 +3718,13 @@ async function applyAction(
           pushEvent(room, `💥 ${active.name} buried something up the road…`, 'debuff');
           // The planter alone gets the space, in the response rather than in
           // room state — the room document is readable by every browser in it.
+          if (room.phase === 'roadmap_turn') armRollDeadline(room);
           return NextResponse.json({ room: await writeRoom(room), minePlantedAt: mine.nodeId });
         }
       }
 
+      // Picking a target eats into the turn; give the roll its time back.
+      if (room.phase === 'roadmap_turn') armRollDeadline(room);
       return NextResponse.json({ room: await writeRoom(room) });
     }
 
@@ -4516,7 +4582,7 @@ async function applyAction(
         pushEvent(room, `🔌 ${me.name} reconnected`, 'system');
       }
       prunePresence(room);
-      expireStalledRoll(room, now);
+      const commitMine = await expireStalledRoll(roomId, room, now);
       expireStalledPhase(room, now);
       await expireStalledAiMaster(room, now);
       await expireStalledTruthOrDare(room, now);
@@ -4526,7 +4592,9 @@ async function applyAction(
       syncPhaseDeadline(room, now);
       syncAiMasterDeadline(room, now);
       syncTruthOrDareDeadline(room, now);
-      return NextResponse.json({ room: await writeRoom(room) });
+      const beat = await writeRoom(room);
+      await commitMine();
+      return NextResponse.json({ room: beat });
     }
 
     /**

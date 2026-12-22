@@ -299,3 +299,100 @@ describe('a page reload in the middle of a match', () => {
     expect(room(roomId).hostId).toBe(ada.id);
   });
 });
+
+describe('judging a dare', () => {
+  /** A board match with a dare on the host, set by Ada. */
+  async function dareOnHost() {
+    const { roomId, host, ada } = await boardMatch();
+    const r = room(roomId);
+    r.phase = 'peer_dare';
+    r.currentDare = { dareText: 'Sing', targetPlayerId: host.id, challengerPlayerId: ada.id };
+    store.rooms.set(roomId, r);
+    return { roomId, host, ada };
+  }
+
+  it('is refused when there is no dare on the table', async () => {
+    const { roomId, host, ada } = await boardMatch();
+    const before = player(roomId, host.id).score;
+
+    const res = await call(roomId, { action: 'resolve_dare', targetPlayerId: host.id, passed: true }, ada);
+
+    expect(res.status).toBe(409);
+    expect(player(roomId, host.id).score).toBe(before);
+  });
+
+  it('cannot be passed by the person dared', async () => {
+    const { roomId, host } = await dareOnHost();
+    const before = player(roomId, host.id).score;
+
+    const res = await call(roomId, { action: 'resolve_dare', targetPlayerId: host.id, passed: true }, host);
+
+    expect(res.status).toBe(403);
+    expect(player(roomId, host.id).score).toBe(before);
+  });
+
+  it('takes one verdict and refuses the second', async () => {
+    const { roomId, host, ada } = await dareOnHost();
+    const before = player(roomId, host.id).score;
+
+    expect((await call(roomId, { action: 'resolve_dare', targetPlayerId: host.id, passed: true }, ada)).status).toBe(200);
+    expect((await call(roomId, { action: 'resolve_dare', targetPlayerId: host.id, passed: false }, ada)).status).toBe(409);
+
+    expect(player(roomId, host.id).score).toBe(before + 100);
+    expect(player(roomId, host.id).skipNextTurn).toBeFalsy();
+  });
+});
+
+describe('items', () => {
+  it('cannot be used outside a board turn', async () => {
+    const { roomId, host, ada } = await boardMatch();
+    const r = room(roomId);
+    r.phase = 'powerup_shop';
+    r.players.find((p: any) => p.id === host.id).inventory = ['freeze'];
+    store.rooms.set(roomId, r);
+
+    const res = await call(roomId, { action: 'use_powerup', powerupId: 'freeze', targetPlayerId: ada.id }, host);
+
+    expect(res.status).toBe(409);
+    expect(player(roomId, host.id).inventory).toEqual(['freeze']);
+  });
+
+  it('never points a Point Bomb at the player using it', async () => {
+    const { roomId, host, ada } = await boardMatch();
+    const r = room(roomId);
+    r.phase = 'roadmap_turn';
+    r.activePlayerIndex = r.players.findIndex((p: any) => p.id === host.id);
+    r.players.find((p: any) => p.id === host.id).score = 500;
+    r.players.find((p: any) => p.id === host.id).inventory = ['bomb'];
+    r.players.find((p: any) => p.id === ada.id).score = 200;
+    store.rooms.set(roomId, r);
+
+    expect((await call(roomId, { action: 'use_powerup', powerupId: 'bomb' }, host)).status).toBe(200);
+
+    expect(player(roomId, host.id).score).toBe(500);
+    expect(player(roomId, ada.id).score).toBe(150);
+  });
+});
+
+describe('running out of time at a fork', () => {
+  it('walks the rest of the roll down the first branch', async () => {
+    const { roomId, host, ada } = await boardMatch();
+    const r = room(roomId);
+    r.phase = 'branch_choice';
+    r.rollOrder = [host.id, ada.id];
+    r.rollIndex = 0;
+    r.activePlayerIndex = r.players.findIndex((p: any) => p.id === host.id);
+    const me = r.players.find((p: any) => p.id === host.id);
+    me.boardPosition = 3; // a fork: next is [33, 36]
+    me.remainingSteps = 3;
+    r.rollDeadline = Date.now() - 1000;
+    r.players.find((p: any) => p.id === ada.id).lastSeen = 0;
+    store.rooms.set(roomId, r);
+
+    await call(roomId, { action: 'heartbeat' }, ada);
+
+    // 3 -> 33 -> 34 -> 35: all three steps, not one.
+    expect(player(roomId, host.id).boardPosition).toBe(35);
+    expect(player(roomId, host.id).remainingSteps).toBeUndefined();
+  });
+});

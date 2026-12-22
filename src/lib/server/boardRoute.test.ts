@@ -82,6 +82,9 @@ async function boardMatch() {
   const host: Who = { id: created.body.playerId, token: created.body.token };
   const joined = await call(roomId, { action: 'join', playerName: 'Ada' });
   const ada: Who = { id: joined.body.playerId, token: joined.body.token };
+  // One game, so every test knows what the round is: a random pick could be
+  // Truth or Bluff, which does not finish through complete_voice_turn.
+  await call(roomId, { action: 'update_minigames', miniGames: ['voice_arena'] }, host);
   const started = await call(roomId, { action: 'start_match' }, host);
   expect(started.status).toBe(200);
   return { roomId, host, ada };

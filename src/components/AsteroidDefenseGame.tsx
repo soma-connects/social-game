@@ -777,7 +777,7 @@ export default function AsteroidDefenseGame({
                 Final score <span className="text-yellow-400 font-black">{hud.score}</span> · reached
                 wave <span className="text-cyan-300 font-black">{hud.wave}</span>
               </p>
-              <p className="text-[11px] text-gray-500">Returning to the board…</p>
+              <p className="text-[11px] text-gray-500">Moving on…</p>
             </div>
           </div>
         )}

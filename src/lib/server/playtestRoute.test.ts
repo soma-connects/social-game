@@ -356,3 +356,62 @@ describe('chess seats', () => {
     expect(seated).toContain(people[2].id);
   });
 });
+
+describe('Truth or Bluff turns', () => {
+  async function bluffRound() {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo']);
+    await call(roomId, { action: 'update_minigames', miniGames: ['truth_or_bluff'] }, people[0]);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    return { roomId, people, onTurn: people.find((p) => p.id === active(roomId).id)! };
+  }
+
+  it('cannot be finished before the vote is revealed', async () => {
+    const { roomId, people, onTurn } = await bluffRound();
+    await call(roomId, { action: 'truth_bluff_submit_claims', claims: ['a', 'b'], lieIndex: 0 }, onTurn);
+
+    expect((await call(roomId, { action: 'complete_truth_bluff' }, onTurn)).status).toBe(409);
+    expect((await call(roomId, { action: 'complete_voice_turn', pointsEarned: 500 }, onTurn)).status).toBe(409);
+    expect(people).toBeTruthy();
+  });
+
+  it('takes claims only from the player on turn, once', async () => {
+    const { roomId, people, onTurn } = await bluffRound();
+    const other = people.find((p) => p.id !== onTurn.id)!;
+
+    expect((await call(roomId, { action: 'truth_bluff_submit_claims', claims: ['a', 'b'], lieIndex: 0 }, other)).status).toBe(403);
+    expect((await call(roomId, { action: 'truth_bluff_submit_claims', claims: ['a', 'b'], lieIndex: 0 }, onTurn)).status).toBe(200);
+    expect((await call(roomId, { action: 'truth_bluff_submit_claims', claims: ['c', 'd'], lieIndex: 1 }, onTurn)).status).toBe(409);
+    expect(room(roomId).truthBluffState.claims).toEqual(['a', 'b']);
+  });
+});
+
+describe('debate turns', () => {
+  it('a double tap from the first speaker does not skip the second', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo']);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    const r = room(roomId);
+    r.phase = 'debate';
+    r.debateState = { player1Id: people[0].id, player2Id: people[1].id, topic: 't', side1: 'For', side2: 'Against', phase: 'p1_speaking', votes: {} };
+    store.rooms.set(roomId, r);
+
+    await call(roomId, { action: 'debate_submit_argument', argument: 'one' }, people[0]);
+    expect((await call(roomId, { action: 'debate_submit_argument', argument: 'again' }, people[0])).status).toBe(403);
+
+    expect(room(roomId).debateState.phase).toBe('p2_speaking');
+  });
+});
+
+describe('Ludo seats', () => {
+  it('go to people who are still here', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo']);
+    const r = room(roomId);
+    r.players.find((p: any) => p.id === people[1].id).connected = false;
+    store.rooms.set(roomId, r);
+
+    await call(roomId, { action: 'ludo_start_match', humanSeats: 3 }, people[0]);
+
+    const humans = room(roomId).ludoState.players.filter((p: any) => !p.isAi).map((p: any) => p.playerId);
+    expect(humans).not.toContain(people[1].id);
+    expect(humans).toEqual([people[0].id, people[2].id]);
+  });
+});

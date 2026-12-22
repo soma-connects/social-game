@@ -2699,6 +2699,16 @@ async function applyAction(
     }
 
     case 'truth_bluff_submit_claims': {
+      // The player on turn, once, before the vote. Anyone could replace the
+      // claims — after the reveal too — wiping the votes and taking over the round.
+      const onTurn = room.players[room.activePlayerIndex];
+      const forLocal = !!onTurn?.isLocal && body.playerId === room.hostId;
+      if (room.phase !== 'truth_or_bluff' || !onTurn || (onTurn.id !== body.playerId && !forLocal)) {
+        return NextResponse.json({ error: 'It is not your round' }, { status: 403 });
+      }
+      if (room.truthBluffState && room.truthBluffState.phase !== 'prompting' && room.truthBluffState.phase !== 'speaking') {
+        return NextResponse.json({ error: 'Your claims are already in' }, { status: 409 });
+      }
       const claims = Array.isArray(body.claims) ? body.claims.map(String) : [];
       const lieIndex = Number(body.lieIndex);
       if (claims.length < 2 || !Number.isInteger(lieIndex) || lieIndex < 0 || lieIndex >= claims.length) {
@@ -2712,7 +2722,7 @@ async function applyAction(
       await writeSecrets(roomId, secrets);
 
       room.truthBluffState = {
-        performerId: body.playerId,
+        performerId: onTurn.id,
         // `room.currentChallenge` used to be read here and was never assigned
         // anywhere — it was null for the life of every room, so this line only
         // ever produced its own fallback string.
@@ -2784,7 +2794,7 @@ async function applyAction(
         state.phase = 'voting';
         pushEvent(room, `🗳️ Story complete — vote for the funniest line`, 'system');
       }
-      if (body.phase) state.phase = body.phase;
+      // The phase is the server's to move; a client-sent one used to override it.
       return NextResponse.json({ room: await writeRoom(room) });
     }
 
@@ -2873,13 +2883,19 @@ async function applyAction(
       const state = room.debateState;
       if (!state) return NextResponse.json({ error: 'No debate in progress' }, { status: 409 });
 
-      // An explicit phase from the client still wins, so the older
-      // `debate_submit` callers keep working.
-      if (body.phase) {
-        state.phase = body.phase;
-      } else if (state.phase === 'p1_speaking') {
+      // Only the debater whose turn it is, and the server decides what comes
+      // next. A double tap from the first speaker used to skip the second, and
+      // a client-chosen phase could rewind the debate and re-run its reveal.
+      const speakerId =
+        state.phase === 'p1_speaking' ? state.player1Id : state.phase === 'p2_speaking' ? state.player2Id : null;
+      if (!speakerId) return NextResponse.json({ error: 'Nobody is arguing right now' }, { status: 409 });
+      const speaker = room.players.find((p) => p.id === speakerId);
+      if (body.playerId !== speakerId && !(speaker?.isLocal && body.playerId === room.hostId)) {
+        return NextResponse.json({ error: 'It is not your turn to argue' }, { status: 403 });
+      }
+      if (state.phase === 'p1_speaking') {
         state.phase = 'p2_speaking';
-      } else if (state.phase === 'p2_speaking') {
+      } else {
         state.phase = 'voting';
         pushEvent(room, `🗳️ Both sides have spoken — the room votes`, 'system');
       }
@@ -2903,6 +2919,9 @@ async function applyAction(
       const state = room.debateState;
       if (!state) return NextResponse.json({ error: 'No debate in progress' }, { status: 409 });
 
+      if (state.phase !== 'voting') {
+        return NextResponse.json({ error: 'Voting is closed' }, { status: 409 });
+      }
       const voterId = String(body.voterId ?? body.playerId ?? '');
       const voter = room.players.find((p) => p.id === voterId);
       const vote = Number(body.vote);
@@ -3200,8 +3219,10 @@ async function applyAction(
     case 'complete_truth_bluff': {
       const active = room.players[room.activePlayerIndex];
       if (!active) return NextResponse.json({ error: 'No active player' }, { status: 409 });
-      if (room.phase !== 'truth_or_bluff') {
-        return NextResponse.json({ error: 'There is no Truth or Bluff round to finish' }, { status: 409 });
+      // After the reveal only: finishing straight after submitting the claims
+      // scored "nobody guessed right" for maximum points before anyone voted.
+      if (room.phase !== 'truth_or_bluff' || room.truthBluffState?.phase !== 'reveal') {
+        return NextResponse.json({ error: 'The vote is not over yet' }, { status: 409 });
       }
 
       const game: MiniGameId = 'truth_or_bluff';
@@ -3360,6 +3381,11 @@ async function applyAction(
       // bank coins every time, then finish_roast back out and repeat.
       if (room.phase !== miniGamePhase(room.currentMiniGame ?? 'voice_arena')) {
         return NextResponse.json({ error: 'There is no mini-game to finish right now' }, { status: 409 });
+      }
+      // Truth or Bluff is scored from the votes by its own action; this one
+      // takes a points figure from the client and would skip them.
+      if (room.phase === 'truth_or_bluff') {
+        return NextResponse.json({ error: 'Truth or Bluff finishes after the vote' }, { status: 409 });
       }
 
       // Taken from room state, not from which action the client called. The two
@@ -5193,17 +5219,20 @@ async function applyAction(
       // the setup sheet; clamped here because the client is not the authority,
       // and never above the number of people actually in the room — an empty
       // held seat would stall the turn order waiting on nobody.
+      // Seats go to people who are here. A player who had left could be seated
+      // as red and hold the first turn for good, since nothing passed it on.
+      const seatable = room.players.filter((p) => p.connected !== false);
       const requestedSeats = Number(body.humanSeats);
       const humanSeats = Math.max(
         1,
-        Math.min(4, room.players.length, Number.isFinite(requestedSeats) ? requestedSeats : room.players.length)
+        Math.min(4, seatable.length, Number.isFinite(requestedSeats) ? requestedSeats : seatable.length)
       );
 
       // Assign existing human players to colors, fill remainder with bots
       for (let i = 0; i < 4; i++) {
         const color = colors[i];
-        if (i < humanSeats) {
-          const human = room.players[i];
+        if (i < humanSeats && seatable[i]) {
+          const human = seatable[i];
           players.push({
             playerId: human.id,
             name: human.name,

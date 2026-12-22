@@ -216,7 +216,7 @@ export default function RoomLobby({ room, myPlayer, onStartGame, onSelectMode, o
       <div className="absolute bottom-10 right-10 w-80 h-80 bg-emerald-500/15 blur-3xl rounded-full pointer-events-none" />
 
       {/* Ambient Dashboard Background Music */}
-      <BackgroundMusic screen="lobby" />
+      <BackgroundMusic screen="lobby" raised />
 
       {/* What to do next: guests wait for the host, the host gets three steps. */}
       <div className="relative z-10">

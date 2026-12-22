@@ -11,6 +11,14 @@ interface BackgroundMusicProps {
   screen: SoundtrackScreen;
   /** Hides the toggle where a screen already has its own audio controls. */
   showToggle?: boolean;
+  /**
+   * Multiplies the track's own volume, 0..1. Zero pauses it without losing its
+   * place, which is how the mini-game bed goes quiet for whoever is on the mic
+   * and picks up where it left off when their turn is over.
+   */
+  level?: number;
+  /** Lifts the toggle clear of the phone's bottom bar on screens that have one. */
+  raised?: boolean;
 }
 
 /**
@@ -30,7 +38,7 @@ interface BackgroundMusicProps {
  * `preload="none"` matters too: eight tracks live in the app and only one is
  * ever wanted, so nothing is fetched until it is actually going to play.
  */
-export default function BackgroundMusic({ screen, showToggle = true }: BackgroundMusicProps) {
+export default function BackgroundMusic({ screen, showToggle = true, level = 1, raised = false }: BackgroundMusicProps) {
   const track = SOUNDTRACKS[screen];
   const audioRef = useRef<HTMLAudioElement>(null);
   const [muted, setMuted] = useState(true);
@@ -43,21 +51,23 @@ export default function BackgroundMusic({ screen, showToggle = true }: Backgroun
     setReady(true);
   }, []);
 
+  const silent = muted || level <= 0;
+
   const attemptPlay = useCallback(() => {
     const el = audioRef.current;
-    if (!el || muted) return;
-    el.volume = track.volume;
+    if (!el || silent) return;
+    el.volume = Math.min(1, track.volume * level);
     void el.play().catch(() => {
       /* still gesture-locked; the listener below will try again */
     });
-  }, [muted, track.volume]);
+  }, [silent, track.volume, level]);
 
   useEffect(() => {
     if (!ready) return;
     const el = audioRef.current;
     if (!el) return;
 
-    if (muted) {
+    if (silent) {
       el.pause();
       return;
     }
@@ -73,7 +83,7 @@ export default function BackgroundMusic({ screen, showToggle = true }: Backgroun
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, [ready, muted, attemptPlay, track.src]);
+  }, [ready, silent, attemptPlay, track.src]);
 
   const toggle = () => {
     setMuted((wasMuted) => {
@@ -95,7 +105,7 @@ export default function BackgroundMusic({ screen, showToggle = true }: Backgroun
           onClick={toggle}
           aria-label={muted ? 'Turn music on' : 'Turn music off'}
           title={muted ? 'Music off' : 'Music on'}
-          className={`fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-4 lg:bottom-6 z-40 w-11 h-11 rounded-full border shadow-xl backdrop-blur-md transition active:scale-95 flex items-center justify-center ${
+          className={`fixed ${raised ? 'bottom-24' : 'bottom-[calc(env(safe-area-inset-bottom)+1rem)]'} left-4 lg:bottom-6 z-40 w-11 h-11 rounded-full border shadow-xl backdrop-blur-md transition active:scale-95 flex items-center justify-center ${
             muted
               ? 'bg-slate-900/90 border-white/15 text-gray-500'
               : 'bg-slate-900/90 border-partyCyan/50 text-partyCyan'

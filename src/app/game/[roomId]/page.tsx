@@ -38,6 +38,7 @@ import VoiceCallBar from '@/components/VoiceCallBar';
 import AiGameMasterBanner from '@/components/AiGameMasterBanner';
 import GeminiAiMasterStage from '@/components/GeminiAiMasterStage';
 import AiMasterGame from '@/components/AiMasterGame';
+import BackgroundMusic from '@/components/BackgroundMusic';
 import TruthOrDareGame from '@/components/TruthOrDareGame';
 import SpectatorView from '@/components/SpectatorView';
 import RoastIntermission from '@/components/RoastIntermission';
@@ -408,6 +409,61 @@ export default function GameRoomPage() {
   const isImmersiveBoard =
     (room.phase === 'roadmap_turn' || room.phase === 'branch_choice') &&
     (room.roomType === 'board_game' || room.roomType == null);
+
+  // ── Music between the big screens ─────────────────────────────────────────
+  //
+  // The lobby, board, Ludo, Chess and the Team Battle intro carry their own
+  // tracks. Everything in between used to be silent, because the mini-game
+  // track was listed in soundtrack.ts and never played anywhere.
+  //
+  // The rule is: nobody's mic is judged over music. PitchBird and Karaoke read
+  // the pitch of the voice and speech recognition reads the words, and a phone
+  // speaker playing a beat right next to its own mic gets into both. So the
+  // track is silent for whoever is performing, very low for the people
+  // watching them, and at its normal (already quiet) level on screens where
+  // nobody is being judged at all.
+  const debate = room.debateState;
+  const story = room.storyBuilderState;
+  const onTheMic = (() => {
+    switch (room.phase) {
+      case 'story_builder':
+        // Everyone adds a line in turn, and the line is transcribed.
+        return story?.phase === 'speaking' && room.players[story.currentPlayerIndex]?.id === myPlayer.id;
+      case 'debate':
+        return (
+          (debate?.phase === 'p1_speaking' && debate.player1Id === myPlayer.id) ||
+          (debate?.phase === 'p2_speaking' && debate.player2Id === myPlayer.id)
+        );
+      default:
+        return isMyTurn;
+    }
+  })();
+  const WATCHING_LEVEL = 0.5;
+  const music: { screen: 'mini_game' | 'asteroid_defense'; level: number } | null = (() => {
+    switch (room.phase) {
+      case 'powerup_shop':
+      case 'roast_intermission':
+      case 'truth_or_dare_round':
+        return { screen: 'mini_game', level: 1 };
+      case 'qualifying_voice':
+      case 'pitch_bird':
+      case 'solfege':
+      case 'spelling_bee':
+      case 'trivia_showdown':
+      case 'truth_or_bluff':
+      case 'story_builder':
+      case 'debate':
+        return { screen: 'mini_game', level: onTheMic ? 0 : WATCHING_LEVEL };
+      case 'asteroid_defense':
+        // The performer's screen plays this track itself; the room gets it low.
+        return isMyTurn ? null : { screen: 'asteroid_defense', level: WATCHING_LEVEL };
+      // Guess the Voice is played on a disguised recording, and music under it
+      // makes the one thing the room is listening to harder to hear. The AI
+      // Master talks through every round. Both stay silent.
+      default:
+        return null;
+    }
+  })();
 
   const handleStartMatch = () => {
     audioSFX.playNollywoodBrass();
@@ -1337,6 +1393,11 @@ export default function GameRoomPage() {
       )}
 
       <HowItWorks open={guide.open} onClose={guide.close} />
+
+      {/* Kept at one place in the tree so it stays mounted from screen to
+          screen: going from a mini-game to the recap to the shop carries on the
+          same track instead of restarting it each time. */}
+      {music && <BackgroundMusic screen={music.screen} level={music.level} raised />}
 
       {privateNotice && (
         <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-[60] w-full max-w-xs px-4">

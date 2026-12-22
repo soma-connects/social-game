@@ -115,7 +115,7 @@ export default function LudoGame({ room, myPlayer, roomId }: LudoGameProps) {
       {/* Track assignment lives in lib/soundtrack.ts. Ludo was sharing the
           lobby's ambient bed, so launching a match changed nothing you
           could hear and the game never felt like it had started. */}
-      <BackgroundMusic screen="ludo" />
+      <BackgroundMusic screen="ludo" raised />
 
       <div className="flex items-center justify-between w-full px-2">
         <div className="flex items-center gap-2">

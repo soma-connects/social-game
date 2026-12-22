@@ -38,7 +38,7 @@ export default function TeamBattleIntro({ room, myPlayer }: TeamBattleIntroProps
       className="w-full max-w-3xl mx-auto space-y-6"
     >
       {/* The most competitive screen in the app gets the most aggressive track. */}
-      <BackgroundMusic screen="team_battle" />
+      <BackgroundMusic screen="team_battle" raised />
 
       <div className="text-center space-y-2">
         <p className="text-xs font-black uppercase tracking-[0.3em] text-partyYellow">

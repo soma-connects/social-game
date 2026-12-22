@@ -263,7 +263,18 @@ export default function RoastIntermission({
             >
               {/* Team Battle has no shop and no board; the next thing is the
                   next performer. */}
-              <span>{room.roomType === 'team_battle' ? 'CONTINUE' : 'PROCEED TO POWER-UP SHOP & ROADMAP BOARD'}</span>
+              <span>
+                {(() => {
+                  // Says where the tap actually goes: usually the next
+                  // player's mini-game, and the shop only after the last.
+                  if (room.roomType === 'team_battle') return 'CONTINUE';
+                  const done = new Set((room.roundResults ?? []).map((r) => r.playerId));
+                  const waiting = room.players.some(
+                    (p) => p.connected !== false && !p.latecomer && !done.has(p.id)
+                  );
+                  return waiting ? 'NEXT PLAYER' : 'ON TO THE POWER-UP SHOP';
+                })()}
+              </span>
               <ArrowRight className="w-5 h-5" />
             </button>
           ) : (

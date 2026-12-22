@@ -3279,7 +3279,8 @@ async function applyAction(
 
       pushEvent(
         room,
-        `${MINIGAME_ICONS[game]} ${active.name} earned ${coinsEarned} coins in ${MINIGAME_LABELS[game]} → ${steps} step${steps === 1 ? '' : 's'}`,
+        `${MINIGAME_ICONS[game]} ${active.name} earned ${coinsEarned} coins in ${MINIGAME_LABELS[game]}` +
+          (room.roomType === 'team_battle' ? '' : ` → ${steps} step${steps === 1 ? '' : 's'}`),
         coinsEarned > 0 ? 'point' : 'debuff'
       );
 
@@ -3435,7 +3436,8 @@ async function applyAction(
 
       pushEvent(
         room,
-        `${MINIGAME_ICONS[game]} ${active.name} earned ${coinsEarned} coins in ${MINIGAME_LABELS[game]} → ${steps} step${steps === 1 ? '' : 's'}`,
+        `${MINIGAME_ICONS[game]} ${active.name} earned ${coinsEarned} coins in ${MINIGAME_LABELS[game]}` +
+          (room.roomType === 'team_battle' ? '' : ` → ${steps} step${steps === 1 ? '' : 's'}`),
         coinsEarned > 0 ? 'point' : 'debuff'
       );
 

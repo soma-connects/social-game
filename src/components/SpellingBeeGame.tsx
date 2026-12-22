@@ -131,10 +131,11 @@ export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: 
     // Use the existing aiGameMaster to read the word since it handles the PCM audio decoding correctly.
     // We add a 2 second timeout since the browser TTS fallback or Gemini TTS might not give a clean callback,
     // and we don't want to get stuck. But ideally we just trigger it and start listening immediately so we don't hold up the game.
-    aiGameMaster.speak(`Your word is: ${challenge.word}. I repeat, ${challenge.word}.`);
-    
-    // Give it 3.5 seconds to read before we start listening
-    await new Promise(r => setTimeout(r, 3500));
+    // Listen only once the host has finished. A fixed 3.5s wait opened the mic
+    // while "I repeat, <word>" was still coming out of the speaker — and the
+    // match accepts the word itself, so the phone could pass its own round.
+    await aiGameMaster.speakAndWait(`Your word is: ${challenge.word}. I repeat, ${challenge.word}.`, 9000);
+    await new Promise((r) => setTimeout(r, 300));
     
     startListening();
   };

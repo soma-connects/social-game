@@ -142,6 +142,21 @@ class AiGameMasterEngine {
     return text;
   }
 
+  /**
+   * Says a line and resolves once it has finished playing, or after maxMs.
+   *
+   * For callers that open the microphone next: a mic opened while the phone
+   * is still talking hears the host, and Spelling Bee's host reads out the
+   * very word the player is about to be marked on.
+   */
+  public speakAndWait(text: string, maxMs = 8000): Promise<void> {
+    if (this.voiceMuted) return Promise.resolve();
+    return Promise.race([
+      this.speakWithGemini(text),
+      new Promise<void>((resolve) => setTimeout(resolve, maxMs)),
+    ]);
+  }
+
   private voiceMuted = false;
 
   /**
@@ -194,7 +209,7 @@ class AiGameMasterEngine {
     const ctx = this.getAudioContext();
     if (ctx && ctx.state !== 'running') await ctx.resume().catch(() => {});
     if (!ctx || ctx.state !== 'running') {
-      this.speakBrowserFallback(text);
+      await this.speakBrowserFallback(text);
       return;
     }
 
@@ -269,24 +284,32 @@ class AiGameMasterEngine {
         }
       }
     } catch {
-      if (!gotAudio && token === this.speakToken) this.speakBrowserFallback(text);
+      if (!gotAudio && token === this.speakToken) await this.speakBrowserFallback(text);
     } finally {
       clearTimeout(giveUp);
     }
+    // Hold until the last scheduled chunk has played out.
+    if (gotAudio && token === this.speakToken) {
+      const remainingMs = Math.max(0, (nextStart - ctx.currentTime) * 1000);
+      await new Promise((resolve) => setTimeout(resolve, remainingMs));
+    }
   }
 
-  private speakBrowserFallback(text: string): void {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  private speakBrowserFallback(text: string): Promise<void> {
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return resolve();
       window.speechSynthesis.cancel();
       // Browser voices read emoji out by name ("fire", "party popper").
       const spoken = text.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '').trim();
-      if (!spoken) return;
+      if (!spoken) return resolve();
       const utterance = new SpeechSynthesisUtterance(spoken);
       if (this.ttsVoice) utterance.voice = this.ttsVoice;
       utterance.rate = 1.05;
       utterance.pitch = 1.1;
+      utterance.onend = () => resolve();
+      utterance.onerror = () => resolve();
       window.speechSynthesis.speak(utterance);
-    }
+    });
   }
 
   /** Welcome Message (Session Start) */

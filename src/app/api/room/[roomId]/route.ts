@@ -363,6 +363,16 @@ function unstickPhase(room: RoomState): void {
     return;
   }
 
+  // The player on the spot walked out: move on now, not when a timer notices.
+  if (room.phase === 'truth_or_dare_round') {
+    skipTruthOrDareWithoutTarget(room);
+    return;
+  }
+  if (room.phase === 'ai_master_round' && room.aiMasterState) {
+    if (!room.players.some((p) => p.id === room.aiMasterState!.targetId)) skipAiMasterRound(room);
+    return;
+  }
+
   // Mid mini-game: if the performer is gone, skip their turn.
   if (PERFORMER_PHASES.has(room.phase)) {
     const performer = room.players[room.activePlayerIndex];
@@ -1451,7 +1461,13 @@ function survivors(room: RoomState): Player[] {
 
 /** Which vibe this room is running, defaulted for rooms made before vibes existed. */
 function roomVibeOf(room: RoomState) {
-  return coerceVibe(room.roomVibe);
+  const vibe = coerceVibe(room.roomVibe);
+  // Strangers never get the adult vibes. The mild-mode rules only reached the
+  // AI model's prompt, while the built-in challenges — which are all a room
+  // gets without an AI key — still asked strangers for pickup lines and
+  // gravestone roasts.
+  if (isStrangerRoom(room) && (vibe === 'flirty_wild' || vibe === 'roast_room')) return DEFAULT_ROOM_VIBE;
+  return vibe;
 }
 
 /**
@@ -1721,12 +1737,34 @@ async function startAiMasterRound(room: RoomState): Promise<void> {
  * second silent round in a row is not forgiven; staying quiet is not a way to
  * stay in the game.
  */
+/**
+ * Closes a round whose target has left the room.
+ *
+ * Resolving used to bail out early when the target was gone, without ever
+ * leaving the voting phase — NEXT ROUND refused because the round was "not
+ * over", the timer re-announced the close on every heartbeat, and the whole
+ * room was stuck until people left.
+ */
+function skipAiMasterRound(room: RoomState): void {
+  const state = room.aiMasterState;
+  if (!state || state.phase === 'verdict') return;
+  state.phase = 'verdict';
+  state.revealedAt = Date.now();
+  state.passed = null;
+  state.outcome = 'skipped';
+  hostSays(state, 'They left the building. Next victim, please.');
+  pushEvent(room, `👋 The target left — round skipped`, 'system');
+}
+
 async function resolveAiMasterRound(room: RoomState): Promise<void> {
   const state = room.aiMasterState;
   if (!state) return;
 
   const target = room.players.find((p) => p.id === state.targetId);
-  if (!target) return;
+  if (!target) {
+    skipAiMasterRound(room);
+    return;
+  }
 
   const verdicts = Object.values(state.votes ?? {});
   const passes = verdicts.filter((v) => v === 'pass').length;
@@ -1852,7 +1890,9 @@ async function resolveAiMasterRound(room: RoomState): Promise<void> {
             ? `${scene}That is their second silent round in a row and your patience has run out: they lose a life and now have ${lifeText}. Roast them for it.`
             : `${scene}The room voted ${fails} to ${passes} against them. They now have ${lifeText}. Roast what they actually said.`
         )) ??
-        fallbackLine('bombed', target.name)
+        (silentAgain
+          ? `Silence from ${target.name} again. Twice in a row costs a heart.`
+          : fallbackLine('bombed', target.name))
     );
   }
 }
@@ -2035,9 +2075,28 @@ function truthOrDareHasStalled(room: RoomState, now: number): boolean {
  * and the same courtesy for choosing and for closing out a dare nobody ever
  * marked done. Ridden on the heartbeat, like the AI Master's own clock.
  */
+/**
+ * Moves past a Truth or Dare turn whose player has left.
+ *
+ * With the target gone, the timer re-announced the timeout on every heartbeat
+ * without changing anything, and the host's COMPLETED and FORFEIT buttons were
+ * refused — the room had no way forward.
+ */
+function skipTruthOrDareWithoutTarget(room: RoomState): boolean {
+  const state = room.truthOrDareState;
+  if (!state || (state.phase !== 'choosing' && state.phase !== 'prompt')) return false;
+  if (room.players.some((p) => p.id === state.targetId)) return false;
+  state.phase = 'resolved';
+  state.completed = null;
+  state.revealedAt = Date.now();
+  pushEvent(room, `👋 They left — on to the next round`, 'system');
+  return true;
+}
+
 async function expireStalledTruthOrDare(room: RoomState, now: number): Promise<void> {
   const state = room.truthOrDareState;
   if (!state || !truthOrDareHasStalled(room, now)) return;
+  if (skipTruthOrDareWithoutTarget(room)) return;
 
   if (state.phase === 'selecting') {
     if (state.selectionMode === 'wheel') {
@@ -4048,9 +4107,24 @@ async function applyAction(
 
       const player = room.players.find((p) => p.id === body.playerId);
       if (!player) return NextResponse.json({ error: 'Unknown player' }, { status: 403 });
-      const amount = Math.max(1, Math.floor(Number(body.amount) || 0));
+      // The same rules as the price list: not after the match, not from a
+      // player who is out, and only the target can bribe their way off it.
+      if (room.phase !== 'ai_master_round') {
+        return NextResponse.json({ error: 'The match is over' }, { status: 409 });
+      }
+      if (player.eliminated) {
+        return NextResponse.json({ error: 'You are out — the host has no time for ghosts' }, { status: 409 });
+      }
+      const rawAmount = Number(body.amount);
+      if (!Number.isFinite(rawAmount) || rawAmount < 1) {
+        return NextResponse.json({ error: 'Offer at least 1 point' }, { status: 400 });
+      }
+      const amount = Math.floor(rawAmount);
       const ask: AiMasterBribe['ask'] =
         body.ask === 'life' || body.ask === 'redirect' ? body.ask : 'skip';
+      if (ask !== 'life' && player.id !== state.targetId) {
+        return NextResponse.json({ error: 'Only the player on the spot can buy their way out' }, { status: 403 });
+      }
 
       if (player.score < amount) {
         return NextResponse.json({ error: 'You cannot afford that' }, { status: 409 });
@@ -4338,7 +4412,10 @@ async function applyAction(
         return NextResponse.json({ error: 'Only they — or the host — can close this out' }, { status: 403 });
       }
       const target = room.players.find((p) => p.id === state.targetId);
-      if (!target) return NextResponse.json({ error: 'Player not found' }, { status: 404 });
+      if (!target) {
+        skipTruthOrDareWithoutTarget(room);
+        return NextResponse.json({ room: await writeRoom(room) });
+      }
 
       resolveTruthOrDareTurn(room, target, body.completed !== false);
       return NextResponse.json({ room: await writeRoom(room) });
@@ -4347,6 +4424,11 @@ async function applyAction(
     case 'truth_or_dare_next_round': {
       if (!room.truthOrDareState) {
         return NextResponse.json({ error: 'No Truth or Dare game in progress' }, { status: 409 });
+      }
+      // Only once the round is over — a double tap on NEXT ROUND started two,
+      // throwing the next player's turn away, and it worked from any phase.
+      if (room.truthOrDareState.phase !== 'resolved') {
+        return NextResponse.json({ error: 'The round is not over yet' }, { status: 409 });
       }
       startTruthOrDareTurn(room);
       return NextResponse.json({ room: await writeRoom(room) });

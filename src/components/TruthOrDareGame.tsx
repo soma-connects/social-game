@@ -94,8 +94,9 @@ export default function TruthOrDareGame({ room, myPlayer, roomId }: TruthOrDareG
                 (state.selectionMode === 'wheel'
                   ? `${caller?.name ?? 'Someone'} is spinning the wheel…`
                   : `${caller?.name ?? 'Someone'} is flipping their card…`)}
-              {state.phase === 'choosing' && `${target?.name ?? 'Someone'} is choosing Truth or Dare…`}
-              {state.phase === 'prompt' && `${target?.name ?? 'Someone'} is on the spot!`}
+              {state.phase === 'choosing' &&
+                (amTarget ? 'Your turn to choose Truth or Dare…' : `${target?.name ?? 'Someone'} is choosing Truth or Dare…`)}
+              {state.phase === 'prompt' && (amTarget ? "You're on the spot!" : `${target?.name ?? 'Someone'} is on the spot!`)}
               {state.phase === 'resolved' && `Round ${state.round} is done.`}
             </p>
           </div>
@@ -219,7 +220,7 @@ export default function TruthOrDareGame({ room, myPlayer, roomId }: TruthOrDareG
                 )}
               </div>
               <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                {target?.name ?? 'Someone'} must answer
+                {amTarget ? 'You must' : `${target?.name ?? 'Someone'} must`} {state.choice === 'dare' ? 'do this' : 'answer'}
               </p>
               <p className="text-lg sm:text-xl font-black text-white leading-snug">{state.promptText}</p>
             </div>

@@ -130,12 +130,25 @@ export default function RoomLobby({ room, myPlayer, onStartGame, onSelectMode, o
     roomStore.updateTruthOrDareSettings(room.roomId, { ...truthOrDareSettings, categories: next });
   };
 
-  const toggleTruthOrDareSpicy = () => {
+  /**
+   * Switches spicy on or off, and the spicy category with it when given.
+   *
+   * One request, not two. The tile used to send the spicy flip and then the
+   * category flip, each built from the same old settings, so the second
+   * overwrote the first and the switch took three taps to turn on.
+   */
+  const toggleTruthOrDareSpicy = (categoryId?: TruthOrDareCategoryId) => {
     if (!myPlayer.isHost) return;
     audioSFX.playChoiSuccess();
+    const turningOn = !truthOrDareSettings.spicyEnabled;
+    const categories =
+      turningOn && categoryId && !truthOrDareSettings.categories.includes(categoryId)
+        ? [...truthOrDareSettings.categories, categoryId]
+        : truthOrDareSettings.categories;
     roomStore.updateTruthOrDareSettings(room.roomId, {
       ...truthOrDareSettings,
-      spicyEnabled: !truthOrDareSettings.spicyEnabled,
+      categories,
+      spicyEnabled: turningOn,
     });
   };
 

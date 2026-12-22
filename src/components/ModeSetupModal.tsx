@@ -104,7 +104,7 @@ interface ModeSetupModalProps {
   onSelectVibe: (id: RoomVibeId) => void;
   truthOrDareSettings: TruthOrDareSettings;
   onToggleTruthOrDareCategory: (id: TruthOrDareCategoryId) => void;
-  onToggleTruthOrDareSpicy: () => void;
+  onToggleTruthOrDareSpicy: (categoryId?: TruthOrDareCategoryId) => void;
   onToggleTruthOrDareSelectionMode: (mode: TruthOrDareSelectionMode) => void;
   onSetTruthOrDarePromptSource: (source: TruthOrDarePromptSource) => void;
   onClose: () => void;
@@ -486,12 +486,7 @@ export default function ModeSetupModal({
                       accent="pink"
                       selected={isOn}
                       disabled={!isHost}
-                      onClick={() => {
-                        onToggleTruthOrDareSpicy();
-                        if (!truthOrDareSettings.categories.includes(category.id)) {
-                          onToggleTruthOrDareCategory(category.id);
-                        }
-                      }}
+                      onClick={() => onToggleTruthOrDareSpicy(category.id)}
                     >
                       <span className="font-extrabold text-xs block">
                         {category.emoji} {category.label} {isOn ? '— ON' : '— OFF'}

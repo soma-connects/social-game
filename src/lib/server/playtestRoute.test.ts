@@ -24,6 +24,7 @@ vi.mock('@/lib/server/aiHost', () => ({
   askHost: async () => null,
   coerceVibe: (vibe: unknown) => vibe ?? 'classic_party',
   generateChallenge: async () => ({ challenge: 'x', hostLine: 'y' }),
+  judgeAnswer: async () => null,
 }));
 
 vi.mock('@/lib/server/roomServer', async (importOriginal) => {
@@ -194,5 +195,67 @@ describe('names', () => {
     const seated = room(roomId).players.find((p: any) => p.id === res.body.playerId);
 
     expect(seated ? seated.name.replace(/\s/g, '').length > 0 : res.status >= 400).toBe(true);
+  });
+});
+
+describe('the player on the spot walks out', () => {
+  it('AI Master skips the round instead of freezing', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo', 'Cy']);
+    await call(roomId, { action: 'ai_master_start' }, people[0]);
+    const targetId = room(roomId).aiMasterState.targetId;
+    const target = people.find((p) => p.id === targetId)!;
+    await call(roomId, { action: 'ai_master_respond', response: 'hello' }, target);
+
+    await call(roomId, { action: 'leave_room' }, target);
+
+    expect(room(roomId).aiMasterState.phase).toBe('verdict');
+    const host = people.find((p) => p.id === room(roomId).hostId)!;
+    expect((await call(roomId, { action: 'ai_master_next_round' }, host)).status).toBe(200);
+  });
+
+  it('Truth or Dare moves on instead of freezing', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo']);
+    await call(roomId, { action: 'truth_or_dare_start' }, people[0]);
+    const r = room(roomId);
+    r.truthOrDareState.phase = 'prompt';
+    r.truthOrDareState.targetId = people[2].id;
+    store.rooms.set(roomId, r);
+
+    await call(roomId, { action: 'leave_room' }, people[2]);
+
+    expect(room(roomId).truthOrDareState.phase).toBe('resolved');
+  });
+});
+
+describe('Truth or Dare NEXT ROUND', () => {
+  it('starts one round, not two, on a double tap', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo']);
+    await call(roomId, { action: 'truth_or_dare_start' }, people[0]);
+    const r = room(roomId);
+    r.truthOrDareState.phase = 'resolved';
+    store.rooms.set(roomId, r);
+    const round = r.truthOrDareState.round;
+
+    expect((await call(roomId, { action: 'truth_or_dare_next_round' }, people[0])).status).toBe(200);
+    expect((await call(roomId, { action: 'truth_or_dare_next_round' }, people[0])).status).toBe(409);
+    expect(room(roomId).truthOrDareState.round).toBe(round + 1);
+  });
+});
+
+describe('AI Master bribes', () => {
+  it('are refused from a player who is out', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo']);
+    await call(roomId, { action: 'ai_master_start' }, people[0]);
+    const r = room(roomId);
+    const ghost = r.players.find((p: any) => p.id === people[1].id);
+    ghost.eliminated = true;
+    ghost.lives = 0;
+    store.rooms.set(roomId, r);
+    const before = ghost.score;
+
+    const res = await call(roomId, { action: 'ai_master_bribe', amount: 10, ask: 'life' }, people[1]);
+
+    expect(res.status).toBe(409);
+    expect(room(roomId).players.find((p: any) => p.id === people[1].id).score).toBe(before);
   });
 });

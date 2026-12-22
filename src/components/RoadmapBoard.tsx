@@ -83,7 +83,7 @@ export default function RoadmapBoard({ room, activePlayer, canRoll, onNextTurn, 
   // ── roll deadline ─────────────────────────────────────────────────────────
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   useEffect(() => {
-    if (!room.rollDeadline || room.phase !== 'roadmap_turn') {
+    if (!room.rollDeadline || (room.phase !== 'roadmap_turn' && room.phase !== 'branch_choice')) {
       setSecondsLeft(null);
       return;
     }
@@ -230,7 +230,7 @@ export default function RoadmapBoard({ room, activePlayer, canRoll, onNextTurn, 
           room has no idea whether to wait or whether the game has stalled. */}
       <div
         className={immersive
-          ? 'flex shrink-0 items-center justify-between gap-3 px-3 pb-2 pt-2 relative z-20 lg:px-0 lg:pt-0'
+          ? 'flex shrink-0 items-center justify-between gap-3 pl-3 pr-14 pb-2 pt-2 relative z-20 lg:px-0 lg:pt-0'
           : 'flex items-center justify-between gap-3 z-20 relative'}
         style={immersive ? { paddingTop: 'max(env(safe-area-inset-top), 0.5rem)' } : undefined}
       >
@@ -242,7 +242,10 @@ export default function RoadmapBoard({ room, activePlayer, canRoll, onNextTurn, 
             {boardProgress(activePlayer.boardPosition)} / {BOARD_LENGTH}
           </span>
         )}
-        {secondsLeft !== null && !hasRolled && (
+        {/* Shown through the whole turn now that the clock restarts after the
+            roll and at a fork — it was hidden after rolling and at forks, and
+            players ran out of time they could not see. */}
+        {secondsLeft !== null && (
           <span
             className={`font-mono text-xs font-black px-2.5 py-1 rounded-full border ${
               secondsLeft <= 10

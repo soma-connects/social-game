@@ -56,6 +56,8 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
    * server accepted all of them, because vs_ai mode skipped the turn check.
    */
   const drivesBot = room.hostId === myPlayer.id;
+  /** Bumped to retry a bot move that the server refused. */
+  const [botRetry, setBotRetry] = useState(0);
 
   useEffect(() => {
     if (!isVsAi || !drivesBot || !cs || cs.turn !== 'b' || cs.winner) return;
@@ -67,11 +69,16 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
       try {
         const botMove = getBotMove(cs.fen, cs.botDifficulty || 'navigator');
         if (botMove && !cancelled) {
-          await roomStore.makeChessMove(roomId, myPlayer.id, botMove.from, botMove.to, botMove.promotion);
-          audioSFX.playPop();
+          const res = await roomStore.makeChessMove(roomId, myPlayer.id, botMove.from, botMove.to, botMove.promotion);
+          // The store reports failure in the result rather than throwing, and
+          // nothing in this effect's dependencies changes after a failed move —
+          // so one lost write race left the bot sitting on its turn for good.
+          if (res?.error && !cancelled) setTimeout(() => setBotRetry((n) => n + 1), 1500);
+          else audioSFX.playPop();
         }
       } catch (e) {
         console.error('Bot move failed:', e);
+        if (!cancelled) setTimeout(() => setBotRetry((n) => n + 1), 1500);
       } finally {
         if (!cancelled) setIsAiThinking(false);
       }
@@ -81,7 +88,7 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isVsAi, drivesBot, cs?.fen, cs?.turn, cs?.winner, roomId, cs?.botDifficulty, myPlayer.id]);
+  }, [isVsAi, drivesBot, cs?.fen, cs?.turn, cs?.winner, roomId, cs?.botDifficulty, myPlayer.id, botRetry]);
 
   // Handle Square Selection and Moves
   const handleSquareClick = useCallback(
@@ -267,7 +274,10 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
       {!cs.winner && !isSpectator && (
         <div className="flex items-center justify-between w-full px-2 pt-2">
           <button
-            onClick={() => roomStore.resignChess(roomId, myPlayer.id)}
+            onClick={() => {
+              // One stray tap used to end the game on the spot.
+              if (window.confirm('Resign this game? Your opponent wins.')) void roomStore.resignChess(roomId, myPlayer.id);
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-bold transition active:scale-95"
           >
             <Flag className="w-3.5 h-3.5" /> Resign

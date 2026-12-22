@@ -47,6 +47,7 @@ export default function LudoGame({ room, myPlayer, roomId }: LudoGameProps) {
   // accepts a bot's move from the host, so when every browser tried, everyone
   // but the host was refused and retried in a loop.
   const isHost = !!myPlayer.isHost;
+  const [hideVictory, setHideVictory] = useState(false);
   const botAction = nextBotAction(ls);
 
   // Keyed on `seq`, which moves on every roll, move and skipped turn — a bot
@@ -215,18 +216,43 @@ export default function LudoGame({ room, myPlayer, roomId }: LudoGameProps) {
         />
       </div>
 
-      {/* Victory Celebration Modal */}
-      {ls.winner && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="glass-card rounded-3xl p-6 border-2 border-amber-400 max-w-sm w-full text-center space-y-4 bg-slate-900 shadow-2xl">
-            <Trophy className="w-16 h-16 text-amber-400 mx-auto animate-bounce" />
-            <h2 className="text-2xl font-black text-white uppercase">VICTORY!</h2>
-            <p className="text-sm text-slate-300">
-              <span className="font-black text-amber-300">{COLOR_NAMES[ls.winner].toUpperCase()}</span> has brought all tokens home and won the match!
-            </p>
+      {/* Victory. This used to be a full-screen card with no buttons at all,
+          over the header and the host's END MATCH, so once somebody won the
+          whole room was stuck on it. */}
+      {ls.winner && !hideVictory && (() => {
+        const winnerSeat = ls.players.find((p) => p.color === ls.winner);
+        const iWon = myColor === ls.winner;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+            <div className="glass-card rounded-3xl p-6 border-2 border-amber-400 max-w-sm w-full text-center space-y-4 bg-slate-900 shadow-2xl">
+              <Trophy className="w-16 h-16 text-amber-400 mx-auto animate-bounce" />
+              <h2 className="text-2xl font-black text-white uppercase">{iWon ? 'VICTORY!' : 'GAME OVER'}</h2>
+              <p className="text-sm text-slate-300">
+                <span className="font-black text-amber-300">
+                  {winnerSeat?.name ?? COLOR_NAMES[ls.winner]} ({COLOR_NAMES[ls.winner]})
+                </span>{' '}
+                brought all four tokens home and won the match!
+              </p>
+              {isHost ? (
+                <button
+                  onClick={() => void roomStore.endMatch(roomId)}
+                  className="w-full bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-sm py-3 rounded-2xl transition-all"
+                >
+                  BACK TO LOBBY
+                </button>
+              ) : (
+                <p className="text-xs text-slate-400 font-bold">Waiting for the host to take everyone back to the lobby…</p>
+              )}
+              <button
+                onClick={() => setHideVictory(true)}
+                className="w-full text-xs font-bold text-slate-400 hover:text-white"
+              >
+                Look at the board
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

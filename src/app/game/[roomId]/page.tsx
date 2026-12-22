@@ -80,6 +80,18 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 
+/** What each kind of tile is called on the board, for the fork choice. */
+const FORK_TILE_NAMES: Record<string, string> = {
+  normal: 'Safe zone',
+  buff: 'Nitro Boost',
+  debuff: 'Malfunction',
+  dare: 'Dare',
+  duel: 'Voice Duel',
+  trap: 'Asteroid Field',
+  bonus: 'Gold Mine',
+  mystery: 'Mystery',
+};
+
 export default function GameRoomPage() {
   const params = useParams();
   const router = useRouter();
@@ -404,6 +416,8 @@ export default function GameRoomPage() {
   const leaderPlayer = [...room.players].sort((a, b) => b.score - a.score)[0] || room.players[0];
   const currentTheme: MapTheme = room.theme || 'forest';
   const isMyTurn = activePlayer?.id === myPlayer.id || Boolean(activePlayer?.isLocal && myPlayer.isHost);
+  /** Items are spent on your own turn on the board, nowhere else — the server agrees. */
+  const itemsUsable = isMyTurn && room.phase === 'roadmap_turn';
   /** Which of the roadmap's controls this phase actually has a use for. */
   const chrome = getPhaseChrome(room.phase, room.roomType);
   const isImmersiveBoard =
@@ -472,6 +486,9 @@ export default function GameRoomPage() {
 
   const handleSelectMode = async (mode: GameModeId, options?: ModeLaunchOptions) => {
     if (mode === 'board') {
+      // Team mode is a room setting, and nothing used to switch it back off:
+      // picking the Board Game after setting up crews launched Team Battle.
+      if (room.roomType === 'team_battle') await roomStore.setTeamMode(roomId, false);
       handleStartMatch();
     } else if (mode === 'chess') {
       audioSFX.playChoiSuccess();
@@ -602,7 +619,7 @@ export default function GameRoomPage() {
 
       <div className={isImmersiveBoard
         ? 'mx-auto flex h-full min-h-0 w-full flex-1 flex-col gap-0 overflow-hidden p-0 lg:h-auto lg:min-h-0 lg:max-w-[1700px] lg:flex-row lg:gap-6 lg:p-6 lg:overflow-visible'
-        : 'max-w-[1700px] mx-auto w-full p-4 sm:p-6 flex flex-col lg:flex-row gap-5 xl:gap-6 flex-1'}>
+        : 'max-w-[1700px] mx-auto w-full p-4 sm:p-6 pb-28 sm:pb-28 lg:pb-6 flex flex-col lg:flex-row gap-5 xl:gap-6 flex-1'}>
         <div className={isImmersiveBoard ? 'hidden lg:block' : ''}>
           <LeftSidebar
             roomId={roomId}
@@ -613,12 +630,15 @@ export default function GameRoomPage() {
             canManage={myPlayer.isHost}
             roomType={room.roomType}
             inMatch={room.phase !== 'lobby'}
-            onKickPlayer={(p) => roomStore.kickPlayer(roomId, p.id, myPlayer.id)}
+            onKickPlayer={(p) => {
+              // One tap used to remove somebody, right next to SWAP.
+              if (window.confirm(`Remove ${p.name} from the room?`)) void roomStore.kickPlayer(roomId, p.id, myPlayer.id);
+            }}
           />
         </div>
 
         <main className={isImmersiveBoard
-          ? 'flex min-h-0 w-full flex-1 flex-col space-y-0 overflow-hidden lg:block lg:flex-none lg:space-y-6 lg:overflow-visible'
+          ? 'flex min-h-0 w-full flex-1 flex-col space-y-0 overflow-hidden lg:block lg:flex-1 lg:min-w-0 lg:space-y-6 lg:overflow-visible'
           : 'flex-1 space-y-6'}>
           <div className={isImmersiveBoard ? 'hidden lg:block' : ''}>
             <VoiceCallBar
@@ -974,8 +994,18 @@ export default function GameRoomPage() {
                         <p className="text-gray-300">Choose your path wisely to proceed.</p>
                         <div className="flex flex-col gap-3">
                           {BOARD_GRAPH[activePlayer.boardPosition]?.next.map((nextId) => {
-                            const node = BOARD_GRAPH[nextId];
-                            if (!node) return null;
+                            if (!BOARD_GRAPH[nextId]) return null;
+                            // The space right after a fork is always an unmarked
+                            // filler, so judging the path by it called every
+                            // path safe. Look down the road to the first real
+                            // tile, and name it the way the board does.
+                            let landmark = nextId;
+                            let steps = 1;
+                            while (BOARD_GRAPH[landmark]?.type === 'empty' && BOARD_GRAPH[landmark].next.length === 1 && steps < 12) {
+                              landmark = BOARD_GRAPH[landmark].next[0];
+                              steps++;
+                            }
+                            const node = BOARD_GRAPH[landmark];
                             const isRisky = node.type === 'debuff' || node.type === 'trap' || node.type === 'duel';
                             return (
                               <button
@@ -984,14 +1014,17 @@ export default function GameRoomPage() {
                                   audioSFX.playPop();
                                   void roomStore.send(roomId, { action: 'choose_branch', nodeId: nextId });
                                 }}
-                                className={`w-full py-4 px-6 rounded-2xl font-black text-white transition-all transform hover:scale-105 active:scale-95 border-2 flex justify-between items-center ${
-                                  isRisky 
-                                    ? 'bg-red-500/20 border-red-500 hover:bg-red-500/40 text-red-200' 
+                                className={`w-full py-4 px-6 rounded-2xl font-black text-white transition-all transform hover:scale-105 active:scale-95 border-2 flex justify-between items-center gap-3 ${
+                                  isRisky
+                                    ? 'bg-red-500/20 border-red-500 hover:bg-red-500/40 text-red-200'
                                     : 'bg-emerald-500/20 border-emerald-500 hover:bg-emerald-500/40 text-emerald-200'
                                 }`}
                               >
-                                <span>{isRisky ? '💀 RISKY PATH' : '🌱 SAFE PATH'}</span>
-                                <span className="opacity-60 text-sm">Node #{nextId + 1}</span>
+                                <span>{isRisky ? '💀 RISKY PATH' : '🌱 SAFER PATH'}</span>
+                                <span className="opacity-80 text-xs text-right">
+                                  {FORK_TILE_NAMES[node.type] ?? 'Tile'} #{landmark + 1}
+                                  <span className="block opacity-70">{steps} space{steps === 1 ? '' : 's'} away</span>
+                                </span>
                               </button>
                             );
                           })}
@@ -1099,6 +1132,7 @@ export default function GameRoomPage() {
               myPlayer={myPlayer}
               events={room.events ?? []}
               onUsePowerup={handleUsePowerup}
+              itemsUsable={itemsUsable}
             />
           </div>
         )}
@@ -1111,7 +1145,7 @@ export default function GameRoomPage() {
         showThemeSelector={chrome.themes}
         showInventory={chrome.inventory}
         inventory={myPlayer.inventory}
-        isMyTurn={isMyTurn}
+        isMyTurn={itemsUsable}
         canEndMatch={myPlayer.isHost && room.phase !== 'lobby'}
         micMuted={boardMicMuted}
         soundMuted={boardSoundMuted}
@@ -1185,7 +1219,7 @@ export default function GameRoomPage() {
             </div>
 
             <p className="text-[11px] text-gray-400">
-              {isMyTurn ? 'Your turn — items can be used now.' : 'You can only use items on your own turn.'}
+              {itemsUsable ? 'Your turn — items can be used now.' : 'Items can be used on your own turn on the board.'}
             </p>
 
             {(() => {
@@ -1208,7 +1242,7 @@ export default function GameRoomPage() {
                   {owned.map(({ item, count }) => (
                     <button
                       key={item.id}
-                      disabled={!isMyTurn}
+                      disabled={!itemsUsable}
                       onClick={() => {
                         setShowMobileInventory(false);
                         handleUsePowerup(item.id);
@@ -1432,7 +1466,9 @@ export default function GameRoomPage() {
         </button>
       )}
 
-      {pendingPowerup && (
+      {/* Closes itself when the turn moves on: picking from a stale one only
+          got a refusal from the server. */}
+      {pendingPowerup && itemsUsable && (
         <PowerupTargetPicker
           item={pendingPowerup}
           candidates={room.players.filter(

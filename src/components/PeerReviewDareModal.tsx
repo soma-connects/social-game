@@ -77,9 +77,14 @@ export default function PeerReviewDareModal({
           </p>
         </div>
 
-        {/* Live Mic Perform Area */}
+        {/* Live Mic Perform Area — the performer's alone. Judges were shown the
+            START button too, which did nothing for anybody but them. */}
         <div className="space-y-3">
-          {!isPerforming ? (
+          {canJudge ? (
+            <p className="text-xs text-gray-300 font-bold text-center">
+              {targetPlayer.name} performs it on the call — then you decide.
+            </p>
+          ) : !isPerforming ? (
             <button
               onClick={() => {
                 setIsPerforming(true);

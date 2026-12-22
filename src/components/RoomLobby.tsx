@@ -309,7 +309,11 @@ export default function RoomLobby({ room, myPlayer, onStartGame, onSelectMode, o
               </span>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  // Give the seat up properly first. Clearing only this
+                  // browser's session left the old seat in the room for good,
+                  // holding one of the six places.
+                  await roomStore.leaveRoom(room.roomId, myPlayer.id);
                   roomStore.clearSession(room.roomId);
                   window.location.reload();
                 }}
@@ -595,7 +599,7 @@ export default function RoomLobby({ room, myPlayer, onStartGame, onSelectMode, o
                   value={newPlayerName}
                   onChange={(e) => setNewPlayerName(e.target.value)}
                   maxLength={20}
-                  className="flex-1 bg-partyDark/90 border border-white/20 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-partyYellow"
+                  className="flex-1 min-w-0 bg-partyDark/90 border border-white/20 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-partyYellow"
                 />
                 <button
                   type="submit"

@@ -134,13 +134,18 @@ export function evaluateBoard(chess: Chess): number {
 /**
  * Minimax with Alpha-Beta Pruning.
  */
+/** Thrown when a search runs past its time budget; the partial result is discarded. */
+class SearchTimeout extends Error {}
+
 function minimax(
   chess: Chess,
   depth: number,
   alpha: number,
   beta: number,
-  isMaximizing: boolean
+  isMaximizing: boolean,
+  deadline = Infinity
 ): { score: number; move: string | null } {
+  if (Date.now() > deadline) throw new SearchTimeout();
   if (depth === 0 || chess.isGameOver()) {
     return { score: evaluateBoard(chess), move: null };
   }
@@ -155,7 +160,7 @@ function minimax(
     let maxEval = -Infinity;
     for (const move of moves) {
       chess.move(move);
-      const result = minimax(chess, depth - 1, alpha, beta, false);
+      const result = minimax(chess, depth - 1, alpha, beta, false, deadline);
       chess.undo();
 
       if (result.score > maxEval) {
@@ -170,7 +175,7 @@ function minimax(
     let minEval = Infinity;
     for (const move of moves) {
       chess.move(move);
-      const result = minimax(chess, depth - 1, alpha, beta, true);
+      const result = minimax(chess, depth - 1, alpha, beta, true, deadline);
       chess.undo();
 
       if (result.score < minEval) {
@@ -182,6 +187,34 @@ function minimax(
     }
     return { score: minEval, move: bestMove };
   }
+}
+
+/**
+ * How long the strongest bots may think, in ms.
+ *
+ * The search runs on the host's main thread — the same thread as the voice
+ * call and the whole page. A fixed depth-4 search took around 13 seconds a
+ * move on a laptop, freezing the host's screen and burning the bot's own clock
+ * so it lost Bullet games on time.
+ */
+const BOT_THINK_BUDGET_MS = 2500;
+
+/**
+ * Searches one level deeper at a time until the budget runs out, and plays
+ * the best move from the deepest search that finished.
+ */
+function searchWithinBudget(chess: Chess, maxDepth: number, isWhite: boolean): string | null {
+  const deadline = Date.now() + BOT_THINK_BUDGET_MS;
+  let best: string | null = null;
+  for (let depth = 1; depth <= maxDepth; depth++) {
+    try {
+      best = minimax(chess, depth, -Infinity, Infinity, isWhite, deadline).move ?? best;
+    } catch (error) {
+      if (error instanceof SearchTimeout) break;
+      throw error;
+    }
+  }
+  return best;
 }
 
 /**
@@ -216,13 +249,15 @@ export function getBotMove(fen: string, difficulty: BotDifficulty = 'navigator')
 
   // Commander (Advanced): Depth 3
   if (difficulty === 'commander') {
-    const { move } = minimax(chess, 3, -Infinity, Infinity, isWhite);
+    // A timed-out search leaves moves half-made on the board it walked, so
+    // each budgeted search works on its own copy.
+    const move = searchWithinBudget(new Chess(fen), 3, isWhite);
     const found = legalMoves.find(m => m.san === move) || legalMoves[0];
     return { from: found.from, to: found.to, promotion: found.promotion, san: found.san };
   }
 
-  // Overlord (Master): Depth 4
-  const { move } = minimax(chess, 4, -Infinity, Infinity, isWhite);
+  // Overlord (Master): up to depth 4, inside the time budget.
+  const move = searchWithinBudget(new Chess(fen), 4, isWhite);
   const found = legalMoves.find(m => m.san === move) || legalMoves[0];
   return { from: found.from, to: found.to, promotion: found.promotion, san: found.san };
 }

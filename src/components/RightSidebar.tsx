@@ -14,10 +14,12 @@ interface RightSidebarProps {
   myPlayer: Player;
   events: EventLog[];
   onUsePowerup: (powerupId: string) => void;
+  /** Whether items can be used right now: your turn, on the board. */
+  itemsUsable?: boolean;
 }
 
-export default function RightSidebar({ activePlayer, myPlayer, events, onUsePowerup }: RightSidebarProps) {
-  const isMyTurn = activePlayer.id === myPlayer.id;
+export default function RightSidebar({ activePlayer, myPlayer, events, onUsePowerup, itemsUsable }: RightSidebarProps) {
+  const isMyTurn = itemsUsable ?? activePlayer.id === myPlayer.id;
 
   // Read from MY inventory, not the active player's. The old version listed
   // whoever's turn it was, so on someone else's turn you were shown their
@@ -39,7 +41,9 @@ export default function RightSidebar({ activePlayer, myPlayer, events, onUsePowe
             <Package className="w-4 h-4 text-partyYellow" /> INVENTORY & POWERUPS
           </h3>
           <span className="text-[10px] font-mono text-partyCyan font-bold">
-            {isMyTurn ? 'YOUR TURN' : activePlayer.name.toUpperCase()}
+            {/* These are your items whoever's turn it is; the label says when
+                you can use them rather than naming somebody else above them. */}
+            {isMyTurn ? 'USE ONE NOW' : 'ON YOUR BOARD TURN'}
           </span>
         </div>
 

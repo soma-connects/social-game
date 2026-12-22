@@ -158,6 +158,19 @@ export default function GameHeader({
               <span className="hidden md:inline">WHATSAPP</span>
             </button>
 
+            {/* The desktop host had no way out of a match: END MATCH lived only
+                in the phone menu, and chess never reaches the game-over screen
+                with its own BACK TO LOBBY button. */}
+            {canEndMatch && (
+              <button
+                onClick={() => setConfirmEnd(true)}
+                className="bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 font-black text-xs px-3 py-2 rounded-xl transition-all active:scale-95"
+                title="End this match and take everyone back to the lobby"
+              >
+                END MATCH
+              </button>
+            )}
+
             <button
               onClick={onGoHome}
               className="glass-pill hover:bg-white/20 text-white p-2 rounded-xl transition-all"

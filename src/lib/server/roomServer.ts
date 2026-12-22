@@ -281,7 +281,7 @@ export function playerText(value: unknown, max: number): string {
   // Invisible characters out first: a name made of zero-width spaces passed
   // the trim and put a player on screen with no name at all.
   const visible = String(value ?? '')
-    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g, '')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\u115F\u1160\u2800\u3164\uFFA0]/g, '')
     .trim();
   // Cut by character, not by UTF-16 unit, so an emoji is never split in half.
   return Array.from(visible).slice(0, max).join('').trim();

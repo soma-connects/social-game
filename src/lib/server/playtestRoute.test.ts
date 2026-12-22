@@ -259,3 +259,23 @@ describe('AI Master bribes', () => {
     expect(room(roomId).players.find((p: any) => p.id === people[1].id).score).toBe(before);
   });
 });
+
+describe('banking a mini-game', () => {
+  it('only works from the mini-game itself — no farming coins from the shop', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'update_minigames', miniGames: ['voice_arena'] }, people[0]);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    await call(roomId, { action: 'complete_voice_turn', pointsEarned: 50 }, people[0]);
+    await call(roomId, { action: 'finish_roast' }, people[0]);
+    await call(roomId, { action: 'complete_voice_turn', pointsEarned: 50 }, people[1]);
+    await call(roomId, { action: 'finish_roast' }, people[1]);
+    expect(room(roomId).phase).toBe('powerup_shop');
+    const coins = room(roomId).players.find((p: any) => p.id === people[1].id).score;
+
+    const res = await call(roomId, { action: 'complete_voice_turn', pointsEarned: 500 }, people[1]);
+
+    expect(res.status).toBe(409);
+    expect(room(roomId).players.find((p: any) => p.id === people[1].id).score).toBe(coins);
+    expect(room(roomId).phase).toBe('powerup_shop');
+  });
+});

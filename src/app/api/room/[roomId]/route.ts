@@ -2503,7 +2503,7 @@ async function applyAction(
       const rawName = playerText(body.playerName, 24);
       let displayName = rawName || `Local Player ${room.players.length + 1}`;
       for (let n = 2; room.players.some((p) => p.name.toLowerCase() === displayName.toLowerCase()); n++) {
-        displayName = `${rawName} (${n})`;
+        displayName = `${rawName || 'Local Player'} (${n})`;
       }
 
       const player = makePlayer(displayName, freeAvatarIndex(room), false);
@@ -3175,6 +3175,9 @@ async function applyAction(
     case 'complete_truth_bluff': {
       const active = room.players[room.activePlayerIndex];
       if (!active) return NextResponse.json({ error: 'No active player' }, { status: 409 });
+      if (room.phase !== 'truth_or_bluff') {
+        return NextResponse.json({ error: 'There is no Truth or Bluff round to finish' }, { status: 409 });
+      }
 
       const game: MiniGameId = 'truth_or_bluff';
       const basePoints = 100;
@@ -3267,6 +3270,10 @@ async function applyAction(
     case 'complete_trap': {
       const active = room.players[room.activePlayerIndex];
       if (!active) return NextResponse.json({ error: 'No active player' }, { status: 409 });
+      // Closes a board duel or trap debate, and nothing else.
+      if (room.phase !== 'debate') {
+        return NextResponse.json({ error: 'There is no duel to finish' }, { status: 409 });
+      }
 
       const coinsLost = body.coinsLost || 0;
       if (coinsLost > 0) {
@@ -3290,6 +3297,9 @@ async function applyAction(
      * other mini-game and lets the series decide whether anything follows.
      */
     case 'complete_team_battle': {
+      if (room.roomType !== 'team_battle' || room.phase !== miniGamePhase(room.currentMiniGame ?? 'debate')) {
+        return NextResponse.json({ error: 'There is no Team Battle game to finish' }, { status: 409 });
+      }
       // Bank the turn before moving on. This never recorded one, so the series
       // looked for the first player without a result, found the same debater
       // again, and sent them straight back into the debate — forever. Debate
@@ -3320,6 +3330,12 @@ async function applyAction(
     case 'complete_solfege': {
       const active = room.players[room.activePlayerIndex];
       if (!active) return NextResponse.json({ error: 'No active player' }, { status: 409 });
+      // Only from the mini-game itself. With no phase check the player on turn
+      // could send this again and again — from the shop, from the board — and
+      // bank coins every time, then finish_roast back out and repeat.
+      if (room.phase !== miniGamePhase(room.currentMiniGame ?? 'voice_arena')) {
+        return NextResponse.json({ error: 'There is no mini-game to finish right now' }, { status: 409 });
+      }
 
       // Taken from room state, not from which action the client called. The two
       // mini-games normalise against different maxima (310 vs 1200), so trusting
@@ -3844,6 +3860,9 @@ async function applyAction(
       const teamId = body.teamId === 'red' || body.teamId === 'blue' ? body.teamId : null;
       if (!player || !teamId) {
         return NextResponse.json({ error: 'Invalid team change' }, { status: 400 });
+      }
+      if (room.phase !== 'lobby' && room.phase !== 'team_battle_select') {
+        return NextResponse.json({ error: 'Crews are locked once the battle starts' }, { status: 409 });
       }
       player.teamId = teamId;
       pushEvent(room, `${getTeam(teamId).icon} ${player.name} joined ${getTeam(teamId).name}`, 'system');
@@ -5197,7 +5216,7 @@ async function applyAction(
         ls.diceValue = null;
         ls.lastActionText = `3 consecutive 6s! ${activeColor.toUpperCase()} forfeits turn.`;
         // Advance turn
-        ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
+        if (!ls.winner) ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
         // Sixes count for one player's turn only.
         ls.consecutiveSixes = 0;
         return NextResponse.json({ room: await writeRoom(room) });
@@ -5210,7 +5229,7 @@ async function applyAction(
         ls.lastActionText = `${activeColor.toUpperCase()} rolled a ${roll} (no moves).`;
         ls.hasRolled = false;
         ls.diceValue = null;
-        ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
+        if (!ls.winner) ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
         // Sixes count for one player's turn only.
         ls.consecutiveSixes = 0;
       } else if (validMoves.length === 1) {
@@ -5252,7 +5271,7 @@ async function applyAction(
         } else {
           ls.hasRolled = false;
           ls.diceValue = null;
-          ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
+          if (!ls.winner) ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
           // Sixes count for one player's turn only.
           ls.consecutiveSixes = 0;
         }
@@ -5330,7 +5349,7 @@ async function applyAction(
       } else {
         ls.hasRolled = false;
         ls.diceValue = null;
-        ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
+        if (!ls.winner) ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
         // Sixes count for one player's turn only.
         ls.consecutiveSixes = 0;
       }

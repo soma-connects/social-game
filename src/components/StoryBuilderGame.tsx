@@ -173,7 +173,8 @@ export default function StoryBuilderGame({
 
   const players = room.players || [];
   const currentPlayer = storyBuilderState ? players[storyBuilderState.currentPlayerIndex] : null;
-  const isMySpeakingTurn = currentPlayer?.id === myPlayer.id;
+  // A pass-and-play player's line is typed on the host's phone.
+  const isMySpeakingTurn = currentPlayer?.id === myPlayer.id || Boolean(currentPlayer?.isLocal && myPlayer.isHost);
 
   const renderPhase1 = () => (
     <motion.div

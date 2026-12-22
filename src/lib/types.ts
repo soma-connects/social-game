@@ -255,6 +255,8 @@ export type TruthBluffState = {
   votes: Record<string, number>;
   phase: 'prompting' | 'speaking' | 'voting' | 'reveal';
   revealedAt?: number;
+  /** When the room vote opened; the reveal waits out the vote clock. */
+  votingOpenedAt?: number;
 };
 
 /** State for a Story Builder round. */
@@ -265,6 +267,8 @@ export type StoryBuilderState = {
   phase: 'prompting' | 'speaking' | 'voting' | 'reveal';
   votes: Record<string, string>; // voterId -> playerId they voted for funniest
   revealedAt?: number;
+  /** When the room vote opened; the reveal waits out the vote clock. */
+  votingOpenedAt?: number;
 };
 
 /** State for a Debate round. */
@@ -277,6 +281,8 @@ export type DebateState = {
   phase: 'intro' | 'p1_speaking' | 'p2_speaking' | 'voting' | 'reveal';
   votes: Record<string, number>; // voterId -> 1 or 2
   revealedAt?: number;
+  /** When the room vote opened; the reveal waits out the vote clock. */
+  votingOpenedAt?: number;
   /**
    * Set when a trap tile started this debate. The loser of a sudden-death round
    * takes a real setback, so the server has to know it was a trap rather than
@@ -300,6 +306,8 @@ export type GuessTheVoiceState = {
   phase: 'prompting' | 'recording' | 'playback' | 'voting' | 'reveal';
   votes: Record<string, string>; // voterId -> guessedPlayerId
   revealedAt?: number;
+  /** When the room vote opened; the reveal waits out the vote clock. */
+  votingOpenedAt?: number;
 };
 
 /** State for a Trivia Showdown round. */
@@ -319,6 +327,8 @@ export type TriviaState = {
   /** Set at the reveal so the UI can say what was actually heard. */
   lastAnswerText?: string;
   revealedAt?: number;
+  /** When the room vote opened; the reveal waits out the vote clock. */
+  votingOpenedAt?: number;
 };
 
 /** What kind of task the AI Master set this round. */
@@ -366,6 +376,8 @@ export type AiMasterState = {
   grudgeId?: string | null;
   bribes?: AiMasterBribe[];
   revealedAt?: number;
+  /** When the room vote opened; the reveal waits out the vote clock. */
+  votingOpenedAt?: number;
   /**
    * How the round ended, for the screen to say so.
    *

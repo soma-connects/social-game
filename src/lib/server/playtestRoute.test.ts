@@ -447,3 +447,53 @@ describe('ending a match early', () => {
     expect(JSON.stringify(room(roomId).events)).toContain('Ada was leading with 240');
   });
 });
+
+describe('closing a vote early', () => {
+  it('a bluffer cannot reveal their own vote before anyone has voted', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada', 'Bo']);
+    await call(roomId, { action: 'update_minigames', miniGames: ['truth_or_bluff'] }, people[0]);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    const onTurn = people.find((p) => p.id === active(roomId).id)!;
+    await call(roomId, { action: 'truth_bluff_submit_claims', claims: ['a', 'b'], lieIndex: 0 }, onTurn);
+
+    expect((await call(roomId, { action: 'truth_bluff_reveal' }, onTurn)).status).toBe(409);
+    expect(room(roomId).truthBluffState.phase).toBe('voting');
+
+    // Once everybody has voted it can close straight away.
+    for (const p of people.filter((x) => x.id !== onTurn.id)) {
+      await call(roomId, { action: 'truth_bluff_vote', voteIndex: 1 }, p);
+    }
+    expect((await call(roomId, { action: 'truth_bluff_reveal' }, onTurn)).status).toBe(200);
+  });
+
+  it('a trapped player cannot walk out of sudden death', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    const r = room(roomId);
+    r.phase = 'debate';
+    r.activePlayerIndex = r.players.findIndex((p: any) => p.id === people[0].id);
+    r.debateState = { player1Id: people[0].id, player2Id: people[1].id, topic: 't', side1: 'For', side2: 'Against', phase: 'p1_speaking', votes: {}, source: 'trap' };
+    store.rooms.set(roomId, r);
+
+    expect((await call(roomId, { action: 'complete_trap', coinsLost: 0 }, people[0])).status).toBe(409);
+    expect(room(roomId).phase).toBe('debate');
+  });
+});
+
+describe('Story Builder with pass-and-play', () => {
+  it('takes a local player’s line from the host’s phone', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'add_local_player', playerName: 'Lulu' }, people[0]);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    const r = room(roomId);
+    r.phase = 'story_builder';
+    const lulu = r.players.findIndex((p: any) => p.isLocal);
+    r.storyBuilderState = { prompt: 'p', story: [], currentPlayerIndex: lulu, phase: 'speaking', votes: {} };
+    store.rooms.set(roomId, r);
+
+    const res = await call(roomId, { action: 'story_builder_submit', sentence: 'Lulu says hi.' }, people[0]);
+
+    expect(res.status).toBe(200);
+    expect(room(roomId).storyBuilderState.story[0].playerId).toBe(room(roomId).players[lulu].id);
+  });
+});

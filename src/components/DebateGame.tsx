@@ -168,8 +168,12 @@ export default function DebateGame({
   const player1 = players.find(p => p.id === debateState?.player1Id);
   const player2 = players.find(p => p.id === debateState?.player2Id);
 
-  const amIPlayer1 = myPlayer.id === debateState?.player1Id;
-  const amIPlayer2 = myPlayer.id === debateState?.player2Id;
+  // A pass-and-play debater argues on the host's phone; without this the host
+  // saw "Lulu is speaking..." with no controls and the debate timed out.
+  const isOnMyPhone = (id?: string) =>
+    !!id && (id === myPlayer.id || Boolean(myPlayer.isHost && room.players.find((p) => p.id === id)?.isLocal));
+  const amIPlayer1 = isOnMyPhone(debateState?.player1Id);
+  const amIPlayer2 = isOnMyPhone(debateState?.player2Id);
   const isMyDebateTurn = (localPhase === 'p1_speaking' && amIPlayer1) || (localPhase === 'p2_speaking' && amIPlayer2);
 
   const renderIntro = () => (

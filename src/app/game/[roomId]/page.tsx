@@ -596,7 +596,8 @@ export default function GameRoomPage() {
         if (typeof res?.minePlantedAt === 'number') {
           // In spaces from where you stand: the space's id is not a number
           // printed anywhere on the board.
-          const ahead = boardProgress(res.minePlantedAt) - boardProgress(myPlayer.boardPosition);
+          // From whoever planted it — on a pass-and-play turn that is not the host.
+          const ahead = boardProgress(res.minePlantedAt) - boardProgress(activePlayer.boardPosition);
           setPrivateNotice(`💥 Mine buried ${ahead} space${ahead === 1 ? '' : 's'} ahead of you. Only you know.`);
         }
       })
@@ -1440,7 +1441,8 @@ export default function GameRoomPage() {
             dareText={room.currentDare!.dareText}
             targetPlayer={target}
             challengerPlayer={challenger}
-            canJudge={myPlayer.id !== target.id}
+            // Watchers who joined mid-match do not judge; the server agrees.
+            canJudge={myPlayer.id !== target.id && !isSittingOut(room, myPlayer)}
             onResolveDare={handleResolveDare}
           />
         );

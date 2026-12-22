@@ -414,6 +414,25 @@ function unstickPhase(room: RoomState): void {
 
 /** Moves to the next player's mini-game, or opens the shop once all have played. */
 /**
+ * Whether a room vote may be revealed yet.
+ *
+ * The reveal could be sent the moment voting opened — by the performer, or by
+ * any voter — so a bluffer could close their own vote with nobody in it and
+ * score "nobody guessed right". It now waits for the clock the screens show
+ * (15s), or for everybody entitled to vote to have voted.
+ */
+const VOTE_WINDOW_MS = 14_000;
+function voteMayClose(
+  room: RoomState,
+  state: { votingOpenedAt?: number; votes?: Record<string, unknown> },
+  nonVoters: string[]
+): boolean {
+  if (!state.votingOpenedAt || Date.now() - state.votingOpenedAt >= VOTE_WINDOW_MS) return true;
+  const voters = presentPlayers(room).filter((p) => !nonVoters.includes(p.id) && !isSittingOut(room, p));
+  return voters.length > 0 && voters.every((p) => p.id in (state.votes ?? {}));
+}
+
+/**
  * Gives the next performer a clean copy of a whole-room game.
  *
  * These four keep their own state on the room, and it used to be cleared only
@@ -2739,6 +2758,7 @@ async function applyAction(
         claims,
         votes: {},
         phase: 'voting',
+        votingOpenedAt: Date.now(),
       };
       return NextResponse.json({ room: await writeRoom(room) });
     }
@@ -2788,19 +2808,32 @@ async function applyAction(
       if (!sentence || !author) {
         return NextResponse.json({ error: 'A sentence and a known player are required' }, { status: 400 });
       }
-      // The turn order is the player list, so only whoever is up may add a line.
+      // The turn order is the player list, so only whoever is up may add a line
+      // — or the host, for a pass-and-play player on their phone, whose line
+      // used to be refused and deadlocked the round.
       const expected = room.players[state.currentPlayerIndex];
-      if (expected && expected.id !== author.id) {
+      const forLocal = !!expected?.isLocal && author.id === room.hostId;
+      if (expected && expected.id !== author.id && !forLocal) {
         return NextResponse.json({ error: `It is ${expected.name}'s line` }, { status: 409 });
       }
 
-      state.story.push({ playerId: author.id, sentence });
+      state.story.push({ playerId: expected?.id ?? author.id, sentence });
       state.currentPlayerIndex += 1;
+      // Past anyone who has left or is only watching: waiting on their line
+      // stalled the story until the round timed out.
+      while (
+        state.currentPlayerIndex < room.players.length &&
+        (room.players[state.currentPlayerIndex].connected === false ||
+          isSittingOut(room, room.players[state.currentPlayerIndex]))
+      ) {
+        state.currentPlayerIndex += 1;
+      }
 
       // Everybody has added a line — put it to the room for the funniest vote.
       if (state.currentPlayerIndex >= room.players.length) {
         state.currentPlayerIndex = 0;
         state.phase = 'voting';
+        state.votingOpenedAt = Date.now();
         pushEvent(room, `🗳️ Story complete — vote for the funniest line`, 'system');
       }
       // The phase is the server's to move; a client-sent one used to override it.
@@ -2835,6 +2868,7 @@ async function applyAction(
       // so a repeat is a no-op, not a second set of memories banked.
       if (state.phase === 'reveal') return NextResponse.json({ room });
       if (state.phase !== 'voting') return NextResponse.json({ error: 'Nothing to reveal yet' }, { status: 409 });
+      if (!voteMayClose(room, state, [])) return NextResponse.json({ error: 'The vote is still open' }, { status: 409 });
 
       state.phase = 'reveal';
       state.revealedAt = Date.now();
@@ -2906,6 +2940,7 @@ async function applyAction(
         state.phase = 'p2_speaking';
       } else {
         state.phase = 'voting';
+        state.votingOpenedAt = Date.now();
         pushEvent(room, `🗳️ Both sides have spoken — the room votes`, 'system');
       }
 
@@ -2937,6 +2972,9 @@ async function applyAction(
       if (!voter || (vote !== 1 && vote !== 2)) {
         return NextResponse.json({ error: 'Invalid debate vote' }, { status: 400 });
       }
+      if (isSittingOut(room, voter)) {
+        return NextResponse.json({ error: 'You are watching this round — the players vote' }, { status: 403 });
+      }
       // The two debaters do not get to vote for themselves.
       if (voter.id === state.player1Id || voter.id === state.player2Id) {
         return NextResponse.json({ error: 'Debaters do not vote — the room decides' }, { status: 400 });
@@ -2954,6 +2992,9 @@ async function applyAction(
       // sudden-death setback twice.
       if (state.phase === 'reveal') return NextResponse.json({ room });
       if (state.phase !== 'voting') return NextResponse.json({ error: 'Nothing to reveal yet' }, { status: 409 });
+      if (!voteMayClose(room, state, [state.player1Id, state.player2Id])) {
+        return NextResponse.json({ error: 'The vote is still open' }, { status: 409 });
+      }
 
       state.phase = 'reveal';
       state.revealedAt = Date.now();
@@ -3079,6 +3120,9 @@ async function applyAction(
       if (room.truthBluffState?.phase === 'reveal') return NextResponse.json({ room });
       if (room.truthBluffState && room.truthBluffState.phase !== 'voting') {
         return NextResponse.json({ error: 'Nothing to reveal yet' }, { status: 409 });
+      }
+      if (room.truthBluffState && !voteMayClose(room, room.truthBluffState, [room.truthBluffState.performerId ?? ''])) {
+        return NextResponse.json({ error: 'The vote is still open' }, { status: 409 });
       }
       if (room.truthBluffState) {
         const secrets = await readSecrets(roomId);
@@ -3326,9 +3370,10 @@ async function applyAction(
     case 'complete_trap': {
       const active = room.players[room.activePlayerIndex];
       if (!active) return NextResponse.json({ error: 'No active player' }, { status: 409 });
-      // Closes a board duel or trap debate, and nothing else.
-      if (room.phase !== 'debate') {
-        return NextResponse.json({ error: 'There is no duel to finish' }, { status: 409 });
+      // Closes a board duel or trap debate, and only once it has been decided —
+      // sent mid-debate it let a trapped player walk out of sudden death.
+      if (room.phase !== 'debate' || room.debateState?.phase !== 'reveal') {
+        return NextResponse.json({ error: 'The duel is not over yet' }, { status: 409 });
       }
 
       const coinsLost = body.coinsLost || 0;
@@ -3396,6 +3441,12 @@ async function applyAction(
       // takes a points figure from the client and would skip them.
       if (room.phase === 'truth_or_bluff') {
         return NextResponse.json({ error: 'Truth or Bluff finishes after the vote' }, { status: 409 });
+      }
+      // The room games finish from their reveal, not before the game is played.
+      const roomGameState =
+        room.phase === 'debate' ? room.debateState : room.phase === 'story_builder' ? room.storyBuilderState : room.phase === 'guess_the_voice' ? room.guessTheVoiceState : undefined;
+      if (roomGameState !== undefined && roomGameState?.phase !== 'reveal') {
+        return NextResponse.json({ error: 'Finish the round first' }, { status: 409 });
       }
 
       // Taken from room state, not from which action the client called. The two
@@ -3528,7 +3579,11 @@ async function applyAction(
         return NextResponse.json({ error: 'Player not found' }, { status: 404 });
       }
 
-      room.shopReady = [...new Set([...(room.shopReady ?? []), playerId])];
+      // The host's DONE covers the pass-and-play players on their phone too: the
+      // shop otherwise waited two minutes on players with no device to tap on.
+      const localOnHost =
+        playerId === room.hostId ? room.players.filter((p) => p.isLocal).map((p) => p.id) : [];
+      room.shopReady = [...new Set([...(room.shopReady ?? []), playerId, ...localOnHost])];
 
       // The board opens when everyone still connected has finished buying.
       const waitingOn = activePlayers(room).filter((p) => !room.shopReady!.includes(p.id));
@@ -4703,7 +4758,7 @@ async function applyAction(
       // Scores are wiped below; say who was ahead before they go, or ending
       // early leaves nobody knowing who was winning.
       const leader =
-        room.phase !== 'game_over'
+        room.phase !== 'game_over' && room.phase !== 'team_battle_recap' && room.roomType !== 'team_battle'
           ? [...room.players].filter((p) => p.score > 0).sort((a, b) => b.score - a.score)[0]
           : undefined;
       // Copied, not referenced — the player's score is reset before the feed line.

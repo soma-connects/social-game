@@ -175,11 +175,22 @@ describe('a player who has gone', () => {
     expect(ludo(roomId).activeColor).toBe('yellow');
   });
 
-  it('has their turn passed straight away if they drop while it is theirs', async () => {
-    const { roomId, ada } = await ludoMatch();
+  it('keeps their turn while they might be reloading, and passes it once they have gone', async () => {
+    const { roomId, host, ada } = await ludoMatch();
     setLudo(roomId, { activeColor: 'green' });
 
+    // A page reload sends the same goodbye as a closed tab.
     await call(roomId, { action: 'mark_away' }, ada);
+    expect(ludo(roomId).activeColor).toBe('green');
+
+    // Nobody came back within the grace period.
+    const r = store.rooms.get(roomId);
+    for (const p of r.players) {
+      if (p.awayAt !== undefined) p.awayAt -= 60_000;
+      if (p.id === host.id) p.lastSeen = 0;
+    }
+    store.rooms.set(roomId, r);
+    await call(roomId, { action: 'heartbeat' }, host);
 
     expect(ludo(roomId).activeColor).toBe('yellow');
     expect(ludo(roomId).lastActionText).toContain('away');

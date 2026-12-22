@@ -320,7 +320,9 @@ function prunePresence(room: RoomState): boolean {
 function ludoSeatAbsent(room: RoomState): (playerId: string) => boolean {
   return (playerId) => {
     const player = room.players.find((p) => p.id === playerId);
-    return !player || player.connected === false;
+    // Not while they might be reloading: a refresh on your turn passed it on
+    // within a second. The board game already waits out AWAY_GRACE_MS.
+    return !player || (player.connected === false && player.awayAt === undefined);
   };
 }
 
@@ -3446,6 +3448,9 @@ async function applyAction(
     }
 
     case 'finish_roast': {
+      if (room.phase !== 'roast_intermission') {
+        return NextResponse.json({ error: 'The recap is already over' }, { status: 409 });
+      }
       finishRoast(room);
       return NextResponse.json({ room: await writeRoom(room) });
     }
@@ -3469,6 +3474,11 @@ async function applyAction(
     }
 
     case 'finish_shopping': {
+      // A late DONE used to reopen the board mid-round: it reset the roll order
+      // to the first player and threw away a dare in progress.
+      if (room.phase !== 'powerup_shop') {
+        return NextResponse.json({ error: 'The shop is closed' }, { status: 409 });
+      }
       const playerId = String(body.playerId ?? '');
       if (!room.players.some((p) => p.id === playerId)) {
         return NextResponse.json({ error: 'Player not found' }, { status: 404 });
@@ -3857,6 +3867,9 @@ async function applyAction(
     }
 
     case 'set_team_mode': {
+      if (room.phase !== 'lobby') {
+        return NextResponse.json({ error: 'Team mode is chosen in the lobby' }, { status: 409 });
+      }
       const on = body.teamMode === true || body.roomType === 'team_battle';
       room.roomType = on ? 'team_battle' : 'board_game';
       if (on) {
@@ -3935,6 +3948,10 @@ async function applyAction(
     }
 
     case 'team_battle_start_series': {
+      // From the draft screen only; mid-series it zeroed the crew scores.
+      if (room.phase !== 'team_battle_select') {
+        return NextResponse.json({ error: 'The series has already been drafted' }, { status: 409 });
+      }
       const games = Array.isArray(body.selectedGames) ? (body.selectedGames as MiniGameId[]) : [];
       if (games.length === 0) {
         return NextResponse.json({ error: 'No games selected' }, { status: 400 });
@@ -4000,7 +4017,7 @@ async function applyAction(
 
     /** Host override to cut a game short and move the series on. */
     case 'team_battle_next_game': {
-      if (!room.teamBattleState) {
+      if (!room.teamBattleState || room.roomType !== 'team_battle' || room.phase === 'team_battle_recap') {
         return NextResponse.json({ error: 'Not in a team battle' }, { status: 400 });
       }
       advanceSeries(room);
@@ -4009,6 +4026,11 @@ async function applyAction(
 
     // ── AI Master game ────────────────────────────────────────────────────
     case 'ai_master_start': {
+      // Only from the lobby. Two starts at once — a retried request, a second
+      // tab — used to restart a game already under way.
+      if (room.phase !== 'lobby') {
+        return NextResponse.json({ error: 'A game is already running — end it first' }, { status: 409 });
+      }
       if (room.players.length < 2) {
         return NextResponse.json({ error: 'The AI Master needs at least 2 players' }, { status: 409 });
       }
@@ -4372,6 +4394,11 @@ async function applyAction(
     }
 
     case 'truth_or_dare_start': {
+      // Only from the lobby. Two starts at once — a retried request, a second
+      // tab — used to restart a game already under way.
+      if (room.phase !== 'lobby') {
+        return NextResponse.json({ error: 'A game is already running — end it first' }, { status: 409 });
+      }
       // Checked first, so a public room with one player is told why it cannot
       // play rather than that it needs a friend.
       if (!truthOrDareAllowed(room)) {
@@ -4542,6 +4569,11 @@ async function applyAction(
     }
 
     case 'start_match': {
+      // Only from the lobby. Two starts at once — a retried request, a second
+      // tab — used to restart a game already under way.
+      if (room.phase !== 'lobby') {
+        return NextResponse.json({ error: 'A game is already running — end it first' }, { status: 409 });
+      }
       await clearMines(roomId);
       // Identifies this match in the permanent `matches` collection. Minted
       // here rather than at archive time so every row is traceable back to the
@@ -4643,6 +4675,10 @@ async function applyAction(
         resetMatchStats(player);
       }
 
+      // Board games of their own, cleared too: a chess move sent after END MATCH
+      // was still accepted and saved.
+      room.chessState = null;
+      room.ludoState = null;
       room.phase = 'lobby';
       room.matchId = null;
       room.matchStartedAt = null;
@@ -4849,6 +4885,11 @@ async function applyAction(
 
     // ── Chess Game Actions ──────────────────────────────────────────────────
     case 'chess_start_match': {
+      // Only from the lobby. Two starts at once — a retried request, a second
+      // tab — used to restart a game already under way.
+      if (room.phase !== 'lobby') {
+        return NextResponse.json({ error: 'A game is already running — end it first' }, { status: 409 });
+      }
       const mode = (body.mode as '1v1' | '2v2' | 'vs_ai') || '1v1';
       const timeControl = (body.timeControl as ChessTimeControl) || 'blitz_5m';
       const botDifficulty = (body.botDifficulty as BotDifficulty) || 'navigator';
@@ -4858,10 +4899,13 @@ async function applyAction(
       // side nobody can move — 2v2 with two players puts both on white — so the
       // match would stall on black's first turn. The host now picks the format,
       // so this is checked here rather than trusted from the setup sheet.
+      // Seats go to people who are actually here. A player who had left long
+      // ago was put at the board, and nothing ever moved the game on for them.
+      const seatable = room.players.filter((p) => p.connected !== false);
       const seatsNeeded = mode === '2v2' ? 4 : mode === '1v1' ? 2 : 1;
-      if (room.players.length < seatsNeeded) {
+      if (seatable.length < seatsNeeded) {
         return NextResponse.json(
-          { error: `${mode} needs ${seatsNeeded} players — this room has ${room.players.length}` },
+          { error: `${mode} needs ${seatsNeeded} players — this room has ${seatable.length}` },
           { status: 409 }
         );
       }
@@ -4880,26 +4924,26 @@ async function applyAction(
       const spectators: string[] = [];
 
       if (mode === 'vs_ai') {
-        const human = room.players[0] || makePlayer('Player', 0, true);
+        const human = seatable[0] || makePlayer('Player', 0, true);
         whitePlayers.push({ playerId: human.id, name: human.name, avatar: human.avatar?.faceUrl, color: 'w', teamSlot: 1 });
         blackPlayers.push({ playerId: 'bot_ai', name: `Deep Star (${botDifficulty.toUpperCase()})`, avatar: '/avatars/robot_face.jpg', color: 'b', teamSlot: 1, isAi: true });
       } else if (mode === '1v1') {
-        const p1 = room.players[0];
-        const p2 = room.players[1] || { id: 'p2_temp', name: 'Opponent' };
+        const p1 = seatable[0];
+        const p2 = seatable[1] || { id: 'p2_temp', name: 'Opponent' };
         if (p1) whitePlayers.push({ playerId: p1.id, name: p1.name, avatar: p1.avatar?.faceUrl, color: 'w', teamSlot: 1 });
         if (p2) blackPlayers.push({ playerId: p2.id, name: p2.name, avatar: (p2 as any).avatar?.faceUrl, color: 'b', teamSlot: 1 });
-        for (let i = 2; i < room.players.length; i++) spectators.push(room.players[i].id);
+        for (const p of room.players) if (![p1?.id, p2?.id].includes(p.id)) spectators.push(p.id);
       } else if (mode === '2v2') {
         // 2v2 consultation mode
-        const p1 = room.players[0];
-        const p2 = room.players[1];
-        const p3 = room.players[2];
-        const p4 = room.players[3];
+        const p1 = seatable[0];
+        const p2 = seatable[1];
+        const p3 = seatable[2];
+        const p4 = seatable[3];
         if (p1) whitePlayers.push({ playerId: p1.id, name: p1.name, avatar: p1.avatar?.faceUrl, color: 'w', teamSlot: 1 });
         if (p2) whitePlayers.push({ playerId: p2.id, name: p2.name, avatar: p2.avatar?.faceUrl, color: 'w', teamSlot: 2 });
         if (p3) blackPlayers.push({ playerId: p3.id, name: p3.name, avatar: p3.avatar?.faceUrl, color: 'b', teamSlot: 1 });
         if (p4) blackPlayers.push({ playerId: p4.id, name: p4.name, avatar: p4.avatar?.faceUrl, color: 'b', teamSlot: 2 });
-        for (let i = 4; i < room.players.length; i++) spectators.push(room.players[i].id);
+        for (const p of room.players) if (![p1, p2, p3, p4].some((s) => s?.id === p.id)) spectators.push(p.id);
       }
 
       seatLatecomers(room);
@@ -5010,6 +5054,9 @@ async function applyAction(
 
         return NextResponse.json({ room: await writeRoom(room) });
       } catch (err: any) {
+        // A lost write race is retried by POST like every other action. Caught
+        // here, any heartbeat landing at the same moment ate the move.
+        if (err instanceof RoomConflictError) throw err;
         return NextResponse.json({ error: err?.message || 'Invalid move' }, { status: 400 });
       }
     }
@@ -5132,6 +5179,11 @@ async function applyAction(
 
     // ── Ludo Game Actions ───────────────────────────────────────────────────
     case 'ludo_start_match': {
+      // Only from the lobby. Two starts at once — a retried request, a second
+      // tab — used to restart a game already under way.
+      if (room.phase !== 'lobby') {
+        return NextResponse.json({ error: 'A game is already running — end it first' }, { status: 409 });
+      }
       const colors: LudoColor[] = ['red', 'green', 'yellow', 'blue'];
       const players: LudoPlayer[] = [];
 

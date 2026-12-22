@@ -312,3 +312,47 @@ describe('ending a room vote', () => {
     expect((await call(roomId, { action: 'truth_bluff_vote', voteIndex: 0 }, people[2])).status).toBe(409);
   });
 });
+
+describe('late and repeated taps', () => {
+  it('starts a match once, however many times START arrives', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    expect((await call(roomId, { action: 'start_match' }, people[0])).status).toBe(200);
+    expect((await call(roomId, { action: 'start_match' }, people[0])).status).toBe(409);
+    expect((await call(roomId, { action: 'truth_or_dare_start' }, people[0])).status).toBe(409);
+  });
+
+  it('ignores a DONE from the shop once the board is open', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Ada']);
+    await call(roomId, { action: 'update_minigames', miniGames: ['voice_arena'] }, people[0]);
+    await call(roomId, { action: 'start_match' }, people[0]);
+    for (const who of people) {
+      await call(roomId, { action: 'complete_voice_turn', pointsEarned: 50 }, who);
+      await call(roomId, { action: 'finish_roast' }, who);
+    }
+    for (const who of people) await call(roomId, { action: 'finish_shopping' }, who);
+    expect(room(roomId).phase).toBe('roadmap_turn');
+    const r = room(roomId);
+    r.rollIndex = 1;
+    store.rooms.set(roomId, r);
+
+    expect((await call(roomId, { action: 'finish_shopping' }, people[1])).status).toBe(409);
+    expect(room(roomId).rollIndex).toBe(1);
+  });
+});
+
+describe('chess seats', () => {
+  it('go to people who are still here', async () => {
+    const { roomId, people } = await roomWith(['Host', 'Gone', 'Bo']);
+    await call(roomId, { action: 'leave_room' }, people[1]).catch(() => {});
+    const r = room(roomId);
+    const gone = { ...r.players[0], id: 'ghost', name: 'Ghost', connected: false };
+    r.players.splice(1, 0, gone);
+    store.rooms.set(roomId, r);
+
+    await call(roomId, { action: 'chess_start_match', mode: '1v1', timeControl: 'casual' }, people[0]);
+
+    const seated = [...room(roomId).chessState.whitePlayers, ...room(roomId).chessState.blackPlayers].map((s: any) => s.playerId);
+    expect(seated).not.toContain('ghost');
+    expect(seated).toContain(people[2].id);
+  });
+});

@@ -9,7 +9,7 @@ import { nextPollDelay } from './voicePoll';
  * only after both descriptions and a candidate from the other side.
  */
 
-const room = vi.hoisted(() => ({ players: [] as { id: string }[] }));
+const room = vi.hoisted(() => ({ players: [] as { id: string }[], tokens: {} as Record<string, string> }));
 vi.mock('./micStream', () => ({
   micStream: {
     acquire: async () => ({ stream: { getAudioTracks: () => [] }, error: null }),
@@ -20,9 +20,11 @@ vi.mock('./micStream', () => ({
     release: () => {},
   },
 }));
-vi.mock('./roomStore', () => ({ roomStore: { getMyToken: () => 'token' } }));
 vi.mock('./firebase/client', () => ({ appCheckHeaders: async () => ({}) }));
-vi.mock('@/lib/server/roomServer', () => ({ readRoom: async () => ({ players: room.players }) }));
+vi.mock('@/lib/server/roomServer', () => ({
+  readRoom: async () => ({ players: room.players }),
+  readSecrets: async () => ({ tokens: { ...room.tokens } }),
+}));
 
 class FakeConnection {
   connectionState = 'new';
@@ -69,12 +71,13 @@ class FakeConnection {
 }
 
 let redis: FakeUpstash;
-let requests: { player: string; action: string; kinds: string[] }[];
+let requests: { player: string; action: string; kinds: string[]; token: unknown; status: number }[];
 let phones: { leave(): void }[];
 
-/** A phone whose every request reaches a server instance of its own. */
-async function phone(id: string) {
+/** A phone whose every request reaches a server instance of its own, holding this token. */
+async function phone(id: string, token: string | null = `tok-${id}`) {
   vi.resetModules();
+  vi.doMock('./roomStore', () => ({ roomStore: { getMyToken: (roomId: string) => (roomId === 'R' ? token : null) } }));
   const { POST } = await import('@/app/api/room/[roomId]/signal/route');
   const { voiceChat } = await import('./voiceChat');
   servers.set(id, POST);
@@ -97,10 +100,13 @@ beforeEach(() => {
     if (url.startsWith('https://redis.test')) return redis.handle(url, init);
     if (url === '/api/ice') return Response.json({ iceServers: [], hasRelay: true, ttl: 600 });
     const body = JSON.parse(String(init.body));
-    requests.push({ player: body.playerId, action: body.action, kinds: (body.messages ?? []).map((m: any) => m.kind) });
-    return servers.get(body.playerId)!(new Request(`http://test${url}`, { method: 'POST', body: init.body }), { params: { roomId: 'R' } });
+    const res = await servers.get(body.playerId)!(new Request(`http://test${url}`, { method: 'POST', body: init.body }), { params: { roomId: 'R' } });
+    const kinds = (body.messages ?? []).map((m: any) => m.kind);
+    requests.push({ player: body.playerId, action: body.action, kinds, token: body.token, status: res.status });
+    return res;
   });
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -112,8 +118,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function startCall(ids: string[]) {
+/** Puts these players in the room, each with a token of their own. */
+function seat(ids: string[]) {
   room.players = ids.map((id) => ({ id }));
+  room.tokens = Object.fromEntries(ids.map((id) => [id, `tok-${id}`]));
+}
+
+async function startCall(ids: string[]) {
+  seat(ids);
   const clients = [];
   for (const id of ids) clients.push(await phone(id));
   await Promise.all(clients.map((c, i) => c.join('R', ids[i], ids)));
@@ -149,7 +161,7 @@ describe('a group call across server instances', () => {
   it('lets a latecomer in while everybody else is polling slowly', async () => {
     const [a, b] = await startCall(['a', 'z']);
     await vi.advanceTimersByTimeAsync(40_000);
-    room.players = ['a', 'm', 'z'].map((id) => ({ id }));
+    seat(['a', 'm', 'z']);
     const late = await phone('m');
     a.syncPeers(['a', 'm', 'z']);
     b.syncPeers(['a', 'm', 'z']);
@@ -192,6 +204,50 @@ describe('a group call across server instances', () => {
     requests = [];
     await vi.advanceTimersByTimeAsync(20_000);
     expect(requests.filter((r) => r.player === 'b')).toEqual([]);
+  });
+});
+
+describe('proving who is calling', () => {
+  it("sends the player's own token with every request", async () => {
+    const [a, b] = await startCall(['a', 'b']);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect([a, b].map(connected)).toEqual([1, 1]);
+    b.leave();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(new Set(requests.map((r) => r.action))).toEqual(new Set(['poll', 'send', 'leave']));
+    for (const r of requests) expect(r).toMatchObject({ token: `tok-${r.player}`, status: 200 });
+  });
+
+  it.each([
+    ['no token', null],
+    ['a wrong token', 'made-up'],
+    ["another player's token", 'tok-c'],
+  ])('keeps somebody with %s off the call without disturbing it', async (_what, token) => {
+    const [a, c] = await startCall(['a', 'c']);
+    seat(['a', 'b', 'c']);
+    for (const client of [a, c]) client.syncPeers(['a', 'b', 'c']);
+    const b = await phone('b', token);
+    await b.join('R', 'b', ['a', 'b', 'c']);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect([a, b, c].map(connected)).toEqual([1, 0, 1]);
+    expect(b.getState().error).toMatch(/cannot reach the game server/);
+    expect(requests.filter((r) => r.player === 'b').every((r) => r.status === 401)).toBe(true);
+    expect(a.getState().error).toBeNull();
+  });
+
+  it('never refuses a fresh joiner whose server remembers the room from before they joined', async () => {
+    const [a] = await startCall(['a']);
+    await vi.advanceTimersByTimeAsync(1000);
+    seat(['a', 'b']);
+    a.syncPeers(['a', 'b']);
+    const b = await phone('b');
+    servers.set('b', servers.get('a')!);
+    await b.join('R', 'b', ['a', 'b']);
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect([a, b].map(connected)).toEqual([1, 1]);
+    expect(requests.filter((r) => r.status !== 200)).toEqual([]);
   });
 });
 

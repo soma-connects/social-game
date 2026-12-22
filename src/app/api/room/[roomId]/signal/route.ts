@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { readRoom } from '@/lib/server/roomServer';
+import { readRoom, readSecrets } from '@/lib/server/roomServer';
 import {
   SignalMessage,
   enqueueSignals,
@@ -20,6 +20,10 @@ export const dynamic = 'force-dynamic';
 //
 // The server never inspects SDP or candidates — it only relays them between two
 // players who are already in the same room.
+//
+// Player ids are visible to everyone in the room, so the caller proves which
+// player they are with their room token, as on every game action. Going by the
+// id alone let anybody with the room code empty another player's mailbox.
 
 function isValidSignal(value: unknown): value is SignalMessage {
   if (!value || typeof value !== 'object') return false;
@@ -34,10 +38,27 @@ function isValidSignal(value: unknown): value is SignalMessage {
   );
 }
 
-// Per-instance cache of room membership, to avoid a Firestore read on every poll.
-// Being per instance is harmless: a miss only costs the read.
-const memberCache = new Map<string, { members: Set<string>; cachedAt: number }>();
-const MEMBER_CACHE_TTL_MS = 12_000;
+type Seats = { members: Set<string>; tokens: Record<string, string>; cachedAt: number };
+
+// Per-instance cache of who is in the room and their tokens, to avoid Firestore
+// reads on every poll. It may only ever say yes: somebody who has just joined
+// through another instance is missing from it, so a no is always checked
+// against a fresh read.
+const seatCache = new Map<string, Seats>();
+const SEAT_CACHE_TTL_MS = 12_000;
+
+/** True when the token is the one issued to this player and they are still in the room. */
+function holdsSeat(seats: Seats, playerId: string, token: string): boolean {
+  return token !== '' && seats.members.has(playerId) && seats.tokens[playerId] === token;
+}
+
+/** Same reply as the room route gives a browser that is not signed in to the room. */
+function notSignedIn(): NextResponse {
+  return NextResponse.json(
+    { error: 'Rejoin the room — this browser is not signed in to it.', code: 'no_session' },
+    { status: 401 }
+  );
+}
 
 /**
  * Says plainly that the relay is down. The game itself does not depend on it,
@@ -70,28 +91,42 @@ export async function POST(request: Request, { params }: { params: { roomId: str
   }
 
   const playerId = String(body.playerId ?? '');
+  const token = typeof body.token === 'string' ? body.token : '';
 
-  // Fast-path for polling: if membership is already cached, return immediately
-  // without paying for an expensive Firestore read every time.
+  // No fresh read could make a missing token valid, so refuse before paying for
+  // one. This is also what a tab opened before tokens were required gets, as
+  // often as every second, until it is refreshed. Letting those tabs through
+  // would leave the hole open, since anybody can leave the token out.
+  if (!token) return notSignedIn();
+
+  // Fast-path for polling: if this player's seat is already cached, return
+  // immediately without paying for expensive Firestore reads every time.
   if (body.action === 'poll') {
-    const cached = memberCache.get(roomId);
-    if (cached && Date.now() - cached.cachedAt < MEMBER_CACHE_TTL_MS && cached.members.has(playerId)) {
+    const cached = seatCache.get(roomId);
+    if (cached && Date.now() - cached.cachedAt < SEAT_CACHE_TTL_MS && holdsSeat(cached, playerId, token)) {
       return answerPoll(roomId, playerId);
     }
   }
 
-  const room = await readRoom(roomId);
+  const [room, secrets] = await Promise.all([readRoom(roomId), readSecrets(roomId)]);
   if (!room) return NextResponse.json({ error: 'Room not found' }, { status: 404 });
 
-  // Update cached membership
-  memberCache.set(roomId, {
+  const seats: Seats = {
     members: new Set(room.players.map((p) => p.id)),
+    tokens: secrets.tokens,
     cachedAt: Date.now(),
-  });
+  };
+  seatCache.set(roomId, seats);
 
-  const isMember = room.players.some((p) => p.id === playerId);
-  if (!isMember) {
-    return NextResponse.json({ error: 'Not a player in this room' }, { status: 403 });
+  if (!holdsSeat(seats, playerId, token)) {
+    // Which check failed — never the token.
+    console.warn('signal auth: no_session', {
+      room: roomId,
+      action: body.action,
+      playerInRoom: seats.members.has(playerId),
+      players: room.players.length,
+    });
+    return notSignedIn();
   }
 
   switch (body.action) {

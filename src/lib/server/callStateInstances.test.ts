@@ -11,7 +11,9 @@ import { FakeUpstash } from './testing/fakeUpstash';
 
 const db = vi.hoisted(() => ({
   rooms: new Map<string, any>(),
-  tokens: { a: 'tok-a', b: 'tok-b', c: 'tok-c' } as Record<string, string>,
+  tokens: {} as Record<string, string>,
+  /** Firestore reads made by the routes. */
+  reads: 0,
 }));
 
 vi.mock('@/lib/firebase/server', () => ({ verifyUid: async () => null, adminDb: {} }));
@@ -30,12 +32,18 @@ vi.mock('@/lib/server/aiHost', () => ({
 }));
 vi.mock('@/lib/server/roomServer', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/server/roomServer')>()),
-  readRoom: async (id: string) => (db.rooms.has(id) ? structuredClone(db.rooms.get(id)) : null),
+  readRoom: async (id: string) => {
+    db.reads++;
+    return db.rooms.has(id) ? structuredClone(db.rooms.get(id)) : null;
+  },
   writeRoom: async (room: any) => {
     db.rooms.set(room.roomId, structuredClone(room));
     return structuredClone(room);
   },
-  readSecrets: async () => ({ tokens: db.tokens }),
+  readSecrets: async () => {
+    db.reads++;
+    return { tokens: { ...db.tokens } };
+  },
   writeSecrets: async () => {},
 }));
 
@@ -56,7 +64,9 @@ async function serverInstance() {
   };
   return {
     signal: (playerId: string, action: string, messages?: unknown[]) =>
-      call(signal.POST, { playerId, action, messages }),
+      call(signal.POST, { playerId, action, messages, token: db.tokens[playerId] }),
+    /** A signal request with whatever credentials the test wants to try. */
+    signalAs: (body: Record<string, unknown>) => call(signal.POST, body),
     room: (playerId: string, body: Record<string, unknown>) =>
       call(room.POST, { ...body, token: db.tokens[playerId] }),
   };
@@ -71,7 +81,10 @@ beforeEach(() => {
   vi.stubEnv('KV_REST_API_TOKEN', 'test-token');
   vi.stubGlobal('fetch', redis.handle);
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   delete globals.__voicePartyCallState;
+  db.reads = 0;
+  db.tokens = { a: 'tok-a', b: 'tok-b', c: 'tok-c' };
   db.rooms.clear();
   db.rooms.set(ROOM, {
     roomId: ROOM,
@@ -158,6 +171,86 @@ describe('a call spread over two server instances', () => {
     redis.commands = [];
     await one.signal('a', 'poll');
     expect(redis.commands.map((c) => c[0])).toEqual(['ZADD', 'ZRANGEBYSCORE', 'LPOP']);
+  });
+});
+
+describe('proving who is calling', () => {
+  const refused = { status: 401, body: { code: 'no_session' } };
+
+  it.each([
+    ['no token, as from a tab opened before the deploy', {}],
+    ['an empty token', { token: '' }],
+    ['a token that is not text', { token: { b: 'tok-b' } }],
+    ['a token nobody was issued', { token: 'made-up' }],
+    ["another player's token", { token: 'tok-c' }],
+  ])('refuses %s, and leaves the mailbox and roster alone', async (_what, credentials) => {
+    const one = await serverInstance();
+    await one.signal('a', 'send', [ice(1)]);
+    await one.signal('a', 'poll'); // the room is now cached here
+    redis.commands = [];
+
+    for (const [action, messages] of [['poll'], ['send', [ice(66, 'b', 'a')]], ['leave']] as [string, unknown[]?][]) {
+      expect(await one.signalAs({ playerId: 'b', action, messages, ...credentials })).toMatchObject(refused);
+    }
+    expect(redis.commands).toEqual([]);
+
+    const mine = (await one.signal('b', 'poll')).body;
+    expect(mine.messages).toEqual([ice(1)]);
+    expect((await one.signal('a', 'poll')).body.messages).toEqual([]);
+  });
+
+  it('refuses a missing token without reading the database', async () => {
+    const one = await serverInstance();
+    await one.signalAs({ playerId: 'b', action: 'poll' });
+    expect(db.reads).toBe(0);
+  });
+
+  it('never logs a token', async () => {
+    const one = await serverInstance();
+    await one.signalAs({ playerId: 'b', action: 'poll', token: 'tok-c' });
+    const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(logged).toContain('no_session');
+    expect(logged).not.toMatch(/tok-/);
+  });
+
+  it('refuses a player who has been removed, whose token still exists', async () => {
+    const one = await serverInstance();
+    db.rooms.get(ROOM).players = db.rooms.get(ROOM).players.filter((p: any) => p.id !== 'b');
+    expect(await one.signal('b', 'poll')).toMatchObject(refused);
+  });
+
+  it('accepts somebody who just joined through another instance, at once', async () => {
+    const [one, two] = [await serverInstance(), await serverInstance()];
+    await one.signal('a', 'poll'); // caches the room without d
+
+    const joined = await two.room('', { action: 'join', playerName: 'Dee' });
+    const d = joined.body.playerId;
+    expect(joined.status).toBe(200);
+    db.tokens[d] = joined.body.token; // writeSecrets is faked
+
+    expect(await one.signalAs({ playerId: d, action: 'poll', token: joined.body.token })).toMatchObject({
+      status: 200,
+      body: { present: expect.arrayContaining(['a', d]) },
+    });
+  });
+
+  it('accepts a player who was cached before their token was saved', async () => {
+    const one = await serverInstance();
+    delete db.tokens.b;
+    await one.signal('a', 'poll');
+    db.tokens.b = 'tok-b';
+    expect((await one.signal('b', 'poll')).status).toBe(200);
+  });
+
+  it('does not read the database on every poll', async () => {
+    const one = await serverInstance();
+    await one.signal('a', 'poll');
+    expect(db.reads).toBe(2);
+    for (const id of ['a', 'b', 'c', 'a', 'b', 'c']) expect((await one.signal(id, 'poll')).status).toBe(200);
+    expect(db.reads).toBe(2);
+    vi.setSystemTime(Date.now() + 12_001);
+    await one.signal('a', 'poll');
+    expect(db.reads).toBe(4);
   });
 });
 

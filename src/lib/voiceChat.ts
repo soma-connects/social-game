@@ -1158,7 +1158,8 @@ class VoiceChatManager {
       const res = await fetch(`/api/room/${this.roomId}/signal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        // Proves which player this is; the server refuses the request without it.
+        body: JSON.stringify({ ...body, token: roomStore.getMyToken(this.roomId) ?? '' }),
         signal: abort.signal,
       });
       if (!res.ok) return { data: null, retry: res.status >= 500 };

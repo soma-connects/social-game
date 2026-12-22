@@ -4753,7 +4753,9 @@ async function applyAction(
       // Only persist once the stored timestamp is going stale. Writing the whole
       // room document on every beat from every player pushes a snapshot to the
       // entire room several times a second to move one number.
-      const needsRefresh = now - (me.lastSeen ?? 0) > PRESENCE_TIMEOUT_MS / 3;
+      // Fixed rather than a share of the timeout, so lengthening the timeout
+      // widens the margin instead of just spacing the writes out.
+      const needsRefresh = now - (me.lastSeen ?? 0) > 12_000;
       // A blown roll deadline has to break out of the skip too, otherwise the
       // stall is only noticed on whichever heartbeat happens to also be due a
       // timestamp refresh — up to twice as long as the deadline the room was

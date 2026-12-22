@@ -924,7 +924,13 @@ export const SLIPSTREAM_MAX_STEPS = 6;
  * closed their laptop as the pace-setter, and quietly show a slipstream figure
  * the roll then contradicts.
  */
-export const PRESENCE_TIMEOUT_MS = 25000;
+// 36s, up from 25. The server only stores a heartbeat once the last one is
+// about 12s old, and clients beat every 8s, so a present player's timestamp is
+// routinely 16s old — at 25s, a few seconds of server lag dropped players in
+// the middle of their own turn and handed the host badge on for good. A tab
+// that really closes says so (mark_away), so this only decides how long a
+// silent device is waited for.
+export const PRESENCE_TIMEOUT_MS = 36_000;
 
 /**
  * How long a player whose tab said it was closing keeps their turn.

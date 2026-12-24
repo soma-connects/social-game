@@ -42,3 +42,9 @@ export function roomPreview(roomId: string): Metadata {
     `/game/${code}`
   );
 }
+
+export function watchPreview(roomId: string): Metadata {
+  const code = roomId.toUpperCase();
+  if (!/^[A-Z0-9-]{3,12}$/.test(code)) return homePreview;
+  return preview('Watch our Voice Party game live', 'Tap to watch it as it happens. No sign-in and no download.', `/watch/${code}`);
+}

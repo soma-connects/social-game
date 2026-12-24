@@ -128,3 +128,21 @@ export async function verifyUid(idToken: unknown): Promise<string | null> {
     return null;
   }
 }
+
+/**
+ * The person behind a Google sign-in, or null.
+ *
+ * Stricter than verifyUid on purpose: that one accepts guests, and a guest can
+ * become a new person by clearing their browser. A tournament needs one entry
+ * per person, so only an account Google vouches for will do.
+ */
+export async function verifyGoogleUid(idToken: unknown): Promise<string | null> {
+  if (typeof idToken !== 'string' || !idToken) return null;
+  try {
+    const decoded = await getAuth().verifyIdToken(idToken);
+    const google = decoded.firebase?.identities?.['google.com'];
+    return Array.isArray(google) && google.length > 0 && decoded.email_verified === true ? decoded.uid : null;
+  } catch {
+    return null;
+  }
+}

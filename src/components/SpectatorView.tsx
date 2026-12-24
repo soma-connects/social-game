@@ -158,7 +158,7 @@ export default function SpectatorView({ activePlayer, live, label, movingOnAt }:
         </div>
       )}
 
-      <p className="text-[10px] text-gray-500 text-center">
+      <p data-players-only className="text-[10px] text-gray-500 text-center">
         Listen in on the group call while they go
       </p>
     </div>

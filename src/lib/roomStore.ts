@@ -155,6 +155,19 @@ class RoomStoreManager {
 
   // ------------------------------------------------------------ subscription
 
+  /**
+   * Set while this browser is in the audience.
+   *
+   * The audience sees the players' own screens, and those send things: a vote, a
+   * timer that ran out, a turn for the computer. All of it goes through post(),
+   * so stopping it there means no screen can act by mistake.
+   */
+  private watching = false;
+
+  public setWatching(watching: boolean): void {
+    this.watching = watching;
+  }
+
   public getSnapshot(): RoomSnapshot {
     return this.snapshot;
   }
@@ -274,6 +287,7 @@ class RoomStoreManager {
     roomId: string,
     payload: T
   ): Promise<{ room?: RoomState; error?: string; [key: string]: unknown }> {
+    if (this.watching) return { error: 'You are watching this game' };
     try {
       const res = await fetch(`/api/room/${roomId}`, {
         method: 'POST',
@@ -698,6 +712,7 @@ class RoomStoreManager {
     state: Omit<LiveMiniGameState, 'playerId' | 'game' | 'at'>,
     minIntervalMs = 1500
   ): void {
+    if (this.watching) return;
     const now = Date.now();
     const attemptChanged = state.attempting !== undefined && state.attempting !== this.lastLiveAttempting;
     if (!attemptChanged && now - this.lastLivePush < minIntervalMs) return;

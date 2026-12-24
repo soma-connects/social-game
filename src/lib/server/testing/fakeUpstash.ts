@@ -81,6 +81,10 @@ export class FakeUpstash {
           .sort((a, b) => a[1] - b[1])
           .map(([member]) => member);
       }
+      case 'ZCOUNT': {
+        const set = this.live(key)?.value as Map<string, number> | undefined;
+        return [...(set ?? [])].filter(([, score]) => score >= Number(args[1])).length;
+      }
       case 'ZREMRANGEBYSCORE': {
         const set = this.open<Map<string, number>>(key, new Map());
         const below = Number(args[2].replace('(', ''));

@@ -54,6 +54,7 @@ import { MAX_PLAYERS, BOARD_GRAPH, BOARD_LENGTH, boardProgress, SHOP_ITEMS, Shop
 import { GameModeId, ModeLaunchOptions } from '@/components/ModeSetupModal';
 import PowerupTargetPicker from '@/components/PowerupTargetPicker';
 import LatecomerBanner from '@/components/LatecomerBanner';
+import WatchingBadge from '@/components/WatchingBadge';
 import VoicePill from '@/components/VoicePill';
 import HowItWorks, { useHowItWorks } from '@/components/HowItWorks';
 import { isSittingOut, latecomerPass, latecomerWhen, matchInProgress } from '@/lib/latecomers';
@@ -370,7 +371,13 @@ export default function GameRoomPage() {
 
           {isFull ? (
             <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/50 text-sm text-amber-200">
-              This room is full ({MAX_PLAYERS} players). Ask the host to start a new one.
+              This room is full ({MAX_PLAYERS} players), but you can still watch the game live.
+              <button
+                onClick={() => router.push(`/watch/${roomId}`)}
+                className="mt-3 w-full rounded-xl bg-partyYellow py-3 text-base font-black text-partyDark active:scale-95"
+              >
+                WATCH LIVE
+              </button>
             </div>
           ) : (
             <form onSubmit={handleJoinAsGuest} className="space-y-4 text-left">
@@ -1137,6 +1144,8 @@ export default function GameRoomPage() {
           </div>
         )}
       </div>
+
+      <WatchingBadge roomId={roomId} />
 
       <MobileBoardActions
         open={showBoardActions}

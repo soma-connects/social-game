@@ -385,7 +385,7 @@ export default function AiMasterGame({ room, myPlayer, roomId }: AiMasterGamePro
               </>
             ) : (
               <p className="flex items-center justify-center gap-1.5 text-sm font-bold text-gray-300 text-center py-2">
-                <Headphones className="w-4 h-4 shrink-0" /> {target?.name} is answering. Listen in on the call…
+                <Headphones className="w-4 h-4 shrink-0" /> {target?.name} is answering. <span data-players-only>Listen in on the call…</span>
               </p>
             )}
           </motion.div>
@@ -550,7 +550,7 @@ export default function AiMasterGame({ room, myPlayer, roomId }: AiMasterGamePro
       )}
 
       {!amEliminated && (
-        <div className="glass-card rounded-3xl p-4 border border-amber-400/25 space-y-3">
+        <div data-players-only className="glass-card rounded-3xl p-4 border border-amber-400/25 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <p className="flex items-center gap-2 text-xs font-black text-amber-200 tracking-widest uppercase">
               <ShoppingBag className="w-4 h-4" /> The host&apos;s price list

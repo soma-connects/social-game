@@ -83,6 +83,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Who has signed in to play tournaments, and the name they play under.
+    // Served through /api/tournament/me, which only ever returns your own.
+    match /tournamentPlayers/{uid} {
+      allow read, write: if false;
+    }
+
     // Anything not explicitly matched above is closed.
     match /{document=**} {
       allow read, write: if false;

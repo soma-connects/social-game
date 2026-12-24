@@ -1,5 +1,6 @@
 'use client';
 
+import { shareWatchLink } from '@/lib/watchLink';
 import React, { useState } from 'react';
 import {
   ChevronLeft,
@@ -8,6 +9,7 @@ import {
   Globe,
   LockKeyhole,
   MessageCircle,
+  Eye,
   CheckCircle2,
   Shirt,
   Users,
@@ -245,6 +247,14 @@ export default function RoomLobby({ room, myPlayer, onStartGame, onSelectMode, o
           <span>SHARE TO WHATSAPP</span>
         </button>
       </div>
+
+      {/* For everybody past the player limit, and anybody who only wants to look. */}
+      <button
+        onClick={() => shareWatchLink(room.roomId)}
+        className="w-full rounded-2xl border border-white/15 bg-slate-900/80 px-4 py-3 text-sm font-bold text-white flex items-center justify-center gap-2 active:scale-95"
+      >
+        <Eye className="w-4 h-4 text-partyCyan" /> Invite people to watch live
+      </button>
 
       {/* Public listing. Host-only, and lobby-only on the server: publishing a
           match in progress would drop strangers into somebody's game and flip

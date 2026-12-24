@@ -122,3 +122,9 @@ button:focus-visible, input:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+/* The audience sees the players' screens in the talking games, but not the
+   votes, mics and prices on them, which are not theirs to use. */
+.audience-only :is(button, input, textarea, select, [data-players-only]) {
+  display: none !important;
+}

@@ -39,6 +39,8 @@ export const MAX_MAILBOX = 60;
  * lib/voicePoll.ts), or a healthy player flickers off the roster.
  */
 export const PRESENCE_WINDOW_MS = 14 * 1000;
+/** How recently an audience member must have checked in to be counted. Outlasts two of their check-ins. */
+export const AUDIENCE_WINDOW_MS = 110 * 1000;
 /** Backstop for an abandoned round; normally the clip goes when the round does. */
 const CLIP_TTL_MS = 10 * 60 * 1000;
 
@@ -46,6 +48,8 @@ interface CallStore {
   push(roomId: string, byRecipient: Map<string, Envelope[]>): Promise<void>;
   poll(roomId: string, playerId: string, now: number): Promise<{ items: Envelope[]; present: string[] }>;
   removePresence(roomId: string, playerId: string): Promise<void>;
+  /** Counts the audience, after noting that `viewerId` is in it. Null only counts. */
+  audience(roomId: string, viewerId: string | null, now: number): Promise<number>;
   setClip(roomId: string, clip: string): Promise<void>;
   getClip(roomId: string): Promise<string | null>;
   clearClip(roomId: string): Promise<void>;
@@ -56,6 +60,7 @@ interface CallStore {
 const mailboxKey = (roomId: string, playerId: string) => `vp:mail:${roomId}:${playerId}`;
 const presenceKey = (roomId: string) => `vp:call:${roomId}`;
 const clipKey = (roomId: string) => `vp:clip:${roomId}`;
+const audienceKey = (roomId: string) => `vp:audience:${roomId}`;
 
 const redisStore: CallStore = {
   async push(roomId, byRecipient) {
@@ -104,6 +109,20 @@ const redisStore: CallStore = {
     await redisPipeline([['ZREM', presenceKey(roomId), playerId]]);
   },
 
+  async audience(roomId, viewerId, now) {
+    const key = audienceKey(roomId);
+    const count: RedisCommand = ['ZCOUNT', key, now - AUDIENCE_WINDOW_MS, '+inf'];
+    if (!viewerId) return Number((await redisPipeline([count]))[0]) || 0;
+    const [added, total] = await redisPipeline([['ZADD', key, now, viewerId], count]);
+    if (Number(added) > 0) {
+      await redisPipeline([
+        ['ZREMRANGEBYSCORE', key, '-inf', `(${now - AUDIENCE_WINDOW_MS}`],
+        ['PEXPIRE', key, ROOM_TTL_MS],
+      ]).catch((error) => logCallStateFailure('audience housekeeping', error));
+    }
+    return Number(total) || 0;
+  },
+
   async setClip(roomId, clip) {
     await redisPipeline([['SET', clipKey(roomId), clip, 'PX', CLIP_TTL_MS]]);
   },
@@ -126,6 +145,8 @@ type MemoryRoom = {
   mailboxes: Map<string, Envelope[]>;
   /** playerId -> last time they polled. */
   presence: Map<string, number>;
+  /** viewerId -> last time they checked in. */
+  audience: Map<string, number>;
 };
 type Memory = { rooms: Map<string, MemoryRoom>; clips: Map<string, { clip: string; at: number }> };
 
@@ -147,7 +168,7 @@ function memoryRoom(roomId: string): MemoryRoom {
   });
   let room = rooms.get(roomId);
   if (!room) {
-    room = { touchedAt: 0, mailboxes: new Map(), presence: new Map() };
+    room = { touchedAt: 0, mailboxes: new Map(), presence: new Map(), audience: new Map() };
     rooms.set(roomId, room);
   }
   room.touchedAt = Date.now();
@@ -184,6 +205,13 @@ const memoryStore: CallStore = {
 
   async removePresence(roomId, playerId) {
     memoryRoom(roomId).presence.delete(playerId);
+  },
+
+  async audience(roomId, viewerId, now) {
+    const { audience } = memoryRoom(roomId);
+    if (viewerId) audience.set(viewerId, now);
+    audience.forEach((at, id) => at < now - AUDIENCE_WINDOW_MS && audience.delete(id));
+    return audience.size;
   },
 
   async setClip(roomId, clip) {
@@ -283,4 +311,9 @@ export async function getRoomClip(roomId: string): Promise<string | null> {
 
 export async function clearRoomClip(roomId: string): Promise<void> {
   await store().clearClip(roomId);
+}
+
+/** How many people are watching a room, after noting that `viewerId` is one of them. */
+export async function countAudience(roomId: string, viewerId: string | null = null): Promise<number> {
+  return store().audience(roomId, viewerId, Date.now());
 }

@@ -4,7 +4,7 @@ import React, { useMemo } from 'react';
 import { Chess, Square } from 'chess.js';
 import { ChessPieceColor, ChessMoveProposal, VoicePiece } from '@/lib/chess/chessTypes';
 
-interface ChessBoardProps {
+export interface ChessBoardProps {
   fen: string;
   myColor: ChessPieceColor;
   isMyTurn: boolean;

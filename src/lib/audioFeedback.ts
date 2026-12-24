@@ -394,6 +394,30 @@ class AudioFeedbackEngine {
     this.playPop();
   }
 
+  /** A chess piece set down on the board: a short knock, heavier when it takes. */
+  public playPieceLand(tookPiece: boolean) {
+    if (this.isMuted) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const knock = (at: number, pitch: number, level: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(pitch, at);
+      osc.frequency.exponentialRampToValueAtTime(pitch * 0.45, at + 0.07);
+      gain.gain.setValueAtTime(level, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.1);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.1);
+    };
+    knock(now, tookPiece ? 190 : 260, tookPiece ? 0.5 : 0.32);
+    if (tookPiece) knock(now + 0.06, 420, 0.22);
+  }
+
   /**
    * Rising fanfare for reaching a new heat tier.
    *

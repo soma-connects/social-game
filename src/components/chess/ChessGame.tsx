@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { RoomState, Player } from '@/lib/types';
 import { Chess, Square } from 'chess.js';
@@ -9,13 +10,24 @@ import { ChessPieceColor, ChessMoveProposal } from '@/lib/chess/chessTypes';
 import { interpretUtterance, orderTargets, renamePiece } from '@/lib/chess/voiceChess';
 import { speechEngine } from '@/lib/speechService';
 import { useUtteranceListener } from '@/hooks/useUtteranceListener';
-import ChessBoard from './ChessBoard';
+import { useBoardStyle } from '@/lib/chess/boardPreference';
+import ChessBoard, { ChessBoardProps } from './ChessBoard';
 import ChessClocks from './ChessClocks';
 import NameRoyals, { readSavedRoyals } from './NameRoyals';
 import VoiceChessPanel from './VoiceChessPanel';
 import BackgroundMusic from '../BackgroundMusic';
 import { audioSFX } from '@/lib/audioFeedback';
-import { Flag, RotateCcw, MessageSquare, Check, X, ShieldAlert, Sparkles, Bot, Users, Swords, Trophy, Lightbulb } from 'lucide-react';
+import { Box, Flag, RotateCcw, MessageSquare, Check, X, ShieldAlert, Sparkles, Bot, Users, Swords, Trophy, Lightbulb } from 'lucide-react';
+
+// Only people who open a chess match on a 3D board download the 3D code.
+const ChessBoard3D = dynamic(() => import('./ChessBoard3D'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex w-full max-w-[480px] aspect-[10/9] mx-auto items-center justify-center text-sm font-bold text-cyan-300 animate-pulse">
+      Setting up the board...
+    </div>
+  ),
+});
 
 /** How long a spoken move waits before it is played, so "no" can stop it. */
 const SPOKEN_MOVE_MS = 2000;
@@ -33,6 +45,9 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
 
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [isAiThinking, setIsAiThinking] = useState(false);
+  const [boardStyle, setBoardStyle] = useBoardStyle();
+  /** Set when this device could not show the 3D board. Not saved: next time may go better. */
+  const [no3D, setNo3D] = useState<string | null>(null);
 
   const chess = useMemo(() => new Chess(cs?.fen || undefined), [cs?.fen]);
 
@@ -337,6 +352,24 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
     );
   }
 
+  const boardProps: ChessBoardProps = {
+    fen: cs.fen,
+    myColor,
+    isMyTurn,
+    selectedSquare,
+    validDestinations,
+    proposal: myTeamProposal,
+    lastMove: cs.lastMove,
+    onSquareClick: handleSquareClick,
+    flipBoard,
+    voice: voice && {
+      names: voice.names,
+      side: isSpectator ? cs.turn : myColor,
+      numbered: orderTargets(validDestinations, flipBoard),
+      called: pending?.to ?? null,
+    },
+  };
+
   return (
     <div className={`flex flex-col items-center w-full max-w-lg mx-auto px-2 select-none ${
       voice ? 'space-y-2 lg:space-y-4 lg:py-4' : 'space-y-3 lg:space-y-4 lg:py-4'
@@ -345,7 +378,7 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
           this screen is thinking time, and a busy loop turns irritating fast. */}
       <BackgroundMusic screen="chess" />
       {/* Game Mode Badge & Status Header */}
-      <div className="flex items-center justify-between w-full px-2">
+      <div className="flex items-center justify-between gap-2 w-full px-2">
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 uppercase tracking-widest">
             {cs.mode === 'vs_ai' ? (
@@ -365,6 +398,18 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
 
         {/* Turn Indicator */}
         <div className="flex items-center gap-2">
+          {boardStyle && (
+            <button
+              onClick={() => {
+                setNo3D(null);
+                setBoardStyle(boardStyle === '3d' && !no3D ? 'flat' : '3d');
+              }}
+              aria-label={boardStyle === '3d' && !no3D ? 'Switch to the flat board' : 'Switch to the 3D board'}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 bg-slate-900 px-2.5 text-[11px] font-black text-slate-200 active:scale-95"
+            >
+              <Box className="h-3.5 w-3.5" /> {boardStyle === '3d' && !no3D ? '2D' : '3D'}
+            </button>
+          )}
           {cs.winner ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-300 bg-amber-500/20 px-3 py-1 rounded-lg border border-amber-500/30 animate-pulse">
               <Trophy className="w-3.5 h-3.5" /> {cs.winReason}: {cs.winner === 'w' ? 'WHITE WINS' : cs.winner === 'b' ? 'BLACK WINS' : 'DRAW'}
@@ -452,25 +497,21 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
         )}
 
         {/* Chess Board */}
-        <ChessBoard
-          fen={cs.fen}
-          myColor={myColor}
-          isMyTurn={isMyTurn}
-          selectedSquare={selectedSquare}
-          validDestinations={validDestinations}
-          proposal={myTeamProposal}
-          lastMove={cs.lastMove}
-          onSquareClick={handleSquareClick}
-          flipBoard={flipBoard}
-          voice={
-            voice && {
-              names: voice.names,
-              side: isSpectator ? cs.turn : myColor,
-              numbered: orderTargets(validDestinations, flipBoard),
-              called: pending?.to ?? null,
+        {boardStyle === null ? (
+          <div className="w-full max-w-[480px] aspect-[10/9] mx-auto" />
+        ) : boardStyle === '3d' && !no3D ? (
+          <ChessBoard3D
+            {...boardProps}
+            fallen={cs.winner && cs.winner !== 'draw' && /checkmate|resign/i.test(cs.winReason ?? '') ? (cs.winner === 'w' ? 'b' : 'w') : null}
+            fast={cs.timeControl === 'bullet_1m' || cs.timeControl === 'blitz_3m'}
+            onGiveUp={(reason) =>
+              setNo3D(reason === 'slow' ? '3D was running slowly here, so this is the flat board.' : 'This phone could not show the 3D board, so this is the flat one.')
             }
-          }
-        />
+          />
+        ) : (
+          <ChessBoard {...boardProps} />
+        )}
+        {boardStyle === '3d' && no3D && <p className="text-center text-xs text-slate-400">{no3D}</p>}
       </div>
 
       {voice?.lastLine && (

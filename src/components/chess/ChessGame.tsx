@@ -15,9 +15,12 @@ import ChessBoard, { ChessBoardProps } from './ChessBoard';
 import ChessClocks from './ChessClocks';
 import NameRoyals, { readSavedRoyals } from './NameRoyals';
 import VoiceChessPanel from './VoiceChessPanel';
+import PromotionPicker, { PromotionPiece, spokenPromotion } from './PromotionPicker';
+import ChessResult from './ChessResult';
+import { replay } from '@/lib/chess/chessRules';
 import BackgroundMusic from '../BackgroundMusic';
 import { audioSFX } from '@/lib/audioFeedback';
-import { Box, Flag, RotateCcw, MessageSquare, Check, X, ShieldAlert, Sparkles, Bot, Users, Swords, Trophy, Lightbulb } from 'lucide-react';
+import { Box, Flag, RotateCcw, MessageSquare, Check, X, ShieldAlert, Sparkles, Bot, Users, Swords, Trophy, Lightbulb, Handshake } from 'lucide-react';
 
 // Only people who open a chess match on a 3D board download the 3D code.
 const ChessBoard3D = dynamic(() => import('./ChessBoard3D'), {
@@ -46,6 +49,12 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [boardStyle, setBoardStyle] = useBoardStyle();
+  /** A pawn move waiting to be told what the pawn becomes. */
+  const [promoting, setPromoting] = useState<{ from: Square; to: Square; fen: string } | null>(null);
+  const [confirmResign, setConfirmResign] = useState(false);
+  const [drawNote, setDrawNote] = useState<string | null>(null);
+  /** Looking back through a finished game. Null shows how it ended. */
+  const [shownPly, setShownPly] = useState<number | null>(null);
   /** Set when this device could not show the 3D board. Not saved: next time may go better. */
   const [no3D, setNo3D] = useState<string | null>(null);
 
@@ -69,7 +78,8 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
   const validDestinations = useMemo<Square[]>(() => {
     if (!selectedSquare || !isMyTurn) return [];
     const moves = chess.moves({ square: selectedSquare, verbose: true });
-    return moves.map((m) => m.to as Square);
+    // A promotion is four moves to the same square.
+    return [...new Set(moves.map((m) => m.to as Square))];
   }, [chess, selectedSquare, isMyTurn]);
 
   // ── Voice Chess ───────────────────────────────────────────────────────────
@@ -96,9 +106,18 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
     );
   }, [voice, isMyTurn, myColor, chess]);
 
+  const isPromotion = (from: string, to: string) =>
+    chess.moves({ square: from as Square, verbose: true }).some((m) => m.to === to && m.promotion);
+
   const handleUtterance = (text: string, settled: boolean) => {
     if (!voice || !cs || !isMyTurn) return;
     setHeard(text);
+
+    if (promoting) {
+      const piece = settled ? spokenPromotion(text) : null;
+      if (piece) void promote(piece);
+      return;
+    }
 
     const command = interpretUtterance(text, {
       own: voice.names[myColor],
@@ -135,6 +154,10 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
         const mover = voice.names[myColor][command.from]?.name ?? 'Piece';
         setHint(null);
         setSelectedSquare(command.from as Square);
+        if (isPromotion(command.from, command.to)) {
+          setPromoting({ from: command.from as Square, to: command.to as Square, fen: cs.fen });
+          break;
+        }
         setPending({
           from: command.from as Square,
           to: command.to as Square,
@@ -186,7 +209,7 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
       setPending(null);
       setSelectedSquare(null);
       setHeard('');
-      const res = await roomStore.makeChessMove(roomId, myPlayer.id, pending.from, pending.to, 'q');
+      const res = await roomStore.makeChessMove(roomId, myPlayer.id, pending.from, pending.to);
       if (res?.error) setHint(res.error);
       else audioSFX.playChoiSuccess();
     }, SPOKEN_MOVE_MS);
@@ -197,7 +220,11 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
   useEffect(() => {
     setHeard('');
     setHint(null);
-  }, [cs?.fen]);
+    setPromoting(null);
+    setConfirmResign(false);
+    setDrawNote(null);
+    setShownPly(null);
+  }, [cs?.fen, cs?.winner]);
 
   // Bring back the king and queen this player named last time.
   const royalsRestored = useRef(false);
@@ -276,10 +303,29 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
     };
   }, [isVsAi, drivesBot, cs?.fen, cs?.turn, cs?.winner, roomId, cs?.botDifficulty, myPlayer.id]);
 
+  /** Plays a move, or in 2v2 puts it to your teammate. */
+  const playMove = async (from: Square, to: Square, promotion?: PromotionPiece) => {
+    if (is2v2Mode) {
+      const attempt = chess.moves({ square: from, verbose: true }).find((m) => m.to === to && m.promotion === promotion);
+      await roomStore.proposeChessMove(roomId, myPlayer.id, from, to, attempt?.san, promotion);
+      audioSFX.playTap();
+    } else {
+      await roomStore.makeChessMove(roomId, myPlayer.id, from, to, promotion);
+      audioSFX.playChoiSuccess();
+    }
+  };
+
+  const promote = async (piece: PromotionPiece) => {
+    if (!promoting || !cs || promoting.fen !== cs.fen) return;
+    setPromoting(null);
+    setSelectedSquare(null);
+    await playMove(promoting.from, promoting.to, piece);
+  };
+
   // Handle Square Selection and Moves
   const handleSquareClick = useCallback(
     async (sq: Square) => {
-      if (cs?.winner || !isMyTurn) return;
+      if (!cs || cs.winner || !isMyTurn) return;
       // A tap always overrules a spoken move that is still counting down.
       setPending(null);
 
@@ -295,23 +341,18 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
       if (selectedSquare && validDestinations.includes(sq)) {
         const from = selectedSquare;
         const to = sq;
-        setSelectedSquare(null);
-
-        if (is2v2Mode) {
-          // In 2v2 consultation mode, clicking a move proposes it to your teammate
-          const moveAttempt = chess.moves({ square: from, verbose: true }).find((m) => m.to === to);
-          await roomStore.proposeChessMove(roomId, myPlayer.id, from, to, moveAttempt?.san, 'q');
-          audioSFX.playTap();
-        } else {
-          // Direct 1v1 / vs AI move
-          await roomStore.makeChessMove(roomId, myPlayer.id, from, to, 'q');
-          audioSFX.playChoiSuccess();
+        if (isPromotion(from, to)) {
+          setPromoting({ from, to, fen: cs.fen });
+          return;
         }
+        setSelectedSquare(null);
+        await playMove(from, to);
       } else {
         setSelectedSquare(null);
       }
     },
-    [cs?.winner, isMyTurn, chess, myColor, selectedSquare, validDestinations, is2v2Mode, roomId, myPlayer.id]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cs?.winner, cs?.fen, isMyTurn, chess, myColor, selectedSquare, validDestinations, is2v2Mode, roomId, myPlayer.id]
   );
 
   // Confirm teammate's proposal in 2v2
@@ -330,10 +371,16 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
 
   const flagReported = useRef(false);
   const handleFlagFall = useCallback(() => {
-    if (flagReported.current || !drivesBot) return;
+    // Either player may report it as well as the host, who might have left. The
+    // server checks the clock itself, and the first report ends the game.
+    if (flagReported.current || (!drivesBot && isSpectator)) return;
     flagReported.current = true;
-    void roomStore.chessTimeout(roomId);
-  }, [drivesBot, roomId]);
+    // A moment's grace, since this phone's clock can run ahead of the server's.
+    setTimeout(async () => {
+      const res = await roomStore.chessTimeout(roomId);
+      if (res?.error) flagReported.current = false;
+    }, drivesBot ? 400 : 1200);
+  }, [drivesBot, isSpectator, roomId]);
 
   // A new position means a new clock, so the guard resets.
   useEffect(() => {
@@ -352,7 +399,37 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
     );
   }
 
-  const boardProps: ChessBoardProps = {
+  const plies = cs.history.length;
+  const ply = cs.winner ? shownPly ?? plies : plies;
+  const lookingBack = ply < plies;
+  const past = lookingBack ? replay(cs.history, ply) : null;
+  const pastMove = past?.history({ verbose: true }).pop();
+
+  const offer = cs.winner ? null : cs.drawOffer ?? null;
+  const offeredToMe = !!offer && !isSpectator && offer !== myColor;
+  const names = { w: whiteName, b: blackName };
+  const result = cs.winner && {
+    title: cs.winner === 'draw' ? "It's a draw" : `${names[cs.winner]} ${(cs.winner === 'w' ? cs.whitePlayers : cs.blackPlayers).length > 1 ? 'win' : 'wins'}!`,
+    reason: cs.winReason === 'Timeout' ? 'The other side ran out of time' : cs.winReason === 'Resignation' ? 'The other side resigned' : cs.winReason ?? '',
+  };
+
+  const offerDraw = async () => {
+    const res = await roomStore.offerChessDraw(roomId);
+    setDrawNote(res?.error ?? null);
+  };
+
+  const boardProps: ChessBoardProps = past
+    ? {
+        fen: past.fen(),
+        myColor,
+        isMyTurn: false,
+        selectedSquare: null,
+        validDestinations: [],
+        lastMove: pastMove ? { from: pastMove.from, to: pastMove.to } : null,
+        onSquareClick: () => {},
+        flipBoard,
+      }
+    : {
     fen: cs.fen,
     myColor,
     isMyTurn,
@@ -368,7 +445,7 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
       numbered: orderTargets(validDestinations, flipBoard),
       called: pending?.to ?? null,
     },
-  };
+      };
 
   return (
     <div className={`flex flex-col items-center w-full max-w-lg mx-auto px-2 select-none ${
@@ -412,11 +489,15 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
           )}
           {cs.winner ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-300 bg-amber-500/20 px-3 py-1 rounded-lg border border-amber-500/30 animate-pulse">
-              <Trophy className="w-3.5 h-3.5" /> {cs.winReason}: {cs.winner === 'w' ? 'WHITE WINS' : cs.winner === 'b' ? 'BLACK WINS' : 'DRAW'}
+              <Trophy className="w-3.5 h-3.5" /> GAME OVER
             </span>
           ) : (
             <span className="text-xs font-bold text-slate-300">
-              Turn: <span className="font-black text-cyan-400">{cs.turn === 'w' ? 'WHITE' : 'BLACK'}</span>
+              {isMyTurn ? (
+                <span className="font-black text-emerald-300">YOUR TURN</span>
+              ) : (
+                <>Turn: <span className="font-black text-cyan-400">{cs.turn === 'w' ? 'WHITE' : 'BLACK'}</span></>
+              )}
             </span>
           )}
         </div>
@@ -497,12 +578,13 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
         )}
 
         {/* Chess Board */}
+        <div className="relative w-full">
         {boardStyle === null ? (
           <div className="w-full max-w-[480px] aspect-[10/9] mx-auto" />
         ) : boardStyle === '3d' && !no3D ? (
           <ChessBoard3D
             {...boardProps}
-            fallen={cs.winner && cs.winner !== 'draw' && /checkmate|resign/i.test(cs.winReason ?? '') ? (cs.winner === 'w' ? 'b' : 'w') : null}
+            fallen={!lookingBack && cs.winner && cs.winner !== 'draw' && /checkmate|resign/i.test(cs.winReason ?? '') ? (cs.winner === 'w' ? 'b' : 'w') : null}
             fast={cs.timeControl === 'bullet_1m' || cs.timeControl === 'blitz_3m'}
             onGiveUp={(reason) =>
               setNo3D(reason === 'slow' ? '3D was running slowly here, so this is the flat board.' : 'This phone could not show the 3D board, so this is the flat one.')
@@ -511,10 +593,39 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
         ) : (
           <ChessBoard {...boardProps} />
         )}
+        {promoting && !cs.winner && (
+          <PromotionPicker color={myColor} canSay={micOn} onPick={(piece) => void promote(piece)} onCancel={() => setPromoting(null)} />
+        )}
+        </div>
         {boardStyle === '3d' && no3D && <p className="text-center text-xs text-slate-400">{no3D}</p>}
       </div>
 
-      {voice?.lastLine && (
+      {offeredToMe && (
+        <div role="alert" className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-400/50 bg-slate-900 p-3">
+          <p className="text-sm font-bold text-white">{names[offer!]} {(offer === 'w' ? cs.whitePlayers : cs.blackPlayers).length > 1 ? 'offer' : 'offers'} a draw</p>
+          <div className="flex shrink-0 gap-2">
+            <button onClick={() => void offerDraw()} className="rounded-lg bg-emerald-400 px-3 py-2 text-xs font-black text-slate-950 active:scale-95">ACCEPT</button>
+            <button onClick={() => void roomStore.declineChessDraw(roomId)} className="rounded-lg border border-white/25 px-3 py-2 text-xs font-black text-white active:scale-95">NO</button>
+          </div>
+        </div>
+      )}
+
+      {result && (
+        <ChessResult
+          title={result.title}
+          reason={result.reason}
+          plies={plies}
+          ply={ply}
+          onPly={(next) => setShownPly(next >= plies ? null : next)}
+          onRematch={
+            drivesBot
+              ? () => void roomStore.startChessMatch(roomId, cs.mode, cs.timeControl, cs.botDifficulty, voice?.nameSet ?? null)
+              : null
+          }
+        />
+      )}
+
+      {!result && voice?.lastLine && (
         <p className="text-sm text-center font-bold text-cyan-200">{voice.lastLine}</p>
       )}
 
@@ -529,15 +640,35 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
         ))}
       </div>
 
+      {drawNote && !cs.winner && <p className="text-center text-xs font-bold text-amber-200">{drawNote}</p>}
+
       {/* Action Footer */}
       {!cs.winner && !isSpectator && (
         <div className="flex items-center justify-between w-full px-2 pt-2">
-          <button
-            onClick={() => roomStore.resignChess(roomId, myPlayer.id)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-bold transition active:scale-95"
-          >
-            <Flag className="w-3.5 h-3.5" /> Resign
-          </button>
+          {confirmResign ? (
+            <div className="flex items-center gap-2 text-sm font-bold text-white">
+              Give up this game?
+              <button onClick={() => void roomStore.resignChess(roomId, myPlayer.id)} className="rounded-lg bg-red-500 px-3 py-2 text-xs font-black text-white active:scale-95">YES, RESIGN</button>
+              <button onClick={() => setConfirmResign(false)} className="rounded-lg border border-white/25 px-3 py-2 text-xs font-black text-white active:scale-95">NO</button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setConfirmResign(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-bold transition active:scale-95"
+              >
+                <Flag className="w-3.5 h-3.5" /> Resign
+              </button>
+              {!isVsAi && !offeredToMe && (
+                <button
+                  onClick={() => void (offer ? roomStore.declineChessDraw(roomId) : offerDraw())}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/20 bg-slate-800 text-slate-100 text-xs font-bold transition active:scale-95"
+                >
+                  <Handshake className="w-3.5 h-3.5" /> {offer ? 'Draw offered. Cancel' : 'Offer draw'}
+                </button>
+              )}
+            </div>
+          )}
           {is2v2Mode && (
             <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 italic">
               <Lightbulb className="w-3.5 h-3.5 shrink-0" /> Tip: Click pieces to propose moves to your teammate!

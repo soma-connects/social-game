@@ -77,6 +77,15 @@ export interface ChessRoomState {
     b?: ChessMoveProposal | null;
   };
   
+  /** The side with a draw offer on the table. */
+  drawOffer?: ChessPieceColor | null;
+  /** How many half-moves had been played when each side last offered. */
+  drawOfferedAt?: Record<ChessPieceColor, number | null>;
+
+  /** How long each move took, in step with `history`. For replays and disputes. */
+  moveTimesMs?: number[];
+  startedAt?: number;
+
   botDifficulty?: BotDifficulty;
   lastMove?: { from: string; to: string; san: string } | null;
 

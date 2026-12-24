@@ -191,7 +191,7 @@ export default function GuessTheVoiceGame({
               <div className="space-y-3 max-w-sm mx-auto">
                 <p className="text-xs text-white/70 leading-relaxed bg-white/5 border border-white/10 rounded-xl px-4 py-3">
                   Your recording is played, disguised, only to the players in this room. It is deleted
-                  when the round ends and is never saved.
+                  when the round ends, or after 10 minutes at most.
                 </p>
                 <button
                   onClick={() => setLocalPhase('recording')}

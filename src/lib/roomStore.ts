@@ -643,6 +643,16 @@ class RoomStoreManager {
     return this.post(roomId, { action: 'chess_clear_proposal', playerId });
   }
 
+  /** Offers a draw, or accepts the one the other side has offered. */
+  public offerChessDraw(roomId: string) {
+    return this.post(roomId, { action: 'chess_offer_draw' });
+  }
+
+  /** Turns down an offer, or takes back your own. */
+  public declineChessDraw(roomId: string) {
+    return this.post(roomId, { action: 'chess_decline_draw' });
+  }
+
   public resignChess(roomId: string, playerId: string) {
     return this.post(roomId, { action: 'chess_resign', playerId });
   }

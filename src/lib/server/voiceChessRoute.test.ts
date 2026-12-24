@@ -72,11 +72,14 @@ async function match(options: Record<string, unknown> = {}) {
   const host: Who = { id: created.body.playerId, token: created.body.token };
   const joined = await call(roomId, { action: 'join', playerName: 'Blessing' });
   const guest: Who = { id: joined.body.playerId, token: joined.body.token };
+  // Colours are drawn by chance; these tests need the host to have White.
+  const luck = vi.spyOn(Math, 'random').mockReturnValue(0);
   const started = await call(
     roomId,
     { action: 'chess_start_match', mode: '1v1', timeControl: 'rapid_10m', voiceNames: 'nigerian', ...options },
     host
   );
+  luck.mockRestore();
   expect(started.status).toBe(200);
   return { roomId, host, guest };
 }

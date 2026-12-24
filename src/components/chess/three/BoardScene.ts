@@ -165,7 +165,11 @@ export class BoardScene {
       this.events.onTurned(false);
     }
     if (!before) this.lay(view.fen);
-    else if (before.fen !== view.fen) this.play(view);
+    else if (before.fallen && !view.fallen) {
+      // Looking back at the game, or a new one: the king gets up.
+      this.finish();
+      this.lay(view.fen);
+    } else if (before.fen !== view.fen) this.play(view);
 
     if (view.fallen && before?.fallen !== view.fallen) this.topple(view.fallen, !!before);
     if (view.selected !== before?.selected || before?.fen !== view.fen) this.raiseSelected();

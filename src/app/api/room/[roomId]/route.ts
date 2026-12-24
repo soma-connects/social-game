@@ -12,6 +12,7 @@ import {
 } from '@/lib/types';
 import { Chess } from 'chess.js';
 import { ChessRoomState, ChessTimeControl, BotDifficulty, ChessPieceColor } from '@/lib/chess/chessTypes';
+import { currentGame, drawReason, endGame, firstHasWhite, flagIfOutOfTime, offerDraw, sideOf, timeLeft } from '@/lib/chess/chessRules';
 import { dealInFriends, isVoiceNameSet, moveVoiceNames, renamePiece, startingVoiceState } from '@/lib/chess/voiceChess';
 import { LudoRoomState, LudoColor, LudoPlayer, LudoToken } from '@/lib/ludo/ludoTypes';
 import {
@@ -4540,11 +4541,17 @@ async function applyAction(
       else if (timeControl === 'rapid_10m') { baseTimeMs = 600_000; incMs = 5_000; }
       else if (timeControl === 'casual') { baseTimeMs = 86_400_000; incMs = 0; } // 24h
 
+      // The last match is still here after a return to the lobby, which is how
+      // a rematch knows to swap. Against the computer, people always have White.
+      const half = seatsNeeded / 2;
+      const ids = room.players.map((p) => p.id);
+      const firstIsWhite = mode === 'vs_ai' || firstHasWhite(ids.slice(0, half), ids.slice(half, seatsNeeded), room.chessState);
+
       // Voice Chess has one caller per side, so it is not offered in 2v2.
       let voice = mode !== '2v2' && isVoiceNameSet(body.voiceNames) ? startingVoiceState(body.voiceNames) : null;
       if (voice?.nameSet === 'friends') {
-        const [white, second] = room.players;
-        const black = mode === '1v1' ? second : null;
+        const [first, second] = room.players;
+        const [white, black] = mode !== '1v1' ? [first, null] : firstIsWhite ? [first, second] : [second, first];
         voice = dealInFriends(
           voice,
           { w: white?.name ?? null, b: black?.name ?? null },
@@ -4561,23 +4568,14 @@ async function applyAction(
         const human = room.players[0] || makePlayer('Player', 0, true);
         whitePlayers.push({ playerId: human.id, name: human.name, avatar: human.avatar?.faceUrl, color: 'w', teamSlot: 1 });
         blackPlayers.push({ playerId: 'bot_ai', name: `Deep Star (${botDifficulty.toUpperCase()})`, avatar: '/avatars/robot_face.jpg', color: 'b', teamSlot: 1, isAi: true });
-      } else if (mode === '1v1') {
-        const p1 = room.players[0];
-        const p2 = room.players[1] || { id: 'p2_temp', name: 'Opponent' };
-        if (p1) whitePlayers.push({ playerId: p1.id, name: p1.name, avatar: p1.avatar?.faceUrl, color: 'w', teamSlot: 1 });
-        if (p2) blackPlayers.push({ playerId: p2.id, name: p2.name, avatar: (p2 as any).avatar?.faceUrl, color: 'b', teamSlot: 1 });
-        for (let i = 2; i < room.players.length; i++) spectators.push(room.players[i].id);
-      } else if (mode === '2v2') {
-        // 2v2 consultation mode
-        const p1 = room.players[0];
-        const p2 = room.players[1];
-        const p3 = room.players[2];
-        const p4 = room.players[3];
-        if (p1) whitePlayers.push({ playerId: p1.id, name: p1.name, avatar: p1.avatar?.faceUrl, color: 'w', teamSlot: 1 });
-        if (p2) whitePlayers.push({ playerId: p2.id, name: p2.name, avatar: p2.avatar?.faceUrl, color: 'w', teamSlot: 2 });
-        if (p3) blackPlayers.push({ playerId: p3.id, name: p3.name, avatar: p3.avatar?.faceUrl, color: 'b', teamSlot: 1 });
-        if (p4) blackPlayers.push({ playerId: p4.id, name: p4.name, avatar: p4.avatar?.faceUrl, color: 'b', teamSlot: 2 });
-        for (let i = 4; i < room.players.length; i++) spectators.push(room.players[i].id);
+      } else {
+        const seat = (p: Player, color: ChessPieceColor, teamSlot: 1 | 2) =>
+          (color === 'w' ? whitePlayers : blackPlayers).push({ playerId: p.id, name: p.name, avatar: p.avatar?.faceUrl, color, teamSlot });
+        room.players.slice(0, seatsNeeded).forEach((p, i) => {
+          const isFirstSide = i < half;
+          seat(p, isFirstSide === firstIsWhite ? 'w' : 'b', i % half === 0 ? 1 : 2);
+        });
+        for (const p of room.players.slice(seatsNeeded)) spectators.push(p.id);
       }
 
       seatLatecomers(room);
@@ -4608,12 +4606,17 @@ async function applyAction(
           isRunning: timeControl !== 'casual' && !voice,
         },
         proposals: { w: null, b: null },
+        drawOffer: null,
+        drawOfferedAt: { w: null, b: null },
+        moveTimesMs: [],
+        startedAt: Date.now(),
         botDifficulty,
         lastMove: null,
         voice,
       };
 
       pushEvent(room, `♟️ Chess Match started! Mode: ${mode.toUpperCase()}`, 'system');
+      if (mode !== 'vs_ai') pushEvent(room, `⚪ ${whitePlayers.map((p) => p.name).join(' & ')} drew White and moves first`, 'system');
       return NextResponse.json({ room: await writeRoom(room) });
     }
 
@@ -4624,7 +4627,8 @@ async function applyAction(
 
       const { from, to, promotion } = body;
       const cs = room.chessState;
-      const chess = new Chess(cs.fen);
+      if (cs.winner) return NextResponse.json({ error: 'The game is over' }, { status: 409 });
+      const chess = currentGame(cs);
 
       // Verify the caller is on the side to move.
       //
@@ -4647,9 +4651,17 @@ async function applyAction(
           return NextResponse.json({ error: 'Illegal move' }, { status: 400 });
         }
 
-        // Update Clock
+        // Too late: the clock decides, not whoever notices it. Without this a
+        // player at 0:00 could still move, and was given the increment for it.
         const now = Date.now();
+        if (flagIfOutOfTime(cs, now)) {
+          pushEvent(room, `⏰ ${move.color === 'w' ? 'White' : 'Black'} ran out of time.`, 'system');
+          return NextResponse.json({ room: await writeRoom(room) });
+        }
+
+        // Update Clock
         const elapsed = now - cs.clocks.lastTickTimestamp;
+        cs.moveTimesMs = [...(cs.moveTimesMs ?? []), Math.max(0, elapsed)];
         if (cs.clocks.isRunning) {
           if (cs.turn === 'w') {
             cs.clocks.whiteTimeMs = Math.max(0, cs.clocks.whiteTimeMs - elapsed + cs.clocks.incrementMs);
@@ -4671,7 +4683,8 @@ async function applyAction(
         cs.turn = chess.turn();
         cs.isCheck = chess.inCheck();
         cs.isCheckmate = chess.isCheckmate();
-        cs.isDraw = chess.isDraw();
+        // Playing on is how an offer is turned down.
+        if (cs.drawOffer && cs.drawOffer !== move.color) cs.drawOffer = null;
         cs.isStalemate = chess.isStalemate();
         cs.lastMove = { from: move.from, to: move.to, san: move.san };
 
@@ -4679,16 +4692,13 @@ async function applyAction(
         if (move.color === 'w') cs.proposals.w = null;
         else cs.proposals.b = null;
 
+        const drawn = drawReason(chess);
         if (cs.isCheckmate) {
-          cs.winner = move.color;
-          cs.winReason = 'Checkmate';
-          cs.clocks.isRunning = false;
+          endGame(cs, move.color, 'Checkmate');
           pushEvent(room, `👑 Checkmate! ${move.color === 'w' ? 'White' : 'Black'} wins!`, 'system');
-        } else if (cs.isDraw || cs.isStalemate) {
-          cs.winner = 'draw';
-          cs.winReason = cs.isStalemate ? 'Stalemate' : 'Draw';
-          cs.clocks.isRunning = false;
-          pushEvent(room, `🤝 Game drawn (${cs.winReason})`, 'system');
+        } else if (drawn) {
+          endGame(cs, 'draw', drawn);
+          pushEvent(room, `🤝 Game drawn (${drawn})`, 'system');
         } else if (cs.isCheck) {
           pushEvent(room, `⚔️ ${move.san} - Check!`, 'system');
         }
@@ -4731,8 +4741,9 @@ async function applyAction(
         return NextResponse.json({ error: '2v2 consultation mode required' }, { status: 400 });
       }
       const { from, to, promotion, san } = body;
-      const callerId = body.playerId;
+      const callerId = body.callerId;
       const cs = room.chessState;
+      if (cs.winner) return NextResponse.json({ error: 'The game is over' }, { status: 409 });
       const player = room.players.find((p) => p.id === callerId);
 
       const isWhite = cs.whitePlayers.some((p) => p.playerId === callerId);
@@ -4761,16 +4772,14 @@ async function applyAction(
     case 'chess_resign': {
       if (!room.chessState) return NextResponse.json({ error: 'No chess game active' }, { status: 400 });
       const cs = room.chessState;
-      const callerId = body.playerId;
-      const isWhite = cs.whitePlayers.some((p) => p.playerId === callerId);
-      const isBlack = cs.blackPlayers.some((p) => p.playerId === callerId);
+      // callerId comes from the token. body.playerId is whatever was sent, and
+      // trusting it let anybody in the room resign for somebody else.
+      const side = sideOf(cs, body.callerId);
+      if (!side) return NextResponse.json({ error: 'Only players can resign' }, { status: 403 });
+      if (cs.winner) return NextResponse.json({ room, alreadyOver: true });
 
-      if (!isWhite && !isBlack) return NextResponse.json({ error: 'Only players can resign' }, { status: 403 });
-
-      cs.winner = isWhite ? 'b' : 'w';
-      cs.winReason = 'Resignation';
-      cs.clocks.isRunning = false;
-      pushEvent(room, `🏳️ ${isWhite ? 'White' : 'Black'} resigned.`, 'system');
+      endGame(cs, side === 'w' ? 'b' : 'w', 'Resignation');
+      pushEvent(room, `🏳️ ${side === 'w' ? 'White' : 'Black'} resigned.`, 'system');
 
       return NextResponse.json({ room: await writeRoom(room) });
     }
@@ -4791,22 +4800,36 @@ async function applyAction(
         return NextResponse.json({ error: 'The clock is not running' }, { status: 409 });
       }
 
-      const elapsed = Date.now() - cs.clocks.lastTickTimestamp;
-      const remaining =
-        cs.turn === 'w' ? cs.clocks.whiteTimeMs - elapsed : cs.clocks.blackTimeMs - elapsed;
-
-      if (remaining > 0) {
-        return NextResponse.json({ error: 'That side still has time', remaining }, { status: 409 });
+      const now = Date.now();
+      if (!flagIfOutOfTime(cs, now)) {
+        return NextResponse.json({ error: 'That side still has time', remaining: timeLeft(cs, now) }, { status: 409 });
       }
-
-      if (cs.turn === 'w') cs.clocks.whiteTimeMs = 0;
-      else cs.clocks.blackTimeMs = 0;
-
-      cs.winner = cs.turn === 'w' ? 'b' : 'w';
-      cs.winReason = 'Timeout';
-      cs.clocks.isRunning = false;
       pushEvent(room, `⏰ ${cs.turn === 'w' ? 'White' : 'Black'} ran out of time.`, 'system');
 
+      return NextResponse.json({ room: await writeRoom(room) });
+    }
+
+    /** Offers a draw, or accepts the other side's. */
+    case 'chess_offer_draw': {
+      const cs = room.chessState;
+      if (!cs) return NextResponse.json({ error: 'No chess game active' }, { status: 400 });
+      const side = sideOf(cs, body.callerId);
+      if (!side) return NextResponse.json({ error: 'Only players can offer a draw' }, { status: 403 });
+      if (flagIfOutOfTime(cs, Date.now())) return NextResponse.json({ room: await writeRoom(room) });
+
+      const outcome = offerDraw(cs, side);
+      if ('error' in outcome) return NextResponse.json({ error: outcome.error }, { status: 409 });
+      pushEvent(room, outcome.result === 'agreed' ? '🤝 Draw agreed' : `🤝 ${side === 'w' ? 'White' : 'Black'} offers a draw`, 'system');
+      return NextResponse.json({ room: await writeRoom(room) });
+    }
+
+    /** Turns down the other side's draw offer, or takes back your own. */
+    case 'chess_decline_draw': {
+      const cs = room.chessState;
+      if (!cs) return NextResponse.json({ error: 'No chess game active' }, { status: 400 });
+      if (!sideOf(cs, body.callerId)) return NextResponse.json({ error: 'Only players can answer a draw offer' }, { status: 403 });
+      if (!cs.drawOffer) return NextResponse.json({ room });
+      cs.drawOffer = null;
       return NextResponse.json({ room: await writeRoom(room) });
     }
 

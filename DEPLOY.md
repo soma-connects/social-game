@@ -95,7 +95,9 @@ fails to connect.
 
 - **Setup.** Connect an Upstash Redis database to the project (Vercel → Storage).
   That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. The
-  `UPSTASH_REDIS_REST_URL` / `_TOKEN` names work too.
+  `UPSTASH_REDIS_REST_URL` / `_TOKEN` names work too, and so do the live
+  project's own: `SOCIAL_GAME_STORAGE_REDIS_KV_REST_API_URL` / `_TOKEN`, which
+  are tried first.
 - **Without it** the app uses process memory: right for local development, wrong
   for more than one instance. On Vercel it logs a `[call-state]` error.
 - **Check it** at `/api/health`: `voiceRelay` should read `"store": "redis"`,

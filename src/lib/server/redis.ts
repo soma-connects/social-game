@@ -4,6 +4,10 @@
 // database made directly on upstash.com calls the same two values
 // UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN. Either pair works.
 //
+// The live database was connected in Vercel with a name of its own, which goes
+// in front of both. It is looked for first, because the plain names can still
+// be there from the archived database it replaced, and that one is gone.
+//
 // Every command in a pipeline is billed separately (so is every call inside a
 // Lua script), so batching here saves round trips, not quota.
 
@@ -22,9 +26,19 @@ const TIMEOUT_MS = 4000;
 
 // Read per call rather than at module load, so a test can switch it on and off.
 function credentials(): { url: string; token: string } | null {
-  const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim();
-  const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
-  return url && token ? { url: url.replace(/\/+$/, ''), token } : null;
+  const env = process.env;
+  // Kept as pairs: one database's address with another's token opens neither.
+  const pairs = [
+    [env.SOCIAL_GAME_STORAGE_REDIS_KV_REST_API_URL, env.SOCIAL_GAME_STORAGE_REDIS_KV_REST_API_TOKEN],
+    [env.KV_REST_API_URL, env.KV_REST_API_TOKEN],
+    [env.UPSTASH_REDIS_REST_URL, env.UPSTASH_REDIS_REST_TOKEN],
+  ];
+  for (const [rawUrl, rawToken] of pairs) {
+    const url = rawUrl?.trim();
+    const token = rawToken?.trim();
+    if (url && token) return { url: url.replace(/\/+$/, ''), token };
+  }
+  return null;
 }
 
 export function redisConfigured(): boolean {

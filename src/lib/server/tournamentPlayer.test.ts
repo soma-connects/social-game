@@ -14,6 +14,7 @@ vi.mock('firebase-admin/auth', () => ({
   }),
 }));
 vi.mock('firebase-admin/firestore', () => ({
+  FieldValue: {},
   getFirestore: () => ({
     settings: () => {},
     collection: (name: string) => ({

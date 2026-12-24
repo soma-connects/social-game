@@ -39,6 +39,7 @@ export async function saveTournamentPlayer(uid: string, name: string): Promise<T
   const now = Date.now();
   const existing = await readTournamentPlayer(uid);
   const player: TournamentPlayer = { uid, name, createdAt: existing?.createdAt ?? now, updatedAt: now };
-  await players().doc(uid).set(player);
+  // Merged, so a new name does not cost anybody their trophies.
+  await players().doc(uid).set(player, { merge: true });
   return player;
 }

@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { ChessPieceColor, ChessRoomState } from './chessTypes';
+import type { ChessPieceColor, ChessRoomState, ChessTimeControl } from './chessTypes';
 
 /**
  * The rules around the moves: how a game is remembered, and how it ends.
@@ -54,6 +54,16 @@ export function endGame(cs: ChessRoomState, winner: ChessPieceColor | 'draw', re
   cs.drawOffer = null;
   cs.proposals = { w: null, b: null };
 }
+
+/** What each time control gives a player, and adds for every move. Casual is a day, which never runs. */
+const CLOCKS: Record<ChessTimeControl, { baseMs: number; incrementMs: number }> = {
+  bullet_1m: { baseMs: 60_000, incrementMs: 0 },
+  blitz_3m: { baseMs: 180_000, incrementMs: 2_000 },
+  blitz_5m: { baseMs: 300_000, incrementMs: 3_000 },
+  rapid_10m: { baseMs: 600_000, incrementMs: 5_000 },
+  casual: { baseMs: 86_400_000, incrementMs: 0 },
+};
+export const startingClock = (control: ChessTimeControl) => CLOCKS[control] ?? CLOCKS.blitz_5m;
 
 /** Time left for the side to move. Infinite while the clock is stopped. */
 export function timeLeft(cs: ChessRoomState, now: number): number {

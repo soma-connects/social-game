@@ -12,7 +12,7 @@ import {
 } from '@/lib/types';
 import { Chess } from 'chess.js';
 import { ChessRoomState, ChessTimeControl, BotDifficulty, ChessPieceColor } from '@/lib/chess/chessTypes';
-import { currentGame, drawReason, endGame, firstHasWhite, flagIfOutOfTime, offerDraw, sideOf, timeLeft } from '@/lib/chess/chessRules';
+import { currentGame, drawReason, endGame, firstHasWhite, flagIfOutOfTime, offerDraw, sideOf, startingClock, timeLeft } from '@/lib/chess/chessRules';
 import { dealInFriends, isVoiceNameSet, moveVoiceNames, renamePiece, startingVoiceState } from '@/lib/chess/voiceChess';
 import { LudoRoomState, LudoColor, LudoPlayer, LudoToken } from '@/lib/ludo/ludoTypes';
 import {
@@ -640,6 +640,24 @@ function syncActiveToRollOrder(room: RoomState): void {
 
 /** Actions any visitor may send, because they are how you get a token at all. */
 const UNAUTHENTICATED_ACTIONS = new Set(['create', 'join']);
+
+/**
+ * All that can be done in a tournament match: play it, and be there.
+ *
+ * A list of what is allowed rather than of what is not, so an action added for
+ * party rooms later cannot become a way to spoil a match.
+ */
+const TOURNAMENT_MATCH_ACTIONS = new Set([
+  'heartbeat',
+  'mark_away',
+  'set_mic_opt_in',
+  'chess_make_move',
+  'chess_name_piece',
+  'chess_offer_draw',
+  'chess_decline_draw',
+  'chess_resign',
+  'chess_timeout',
+]);
 
 /** Actions only the host may send. */
 const HOST_ONLY_ACTIONS = new Set([
@@ -2112,7 +2130,7 @@ export async function POST(request: Request, { params }: { params: { roomId: str
     return NextResponse.json({ error: 'Malformed request body' }, { status: 400 });
   }
 
-  const { action } = body;
+  let { action } = body;
 
   if (action === 'create') {
     const existing = await readRoom(roomId);
@@ -2176,6 +2194,16 @@ export async function POST(request: Request, { params }: { params: { roomId: str
       body.voterId = callerId;
       body.requesterId = callerId;
       body.callerId = callerId;
+    }
+
+    if (room.tournament) {
+      // Leaving a tournament match does not empty the seat: the clock runs on,
+      // and they can come back to it.
+      if (action === 'leave_room') action = 'mark_away';
+      if (!TOURNAMENT_MATCH_ACTIONS.has(action)) {
+        const error = action === 'join' ? 'This is a tournament match. You can watch it live.' : 'That is not allowed in a tournament match';
+        return refusal(roomId, action, NextResponse.json({ error }, { status: 403 }));
+      }
     }
 
     try {
@@ -4533,13 +4561,7 @@ async function applyAction(
         );
       }
 
-      let baseTimeMs = 300_000;
-      let incMs = 0;
-      if (timeControl === 'bullet_1m') { baseTimeMs = 60_000; incMs = 0; }
-      else if (timeControl === 'blitz_3m') { baseTimeMs = 180_000; incMs = 2_000; }
-      else if (timeControl === 'blitz_5m') { baseTimeMs = 300_000; incMs = 3_000; }
-      else if (timeControl === 'rapid_10m') { baseTimeMs = 600_000; incMs = 5_000; }
-      else if (timeControl === 'casual') { baseTimeMs = 86_400_000; incMs = 0; } // 24h
+      const { baseMs: baseTimeMs, incrementMs: incMs } = startingClock(timeControl);
 
       // The last match is still here after a return to the lobby, which is how
       // a rematch knows to swap. Against the computer, people always have White.
@@ -4660,8 +4682,9 @@ async function applyAction(
         }
 
         // Update Clock
-        const elapsed = now - cs.clocks.lastTickTimestamp;
-        cs.moveTimesMs = [...(cs.moveTimesMs ?? []), Math.max(0, elapsed)];
+        // A tournament game starts a few seconds in the future, to let both sit down.
+        const elapsed = Math.max(0, now - cs.clocks.lastTickTimestamp);
+        cs.moveTimesMs = [...(cs.moveTimesMs ?? []), elapsed];
         if (cs.clocks.isRunning) {
           if (cs.turn === 'w') {
             cs.clocks.whiteTimeMs = Math.max(0, cs.clocks.whiteTimeMs - elapsed + cs.clocks.incrementMs);

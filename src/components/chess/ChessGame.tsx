@@ -616,6 +616,7 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
           reason={result.reason}
           plies={plies}
           ply={ply}
+          tournamentId={room.tournament?.id}
           onPly={(next) => setShownPly(next >= plies ? null : next)}
           onRematch={
             drivesBot

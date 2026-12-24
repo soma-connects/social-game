@@ -830,6 +830,8 @@ export type RoomState = {
   guessTheVoiceState?: GuessTheVoiceState | null;
   /** Chess room state. */
   chessState?: import('./chess/chessTypes').ChessRoomState | null;
+  /** Set on a room the server made for a tournament match. */
+  tournament?: { id: string; name: string; matchId: string; game: number } | null;
   /** Ludo room state. */
   ludoState?: import('./ludo/ludoTypes').LudoRoomState | null;
   /** AI Master game state. */

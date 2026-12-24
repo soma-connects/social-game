@@ -84,7 +84,12 @@ export default function WatchPage() {
       )}
 
       <footer className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-3 text-sm font-bold">
-        {room && room.players.length < MAX_PLAYERS && (
+        {room?.tournament && (
+          <Link href={`/tournament/${room.tournament.id}`} className="text-cyan-200 underline">
+            See the whole tournament
+          </Link>
+        )}
+        {room && !room.tournament && room.players.length < MAX_PLAYERS && (
           <Link href={`/game/${roomId}`} className="text-cyan-200 underline">
             Join this room to play
           </Link>

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, RotateCcw } from 'lucide-react';
 
 /** Who won, why, and the game to look back through. */
@@ -11,6 +12,7 @@ export default function ChessResult({
   ply,
   onPly,
   onRematch,
+  tournamentId,
 }: {
   title: string;
   reason: string;
@@ -21,6 +23,8 @@ export default function ChessResult({
   onPly: (ply: number) => void;
   /** Only the host can start one. */
   onRematch: (() => void) | null;
+  /** Set in a tournament, where the bracket decides what comes next. */
+  tournamentId?: string;
 }) {
   const step = (label: string, to: number, icon: React.ReactNode) => (
     <button
@@ -47,7 +51,11 @@ export default function ChessResult({
           {step('Final position', plies, <ChevronsRight className="h-5 w-5" />)}
         </div>
       )}
-      {onRematch ? (
+      {tournamentId ? (
+        <Link href={`/tournament/${tournamentId}`} className="inline-block rounded-xl bg-partyYellow px-5 py-3 text-sm font-black text-slate-950 active:scale-95">
+          BACK TO THE TOURNAMENT
+        </Link>
+      ) : onRematch ? (
         <button onClick={onRematch} className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-5 py-2.5 text-sm font-black text-slate-950 active:scale-95">
           <RotateCcw className="h-4 w-4" /> PLAY AGAIN
         </button>

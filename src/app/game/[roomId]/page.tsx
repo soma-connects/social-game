@@ -369,9 +369,9 @@ export default function GameRoomPage() {
             </div>
           )}
 
-          {isFull ? (
+          {isFull || room.tournament ? (
             <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/50 text-sm text-amber-200">
-              This room is full ({MAX_PLAYERS} players), but you can still watch the game live.
+              {room.tournament ? 'This is a tournament match.' : `This room is full (${MAX_PLAYERS} players).`} You can still watch the game live.
               <button
                 onClick={() => router.push(`/watch/${roomId}`)}
                 className="mt-3 w-full rounded-xl bg-partyYellow py-3 text-base font-black text-partyDark active:scale-95"

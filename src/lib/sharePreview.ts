@@ -48,3 +48,9 @@ export function watchPreview(roomId: string): Metadata {
   if (!/^[A-Z0-9-]{3,12}$/.test(code)) return homePreview;
   return preview('Watch our Voice Party game live', 'Tap to watch it as it happens. No sign-in and no download.', `/watch/${code}`);
 }
+
+export function tournamentPreview(id: string): Metadata {
+  const code = id.toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) return homePreview;
+  return preview('Chess tournament on Voice Party', 'Tap to join or watch it live. Free to enter, no download.', `/tournament/${code}`);
+}

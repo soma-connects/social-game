@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Mic, Play, Users, Sparkles, MessageCircle, Share2, Globe, Zap } from 'lucide-react';
+import { Mic, Play, Users, Sparkles, MessageCircle, Share2, Globe, Zap, Trophy, ChevronRight } from 'lucide-react';
 import { roomStore } from '@/lib/roomStore';
 import { audioSFX } from '@/lib/audioFeedback';
 import { AVATARS } from '@/lib/gameContent';
@@ -203,6 +204,18 @@ export default function HomePage() {
             </p>
           )}
         </div>
+
+        <Link
+          href="/tournament"
+          className="mx-auto flex w-full max-w-xl items-center gap-4 rounded-3xl border border-partyYellow/50 bg-slate-900/90 p-5 text-left shadow-2xl transition active:scale-[0.98] hover:border-partyYellow"
+        >
+          <Trophy className="h-10 w-10 shrink-0 text-partyYellow" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-black text-white">Chess Tournament</span>
+            <span className="block text-sm text-gray-300">Free to enter, for up to 8 players. Win the trophy.</span>
+          </span>
+          <ChevronRight className="h-6 w-6 shrink-0 text-partyYellow" />
+        </Link>
 
         <PublicRoomBrowser onJoin={handleJoinPublicRoom} busy={busy} />
 

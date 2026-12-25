@@ -18,7 +18,7 @@ test.describe('board game realtime UI', () => {
       await host.waitForURL(/\/game\/NJA-[A-Z0-9]+/);
 
       const roomUrl = host.url();
-      await expect(host.getByText(/THE LOUNGING AREA \(1\/6 PLAYERS\)/)).toBeVisible();
+      await expect(host.getByRole('button', { name: /, 1 here\. Open the room/ })).toBeVisible();
 
       await guest.goto(roomUrl, { waitUntil: 'domcontentloaded' });
       await guest.locator('input[placeholder="e.g. Sisi Vibe, Sharp Guy…"]').fill(`QA Guest ${Date.now()}`);
@@ -26,9 +26,10 @@ test.describe('board game realtime UI', () => {
 
       // The first assertion is the realtime contract: the host's Firestore
       // snapshot must reflect a player joining from a different browser.
-      await expect(host.getByText(/THE LOUNGING AREA \(2\/6 PLAYERS\)/)).toBeVisible();
-      await expect(guest.getByText(/THE LOUNGING AREA \(2\/6 PLAYERS\)/)).toBeVisible();
+      await expect(host.getByRole('button', { name: /, 2 here\. Open the room/ })).toBeVisible();
+      await expect(guest.getByRole('button', { name: /, 2 here\. Open the room/ })).toBeVisible();
 
+      await host.getByRole('button', { name: 'Play', exact: true }).click();
       await host.getByRole('button', { name: 'LAUNCH MATCH NOW' }).click();
 
       // The match opens on a live qualifying round. Both clients should leave

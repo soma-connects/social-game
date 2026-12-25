@@ -4,7 +4,7 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { Mic, MicOff, PhoneCall, PhoneOff, Loader2, AlertTriangle, Volume2, VolumeX } from 'lucide-react';
 import { Player } from '@/lib/types';
 import { voiceChat, VoiceState } from '@/lib/voiceChat';
-import { joinVoiceCall, toggleVoiceMute } from '@/lib/voiceCallActions';
+import { joinVoiceCall, nobodyHearsMe, toggleVoiceMute } from '@/lib/voiceCallActions';
 import { isMuted, safetyServerVersion, safetyVersion, shouldSilence, subscribeSafety } from '@/lib/safety';
 import AvatarIllustration from './AvatarIllustration';
 import PlayerSafetyMenu from './PlayerSafetyMenu';
@@ -157,19 +157,7 @@ export default function VoiceCallBar({
     state.peers.filter((p) => p.connection === 'connected').map((p) => p.playerId)
   );
 
-  // Connected, unmuted, and still not a single byte leaving this device for
-  // anyone. That combination cannot be explained by "still connecting" or
-  // "muted" — both of those already have their own banners — so once every
-  // connected peer has actually been measured, it is safe to say so plainly
-  // instead of leaving a player to guess why the room cannot hear them.
-  const connectedPeers = state.peers.filter((p) => p.connection === 'connected');
-  const measuredPeers = connectedPeers.filter((p) => p.sendingAudio !== undefined);
-  const notReachingAnyone =
-    isLive &&
-    !state.muted &&
-    connectedPeers.length > 0 &&
-    measuredPeers.length === connectedPeers.length &&
-    measuredPeers.every((p) => !p.sendingAudio);
+  const notReachingAnyone = nobodyHearsMe(state);
 
   const safetyMenu = safetyTarget && (
     <PlayerSafetyMenu player={safetyTarget} roomId={roomId} onClose={() => setSafetyTarget(null)} />

@@ -44,6 +44,18 @@ export function toggleVoiceMute(options: {
   return nowMuted;
 }
 
+/**
+ * Connected, unmuted, and still not a single byte leaving this device for
+ * anyone. "Still connecting" and "muted" cannot explain that, so once every
+ * connected peer has been measured it is safe to say so plainly.
+ */
+export function nobodyHearsMe(state: VoiceState): boolean {
+  const connected = state.peers.filter((p) => p.connection === 'connected');
+  return (
+    state.status === 'live' && !state.muted && connected.length > 0 && connected.every((p) => p.sendingAudio === false)
+  );
+}
+
 /** The call's live state, for any component that shows it. */
 export function useVoiceState(): VoiceState {
   const [state, setState] = useState<VoiceState>(() => voiceChat.getState());

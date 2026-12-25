@@ -12,6 +12,7 @@ import { micStream, MicError } from './micStream';
 import { roomStore } from './roomStore';
 import { appCheckHeaders } from './firebase/client';
 import { CONNECTING_POLL_MS, nextPollDelay } from './voicePoll';
+import { TALKING_GAP_MS, TALKING_LEVEL, receivedLevel } from './receivedLevel';
 
 /** Gives up on a signalling request, so one stuck request cannot stall the call. */
 const SIGNAL_TIMEOUT_MS = 8000;
@@ -106,6 +107,8 @@ interface Peer {
   stream: MediaStream | null;
   analyser: AnalyserNode | null;
   speaking: boolean;
+  /** When this peer was last loud enough to be talking, where there is no analyser. */
+  heardAt?: number;
   /** Candidates that arrived before the remote description was set. */
   pendingCandidates: { candidate: RTCIceCandidateInit; session?: string }[];
   remoteDescriptionSet: boolean;
@@ -1501,8 +1504,12 @@ class VoiceChatManager {
       return sum / buffer.length;
     };
 
+    let checkedAt = 0;
     const tick = () => {
       let changed = false;
+      const now = performance.now();
+      const checkReceived = now - checkedAt > 100;
+      if (checkReceived) checkedAt = now;
 
       if (this.localAnalyser) {
         const speaking = !micStream.isMuted() && average(this.localAnalyser) > SPEAKING_THRESHOLD;
@@ -1513,8 +1520,13 @@ class VoiceChatManager {
       }
 
       this.peers.forEach((peer) => {
-        if (!peer.analyser) return;
-        const speaking = average(peer.analyser) > SPEAKING_THRESHOLD;
+        // Phones have no analyser on the incoming sound (see where it is
+        // attached), so there the connection itself is asked how loud it is.
+        if (!peer.analyser && !checkReceived) return;
+        if (!peer.analyser && receivedLevel(peer.pc) > TALKING_LEVEL) peer.heardAt = now;
+        const speaking = peer.analyser
+          ? average(peer.analyser) > SPEAKING_THRESHOLD
+          : now - (peer.heardAt ?? -Infinity) < TALKING_GAP_MS;
         if (speaking !== peer.speaking) {
           peer.speaking = speaking;
           changed = true;

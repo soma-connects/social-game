@@ -93,6 +93,7 @@ export default function GameRoomPage() {
   const [snapshot, setSnapshot] = useState<RoomSnapshot>({ room: null, status: 'connecting', error: null });
   const [showTrapPicker, setShowTrapPicker] = useState(false);
   const [showMobilePlayers, setShowMobilePlayers] = useState(false);
+  const [showRoomSheet, setShowRoomSheet] = useState(false);
   /** Mute/report target opened from the phone roster, the only player list a phone has. */
   const [rosterSafetyTarget, setRosterSafetyTarget] = useState<Player | null>(null);
   const [showMobileFeed, setShowMobileFeed] = useState(false);
@@ -462,7 +463,9 @@ export default function GameRoomPage() {
    * row. Unlike the roadmap these still scroll, for phones too short to fit.
    */
   const isFullScreenMatch = room.phase === 'chess_match' || room.phase === 'ludo_match';
-  const hideOnPhone = isImmersiveBoard || isFullScreenMatch ? 'hidden lg:block' : '';
+  const inLobby = room.phase === 'lobby';
+  /** The arcade fills every screen and has its own way to the call, the menu and the players. */
+  const hideOnPhone = inLobby ? 'hidden' : isImmersiveBoard || isFullScreenMatch ? 'hidden lg:block' : '';
   const openMenu = () => {
     // Both can be switched from elsewhere, so read them as the menu opens.
     setBoardMicMuted(speechEngine.getIsMicMuted());
@@ -477,6 +480,9 @@ export default function GameRoomPage() {
 
   const handleSelectMode = async (mode: GameModeId, options?: ModeLaunchOptions) => {
     if (mode === 'board') {
+      // The server starts whichever of the two the room is set to, so a room
+      // with its crews drawn would get a Team Battle instead of the board.
+      if (room.roomType === 'team_battle' && (await roomStore.setTeamMode(roomId, false)).error) return;
       handleStartMatch();
     } else if (mode === 'chess') {
       audioSFX.playChoiSuccess();
@@ -584,7 +590,9 @@ export default function GameRoomPage() {
   return (
     <div className={isImmersiveBoard
       ? 'relative flex h-[100dvh] min-h-[100dvh] flex-col overflow-hidden bg-partyDark text-white lg:min-h-screen lg:h-auto lg:overflow-visible'
-      : 'min-h-screen flex flex-col bg-partyDark text-white'}>
+      : inLobby
+        ? 'flex h-[100dvh] flex-col overflow-hidden bg-partyDark text-white'
+        : 'min-h-screen flex flex-col bg-partyDark text-white'}>
       <div className={hideOnPhone}>
         <GameHeader
           roomId={roomId}
@@ -607,10 +615,12 @@ export default function GameRoomPage() {
 
       <div className={isImmersiveBoard
         ? 'mx-auto flex h-full min-h-0 w-full flex-1 flex-col gap-0 overflow-hidden p-0 lg:h-auto lg:min-h-0 lg:max-w-[1700px] lg:flex-row lg:gap-6 lg:p-6 lg:overflow-visible'
-        : `max-w-[1700px] mx-auto w-full flex flex-col lg:flex-row lg:gap-5 xl:gap-6 flex-1 lg:p-6 ${
+        : inLobby
+          ? 'flex min-h-0 w-full flex-1'
+          : `max-w-[1700px] mx-auto w-full flex flex-col lg:flex-row lg:gap-5 xl:gap-6 flex-1 lg:p-6 ${
             isFullScreenMatch ? 'p-2 gap-0' : `p-4 sm:p-6 gap-5 ${inGameOrMode ? 'pb-20' : ''}`
           }`}>
-        <div className={isImmersiveBoard ? 'hidden lg:block' : ''}>
+        <div className={inLobby ? 'hidden' : isImmersiveBoard ? 'hidden lg:block' : ''}>
           <LeftSidebar
             roomId={roomId}
             players={room.players}
@@ -626,7 +636,9 @@ export default function GameRoomPage() {
 
         <main className={isImmersiveBoard
           ? 'flex min-h-0 w-full flex-1 flex-col space-y-0 overflow-hidden lg:block lg:flex-none lg:space-y-6 lg:overflow-visible'
-          : `flex-1 lg:space-y-6 ${isFullScreenMatch ? 'space-y-2' : 'space-y-6'}`}>
+          : inLobby
+            ? 'relative min-w-0 flex-1'
+            : `flex-1 lg:space-y-6 ${isFullScreenMatch ? 'space-y-2' : 'space-y-6'}`}>
           {isFullScreenMatch && (
             <div
               className="flex items-center justify-between gap-2 px-2 lg:hidden"
@@ -706,13 +718,17 @@ export default function GameRoomPage() {
             </div>
           )}
 
-          {room.phase === 'lobby' && (
+          {inLobby && (
             <RoomLobby
               room={room}
               myPlayer={myPlayer}
               onStartGame={handleStartMatch}
               onSelectMode={handleSelectMode}
               onOpenGuide={guide.show}
+              onOpenMenu={openMenu}
+              sheetOpen={showRoomSheet}
+              onSheet={setShowRoomSheet}
+              covered={guide.open || showBoardActions || showMobileFeed}
             />
           )}
 
@@ -1145,7 +1161,7 @@ export default function GameRoomPage() {
         )}
       </div>
 
-      <WatchingBadge roomId={roomId} />
+      {!inLobby && <WatchingBadge roomId={roomId} />}
 
       <MobileBoardActions
         open={showBoardActions}
@@ -1160,7 +1176,8 @@ export default function GameRoomPage() {
         soundMuted={boardSoundMuted}
         onClose={() => setShowBoardActions(false)}
         onSelectTheme={(theme) => roomStore.setTheme(roomId, theme)}
-        onOpenRoster={() => setShowMobilePlayers(true)}
+        onOpenRoster={() => (inLobby ? setShowRoomSheet(true) : setShowMobilePlayers(true))}
+        onDesktop={inLobby}
         onOpenFeed={() => setShowMobileFeed(true)}
         onUsePowerup={handleUsePowerup}
         onOpenTrapPicker={() => setShowTrapPicker(true)}
@@ -1251,7 +1268,7 @@ export default function GameRoomPage() {
 
       {/* Mobile Event Feed Pop-up Modal */}
       {showMobileFeed && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn lg:hidden">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn ${inLobby ? '' : 'lg:hidden'}`}>
           <div className="glass-card rounded-3xl p-5 border border-partyCyan/50 max-w-md w-full space-y-4 bg-slate-900/95 relative shadow-2xl max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <h3 className="text-base font-black text-white flex items-center gap-2">

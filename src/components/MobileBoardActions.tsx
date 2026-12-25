@@ -50,6 +50,8 @@ interface MobileBoardActionsProps {
   onEndMatch: () => void;
   /** Opens the "How it works" walkthrough. */
   onOpenGuide?: () => void;
+  /** The lobby has no sidebars on any screen, so there the menu is for all of them. */
+  onDesktop?: boolean;
 }
 
 /** Everything about the room that is not the game itself, on small screens. */
@@ -76,6 +78,7 @@ export default function MobileBoardActions({
   onLeave,
   onEndMatch,
   onOpenGuide,
+  onDesktop = false,
 }: MobileBoardActionsProps) {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
   const musicMuted = useMusicMuted();
@@ -122,7 +125,7 @@ export default function MobileBoardActions({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] lg:hidden" role="presentation">
+    <div className={`fixed inset-0 z-[70] ${onDesktop ? '' : 'lg:hidden'}`} role="presentation">
       <button
         type="button"
         aria-label="Close menu"

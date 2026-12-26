@@ -1,0 +1,142 @@
+/* The words on top of a game's world. --deep darkens behind them; --glow is the world's own light. */
+.world {
+  --head: 14px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: min(78dvh, 700px);
+  min-height: 520px;
+  overflow: hidden;
+  border-radius: 26px;
+  background: var(--deep);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.45;
+  isolation: isolate;
+}
+.world button { -webkit-tap-highlight-color: transparent; }
+.world :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+/* In a room: a phone gives the whole screen to the game, a computer everything beside the players. */
+.fill { position: absolute; inset: 0; height: auto; min-height: 0; border-radius: 0; --head: calc(max(8px, env(safe-area-inset-top)) + 52px + var(--over, 0px)); }
+@media (min-width: 1024px) {
+  .fill { position: relative; inset: auto; height: max(470px, calc(100dvh - 220px - min(var(--over, 0px), 1px) * 58)); border-radius: 28px; --head: 18px; }
+}
+.stage { position: absolute; inset: 0; z-index: -2; }
+.stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The scene keeps out from under the words, but the edges still need to be dark enough to read on. */
+.world::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: calc(var(--head) + 70px); background: linear-gradient(var(--veil, #05060f99), transparent); pointer-events: none; }
+
+/* ---- Along the top ---- */
+.hud { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: var(--head) 18px 8px; pointer-events: none; }
+.big { font-size: 34px; line-height: 1; letter-spacing: -0.01em; text-shadow: 0 2px 14px #000a; }
+.hud small, .label { display: block; margin-top: 5px; font-size: 14px; font-weight: 700; color: #ffffffe0; text-shadow: 0 1px 6px #0009; }
+.gap { flex: 1; min-height: 0; pointer-events: none; }
+
+/* ---- Along the bottom ---- */
+.panel {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-height: 72%;
+  overflow-y: auto;
+  padding: 34px 18px max(20px, env(safe-area-inset-bottom));
+  text-align: center;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--deep) 82%, transparent) 34px, var(--deep));
+}
+@supports not (color: color-mix(in srgb, red 45%, blue)) { .panel { background: linear-gradient(transparent, var(--deep) 34px); } }
+.panel > * { min-width: 0; max-width: 620px; }
+.panel h2 { font-size: clamp(23px, 6.4vw, 34px); line-height: 1.12; }
+.panel p { font-size: 16px; font-weight: 600; color: #ffffffe8; }
+.quiet { font-size: 14px !important; font-weight: 600; color: #ffffffc8 !important; }
+.warn { padding: 8px 14px; border-radius: 16px; background: #fff; color: #7a1d12 !important; font-weight: 800 !important; }
+.go { min-height: 58px; padding: 0 34px; border-radius: 30px; background: var(--glow); color: #14101f; font-size: 18px; box-shadow: 0 8px 26px -6px var(--glow); transition: transform 0.15s; }
+.go:active { transform: scale(0.96); }
+.go:disabled { opacity: 0.5; }
+
+/* ---- Pitch Bird ---- */
+.advice { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 58px; }
+.advice i { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--ink); color: #14101f; transition: background 0.2s; }
+.advice[data-say='higher'] i { animation: nudgeUp 0.7s ease-in-out infinite; }
+.advice[data-say='lower'] i { animation: nudgeDown 0.7s ease-in-out infinite; }
+.advice b { font-size: clamp(23px, 6.8vw, 34px); line-height: 1.1; text-align: left; }
+.count { font-size: 62px; line-height: 1; color: var(--glow); }
+.rail { position: absolute; right: 16px; width: 14px; border-radius: 8px; background: #0a1430a8; box-shadow: 0 0 0 1.5px #ffffff55; pointer-events: none; }
+.rail > i { position: absolute; left: 0; right: 0; border-radius: 8px; background: var(--ink); opacity: 0; transition: opacity 0.2s, background 0.2s; }
+.rail > b { position: absolute; left: 50%; top: 0; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 3px solid #fff; border-radius: 50%; background: var(--glow); box-shadow: 0 2px 10px #0008; }
+.plus { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); font-size: 40px; color: #fff; text-shadow: 0 3px 18px #000a; pointer-events: none; animation: plus 1s ease-out both; }
+.result { display: flex; align-items: baseline; justify-content: center; gap: 26px; }
+.result b { display: block; font-size: 38px; line-height: 1; }
+
+/* ---- Truth or Dare ---- */
+.timer { margin-left: auto; min-width: 58px; padding: 6px 12px; border-radius: 20px; background: #0a0714b0; font-size: 20px; font-weight: 800; line-height: 1.3; text-align: center; font-variant-numeric: tabular-nums; }
+.timer[data-hurry='true'] { background: #fff; color: #a3122c; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+.sides button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 96px; padding: 12px 8px; border-radius: 26px; color: #fff; font-size: clamp(22px, 6.4vw, 30px); line-height: 1.1; box-shadow: inset 0 2px 0 #ffffff70, inset 0 -7px 0 #00000030, 0 12px 28px -12px #000; transition: transform 0.15s; }
+.sides button:active { transform: scale(0.96) translateY(2px); }
+.sides button:disabled { opacity: 0.6; }
+.sides span { font-size: 14px; font-weight: 700; line-height: 1.25; }
+.ice { background: linear-gradient(160deg, #1c7fd6, #0b4fa8); }
+.fire { background: linear-gradient(160deg, #e2491c, #b3152f); }
+.sides .yes, .sides .no { min-height: 66px; font-size: 18px; }
+.yes { background: linear-gradient(160deg, #12854c, #0b6440); }
+.no { background: #ffffff24; }
+.kind { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 16px; font-weight: 800; }
+.ask[data-long='true'], .asked h2[data-long='true'] { font-size: clamp(18px, 4.7vw, 27px) !important; }
+.kind b { color: var(--glow); }
+.ask { font-size: clamp(22px, 6vw, 32px) !important; line-height: 1.2 !important; text-wrap: balance; }
+.plain { display: grid; place-items: center; height: 100%; padding: 120px 0 250px; background: linear-gradient(100deg, #2f8fe0, #6b2a8c 48%, #e0502a); transition: background 0.4s; }
+.plain[data-side='truth'] { background: linear-gradient(#1f6fc4, #0a2c66); }
+.plain[data-side='dare'] { background: linear-gradient(#e0502a, #6a0f22); }
+
+/* ---- Trivia ---- */
+.quiz::before { height: 44%; background: linear-gradient(var(--veil) 30%, #12031c90 62%, transparent); }
+.asked { justify-content: space-between; }
+.asked h2 { margin-top: 4px; max-width: 26em; font-size: clamp(21px, 5.7vw, 31px); line-height: 1.22; text-shadow: 0 2px 16px #12031c; text-wrap: balance; overflow-wrap: anywhere; }
+.asked small { margin-top: 2px; font-size: 15px; color: var(--glow); }
+@media (min-width: 1024px) {
+  .asked { justify-content: center; text-align: center; }
+  .asked .timer { position: absolute; right: 18px; font-size: 26px; }
+}
+.typed { display: flex; gap: 8px; width: 100%; max-width: 440px !important; }
+.typed input { flex: 1; min-width: 0; height: 50px; padding: 0 16px; border: 0; border-radius: 25px; background: #fff; color: #1d0b26; font-size: 16px; font-weight: 600; }
+.typed input::placeholder { color: #6c5a76; }
+.typed button { flex: none; display: grid; place-items: center; min-width: 50px; height: 50px; padding: 0 14px; border-radius: 25px; background: #ffffff26; font-weight: 800; }
+.typed button[type='submit'] { padding: 0 20px; background: var(--glow); color: #1d0b26; }
+.typed button:disabled { opacity: 0.45; }
+.typed button[aria-pressed='true'] { background: #fff; color: #a3122c; }
+.sunny { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 50%, #ffcf5c 0 21%, #ff7a3c 25%, transparent 46%), repeating-conic-gradient(#7c1f63 0 18deg, #43104f 18deg 36deg); }
+.sunny i { display: grid; place-items: center; width: 190px; height: 190px; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #ff7484, #e0122c 52%, #8d0a1f); box-shadow: 0 0 0 10px #2a0a3e, 0 16px 34px #0009; font: 800 84px/1 system-ui; color: #fff; }
+.sunny i::before { content: ''; position: absolute; width: 226px; height: 226px; border-radius: 50%; background: conic-gradient(#ffe9b0 var(--left), #ffffff2e 0); mask: radial-gradient(circle, transparent 105px, #000 106px); -webkit-mask: radial-gradient(circle, transparent 105px, #000 106px); }
+.quiz[data-beat='answering'] .sunny i, .quiz[data-beat='checking'] .sunny i { background: radial-gradient(circle at 38% 30%, #ffd98a, #ff9d0a 52%, #a85200); }
+.quiz[data-beat='correct'] .sunny i { background: radial-gradient(circle at 38% 30%, #8dffba, #10c95f 52%, #0a6d38); }
+.quiz[data-beat='wrong'] .sunny { filter: saturate(0.4) brightness(0.55); }
+
+/* ---- Watching somebody ---- */
+.who { display: flex; align-items: center; gap: 12px; }
+.who > div:last-child { text-align: left; }
+.who b { display: block; font-size: 19px; font-weight: 800; line-height: 1.2; }
+
+@keyframes nudgeUp { 50% { transform: translateY(-7px); } }
+@keyframes nudgeDown { 50% { transform: translateY(7px); } }
+@keyframes plus { from { opacity: 0; transform: translate(-50%, 20px) scale(0.7); } 25% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } to { opacity: 0; transform: translate(-50%, -46px); } }
+@media (max-height: 520px) {
+  .big, .panel h2, .advice b, .result b { font-size: 22px; }
+  .panel { padding-top: 14px; padding-bottom: 10px; gap: 5px; }
+  .advice { min-height: 40px; }
+  .advice i { width: 38px; height: 38px; }
+  .count { font-size: 34px; }
+  .go { min-height: 46px; }
+  .ask, .asked h2, .ask[data-long='true'], .asked h2[data-long='true'] { font-size: 19px !important; }
+  .sides button { min-height: 62px; }
+  .sides .yes, .sides .no { min-height: 48px; }
+}
+/* A phone held sideways: the words go between the buttons in the top corners, not under them. */
+@media (max-height: 520px) and (max-width: 1023px) {
+  .fill { --head: calc(10px + min(var(--over, 0px), 1px) * 52 + var(--over, 0px)); }
+  .fill .hud { padding-left: 134px; padding-right: 134px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .advice i, .plus { animation: none !important; }
+}

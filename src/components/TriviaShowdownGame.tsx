@@ -1,33 +1,23 @@
 ﻿'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  Mic,
-  MicOff,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  HelpCircle,
-  ArrowRight,
-  Brain,
-} from 'lucide-react';
+import { Mic, MicOff } from 'lucide-react';
 import { Player, RoomState, TriviaState } from '@/lib/types';
 import { audioSFX } from '@/lib/audioFeedback';
 import { aiGameMaster } from '@/lib/aiGameMaster';
 import { speechEngine, SpeechError, ListenSession, MicCapabilities } from '@/lib/speechService';
 import { roomStore } from '@/lib/roomStore';
 import { micStream } from '@/lib/micStream';
-import AvatarIllustration from './AvatarIllustration';
 import MicContentionNotice from './MicContentionNotice';
+import { title } from './worlds/fonts';
+import type { Beat } from './worlds/quiz/openQuiz';
+import QuizView from './worlds/quiz/QuizView';
+import s from './worlds/worlds.module.css';
 
 interface TriviaShowdownGameProps {
   room: RoomState;
   activePlayer: Player;
   onCompleteTurn: (pointsEarned: number) => void;
-}
-
-function formatTime(seconds: number): string {
-  return `00:${String(Math.max(0, seconds)).padStart(2, '0')}`;
 }
 
 /** Long enough to read the question and decide whether you know it. */
@@ -329,179 +319,77 @@ export default function TriviaShowdownGame({
     setIsMicMuted(muted);
   };
 
-  if (!triviaState || status === 'loading') {
-    return (
-      <div className="glass-card rounded-3xl p-8 border border-purple-500/20 text-center space-y-4">
-        <Brain className="w-12 h-12 text-purple-400 animate-pulse mx-auto" />
-        <h2 className="text-xl font-bold text-purple-200">Loading a question...</h2>
-      </div>
-    );
-  }
+  const loading = !triviaState || status === 'loading';
+  const beat: Beat = status === 'correct' || status === 'wrong' || status === 'asking' ? status : status === 'evaluating' || loading ? 'checking' : 'answering';
 
   return (
-    <div className="glass-card rounded-3xl p-6 sm:p-8 border border-purple-500/30 space-y-6 shadow-2xl relative overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/10 pb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-xl">
-            🧠
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-white tracking-wide">TRIVIA SHOWDOWN</h2>
-            <p className="text-xs text-purple-300">Buzz in, then say the answer out loud!</p>
-          </div>
-        </div>
+    <QuizView
+      question={loading ? 'Here comes your question…' : triviaState.question}
+      asker="A question for you"
+      beat={beat}
+      share={timeLeft / (status === 'asking' ? READING_SECONDS : ANSWER_SECONDS)}
+      seconds={beat === 'asking' || beat === 'answering' ? timeLeft : null}
+      said={transcript}
+      crowd={room.players.filter((p) => p.id !== activePlayer.id)}
+      onBuzz={handleBuzz}
+      fill
+    >
+      {status === 'asking' && (
+        <>
+          <button className={`${s.go} ${title.className}`} onClick={handleBuzz}>
+            I know it!
+          </button>
+          <p className={s.quiet}>Hit the buzzer, then say your answer within {ANSWER_SECONDS} seconds.</p>
+        </>
+      )}
 
-        {/* Timer */}
-        <div className="flex items-center gap-2 glass-pill px-4 py-1.5 rounded-full border border-purple-400/30">
-          <Clock className="w-4 h-4 text-purple-400 animate-spin-slow" />
-          <span className="font-mono font-bold text-purple-200">{formatTime(timeLeft)}</span>
-        </div>
-      </div>
-
-      {/* Active Player Card */}
-      <div className="flex items-center gap-4 bg-purple-950/40 p-4 rounded-2xl border border-purple-500/20">
-        <AvatarIllustration avatar={activePlayer.avatar} size="md" />
-        <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-purple-400">Current Turn</span>
-          <h3 className="text-lg font-bold text-white">{activePlayer.name}</h3>
-        </div>
-      </div>
-
-      {/* Question Card */}
-      <div className="bg-gradient-to-br from-purple-900/40 to-slate-900/60 p-6 rounded-2xl border border-purple-400/30 space-y-3 relative">
-        <div className="flex items-center gap-2 text-purple-300 text-xs font-semibold tracking-wider uppercase">
-          <HelpCircle className="w-4 h-4" /> Question
-        </div>
-        <p className="text-lg sm:text-xl font-medium text-white leading-relaxed">
-          "{triviaState.question}"
-        </p>
-      </div>
-
-      {/* Answer / Interactive Area */}
-      {status !== 'correct' && status !== 'wrong' && (
-        <div className="space-y-4">
-          {/* Transcript Display */}
-          {(transcript || textInput) && (
-            <div className="bg-black/30 p-4 rounded-xl border border-white/10 text-center">
-              <span className="text-xs text-gray-400 block mb-1">Your Answer:</span>
-              <p className="text-lg font-semibold text-purple-300">"{transcript || textInput}"</p>
-            </div>
-          )}
-
-          {/* The commitment step. Nothing below is usable until it is taken. */}
-          {status === 'asking' && (
-            <button
-              onClick={handleBuzz}
-              className="w-full py-5 px-6 rounded-2xl font-black text-lg bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 shadow-xl shadow-orange-900/40 transition-all active:scale-95 flex items-center justify-center gap-3"
-            >
-              🚨 BUZZ IN
-              <span className="text-xs font-bold opacity-80">
-                {ANSWER_SECONDS}s to answer
-              </span>
-            </button>
-          )}
-
-          {status === 'buzzed' && (
-            <p className="text-center text-sm font-black text-amber-300 animate-pulse">
-              You're in — answer now!
-            </p>
-          )}
-
-          {notice && (
-            <p className="text-center text-sm font-bold text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl px-3 py-2">
-              {notice}
-            </p>
-          )}
-          {quiet && !notice && (
-            <p className="text-center text-xs font-bold text-amber-300/90">
-              Not hearing anything yet — check your mic is on, or type the answer below.
-            </p>
-          )}
-
-          {/* Voice Input Controls */}
-          <div className={`flex flex-col sm:flex-row items-center gap-3 transition-opacity ${status === 'asking' ? 'opacity-40 pointer-events-none' : ''}`}>
-            <button
-              onClick={startListening}
-              disabled={status === 'asking' || status === 'listening' || status === 'evaluating'}
-              className={`w-full sm:flex-1 py-4 px-6 rounded-2xl font-bold flex items-center justify-center gap-3 transition-all duration-300 shadow-lg ${
-                status === 'listening'
-                  ? 'bg-purple-600 text-white animate-pulse border border-purple-300'
-                  : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-purple-900/40'
-              }`}
-            >
-              <Mic className={`w-5 h-5 ${status === 'listening' ? 'animate-bounce' : ''}`} />
-              {status === 'listening' ? 'Listening...' : 'Tap & Speak Answer'}
-            </button>
-
-            <button
-              onClick={toggleMic}
-              className={`p-4 rounded-2xl border transition-all ${
-                isMicMuted
-                  ? 'bg-red-500/20 border-red-500/40 text-red-400'
-                  : 'glass-card border-white/10 text-gray-300 hover:text-white'
-              }`}
-              title={isMicMuted ? 'Unmute Mic' : 'Mute Mic'}
-            >
-              {isMicMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-            </button>
-          </div>
-
+      {beat === 'answering' && (
+        <>
+          <h2 className={title.className}>{transcript ? `“${transcript}”` : status === 'listening' ? 'Say your answer' : 'You’re in. Answer now!'}</h2>
+          {notice && <p className={s.warn}>{notice}</p>}
+          {quiet && !notice && <p>I can’t hear you yet. Check your mic, or type it below.</p>}
           <MicContentionNotice active={status === 'listening'} onClaimPriority={restartWithMicPriority} />
-
-          {/* Fallback Text Input */}
-          <div className={`flex items-center gap-2 pt-2 transition-opacity ${status === 'asking' ? 'opacity-40 pointer-events-none' : ''}`}>
-            <input
-              type="text"
-              placeholder="Or type answer here..."
-              disabled={status === 'asking'}
-              value={textInput}
-              onChange={(e) => setTextInput(e.target.value)}
-              /* The server caps this at 120; stopping here means a long answer
-                 is visibly refused rather than quietly cut after submitting. */
-              maxLength={120}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && textInput.trim()) {
-                  handleEvaluate(textInput);
-                }
-              }}
-              className="flex-1 bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
-            />
-            <button
-              onClick={() => textInput.trim() && handleEvaluate(textInput)}
-              className="bg-purple-600/80 hover:bg-purple-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-1 transition"
-            >
-              Submit <ArrowRight className="w-4 h-4" />
+          {status === 'buzzed' && (
+            <button className={`${s.go} ${title.className}`} onClick={startListening}>
+              Speak
             </button>
-          </div>
-        </div>
+          )}
+          <form
+            className={s.typed}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (textInput.trim()) void handleEvaluate(textInput);
+            }}
+          >
+            <button type="button" onClick={toggleMic} aria-label={isMicMuted ? 'Turn my mic on' : 'Mute my mic'} aria-pressed={isMicMuted}>
+              {isMicMuted ? <MicOff size={20} /> : <Mic size={20} />}
+            </button>
+            {/* The server caps an answer at 120; stopping here means a long one is
+                visibly refused rather than quietly cut after submitting. */}
+            <input value={textInput} onChange={(e) => setTextInput(e.target.value)} maxLength={120} placeholder="Or type it here" aria-label="Type your answer" autoComplete="off" enterKeyHint="send" />
+            <button type="submit" disabled={!textInput.trim()}>
+              Send
+            </button>
+          </form>
+        </>
       )}
 
-      {/* Result Cards */}
+      {status === 'evaluating' && <h2 className={title.className}>{transcript || textInput ? `“${transcript || textInput}”` : 'Time!'}</h2>}
+      {status === 'evaluating' && <p>Let’s see…</p>}
+
       {status === 'correct' && (
-        <div className="bg-emerald-950/60 border border-emerald-500/40 p-6 rounded-2xl text-center space-y-3 animate-in fade-in slide-in-from-bottom-4">
-          <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
-          <h3 className="text-2xl font-black text-emerald-200">CORRECT! +100 PTS</h3>
-          <p className="text-sm text-emerald-300/80 leading-relaxed font-medium">
-            💡 {triviaState.funFact}
-          </p>
-        </div>
+        <>
+          <h2 className={title.className}>Correct! +100</h2>
+          <p>{triviaState?.funFact}</p>
+        </>
       )}
-
       {status === 'wrong' && (
-        <div className="bg-rose-950/60 border border-rose-500/40 p-6 rounded-2xl text-center space-y-3 animate-in fade-in slide-in-from-bottom-4">
-          <XCircle className="w-12 h-12 text-rose-400 mx-auto" />
-          <h3 className="text-2xl font-black text-rose-200">INCORRECT!</h3>
-          <p className="text-sm text-rose-300 font-semibold">
-            Correct Answer: <span className="underline">{triviaState.answer}</span>
-          </p>
-          <p className="text-xs text-rose-300/70 leading-relaxed">
-            💡 {triviaState.funFact}
-          </p>
-        </div>
+        <>
+          <h2 className={title.className}>Not this time</h2>
+          {triviaState?.answer && <p>The answer was {triviaState.answer}.</p>}
+          <p className={s.quiet}>{triviaState?.funFact}</p>
+        </>
       )}
-    </div>
+    </QuizView>
   );
 }
-
-

@@ -1,317 +1,216 @@
 'use client';
 
-import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Dices, Sparkles, ThumbsUp, ThumbsDown, ArrowRight, Frown } from 'lucide-react';
-import { Player, RoomState } from '@/lib/types';
-import { TRUTH_OR_DARE_CATEGORIES, TRUTH_OR_DARE_SELECTION_LABELS } from '@/lib/truthOrDareContent';
+import React, { useEffect, useRef, useState } from 'react';
+import type { Player, RoomState } from '@/lib/types';
+import { TRUTH_OR_DARE_CATEGORIES } from '@/lib/truthOrDareContent';
 import { useCountdown } from '@/hooks/useCountdown';
 import { audioSFX } from '@/lib/audioFeedback';
 import { roomStore } from '@/lib/roomStore';
-import TruthOrDareWheel from './TruthOrDareWheel';
+import AvatarIllustration from './AvatarIllustration';
 import TruthOrDareCardFlip from './TruthOrDareCardFlip';
+import TruthOrDareWheel from './TruthOrDareWheel';
+import { title, words } from './worlds/fonts';
+import { toFriends } from './worlds/friends';
+import type { FireIce, Scene } from './worlds/tod/openFireIce';
+import { useSpace, useWorld } from './worlds/useWorld';
+import s from './worlds/worlds.module.css';
 
 interface TruthOrDareGameProps {
   room: RoomState;
   myPlayer: Player;
   roomId: string;
+  /** Fills the room's screen, rather than sitting in a page. */
+  fill?: boolean;
 }
 
-export default function TruthOrDareGame({ room, myPlayer, roomId }: TruthOrDareGameProps) {
+/** How long the name stays secret while the wheel turns or the card flips. The 3D ones take this long to stop. */
+const LANDING = { wheel: 3600, card: 1300 };
+
+/**
+ * Truth or Dare, in a world that is half ice and half fire.
+ *
+ * The room knows who was picked the moment somebody spins, long before the
+ * wheel stops. Nothing here may say who until it has: not the words, not the
+ * buttons. Only a screen that saw the round begin waits, though. Someone who
+ * reloads halfway through is told at once.
+ */
+export default function TruthOrDareGame({ room, myPlayer, roomId, fill = false }: TruthOrDareGameProps) {
   const state = room.truthOrDareState ?? null;
   const caller = room.players.find((p) => p.id === state?.callerId) ?? null;
   const target = room.players.find((p) => p.id === state?.targetId) ?? null;
-  const amCaller = !!state && myPlayer.id === state.callerId;
-  const amTarget = !!state && myPlayer.id === state.targetId;
-
+  const amCaller = !!state && myPlayer.id === state.callerId, amTarget = !!state && myPlayer.id === state.targetId;
   const secondsLeft = useCountdown(state?.deadline, 20_000);
 
-  if (!state) {
-    return (
-      <div className="glass-card rounded-3xl p-8 text-center border border-white/10">
-        <Dices className="w-10 h-10 mx-auto text-partyPink animate-pulse" />
-        <p className="mt-3 text-sm font-bold text-gray-300">Setting up the first round…</p>
-      </div>
-    );
-  }
+  const round = state?.round ?? 0, phase = state?.phase, mode = state?.selectionMode === 'card' ? 'card' : 'wheel';
+  const sawStart = useRef(0);
+  const [landed, setLanded] = useState(0);
+  if (phase === 'selecting') sawStart.current = round;
+  const turning = phase === 'choosing' && sawStart.current === round && landed !== round;
+  useEffect(() => {
+    if (!turning) return;
+    const timer = setTimeout(() => {
+      setLanded(round);
+      audioSFX.playGatePassed();
+    }, LANDING[mode]);
+    return () => clearTimeout(timer);
+  }, [turning, round, mode]);
 
-  const spin = async () => {
-    audioSFX.playChoiSuccess();
-    await roomStore.truthOrDareSelect(roomId);
+  const [busy, setBusy] = useState(false);
+  // One tap, one answer: a second press would be refused by the room anyway.
+  const act = async (sound: () => void, send: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    sound();
+    try {
+      await send();
+    } finally {
+      setBusy(false);
+    }
   };
+  const spin = () => act(() => audioSFX.playDiceRoll(), () => roomStore.truthOrDareSelect(roomId));
+  const choose = (choice: 'truth' | 'dare') => act(() => (choice === 'dare' ? audioSFX.playPowerUpZap() : audioSFX.playPop()), () => roomStore.truthOrDareChoose(roomId, choice));
+  const resolve = (completed: boolean) => act(() => (completed ? audioSFX.playChoiSuccess() : audioSFX.playWhaalaFailure()), () => roomStore.truthOrDareResolve(roomId, completed));
+  const nextRound = () => act(() => audioSFX.playNollywoodBrass(), () => roomStore.truthOrDareNextRound(roomId));
 
-  const choose = async (choice: 'truth' | 'dare') => {
-    audioSFX.playChoiSuccess();
-    await roomStore.truthOrDareChoose(roomId, choice);
+  // ---- The world behind it ----
+  const host = useRef<HTMLDivElement>(null), hud = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
+  const tap = useRef(() => {});
+  tap.current = () => amCaller && phase === 'selecting' && spin();
+  const { world } = useWorld<FireIce>(host, async () => {
+    const { openFireIce } = await import('./worlds/tod/openFireIce');
+    return (at, options, signal) => openFireIce(at, { ...options, onTap: () => tap.current(), onClick: () => audioSFX.playTap() }, signal);
+  });
+  const side = phase === 'prompt' || phase === 'resolved' ? state?.choice ?? null : null;
+  const scene: Scene | null = state && {
+    friends: toFriends(room.players, myPlayer.id),
+    mode,
+    beat: phase === 'selecting' ? 'waiting' : turning ? 'turning' : phase === 'choosing' ? 'choosing' : phase === 'prompt' ? 'prompt' : state.completed ? 'done' : 'forfeit',
+    callerId: state.callerId,
+    targetId: turning || phase !== 'selecting' ? state.targetId : '',
+    choice: side,
+    luck: ((state.selectedAt ?? 0) % 97) / 97,
   };
+  const picture = JSON.stringify(scene);
+  useEffect(() => {
+    if (!world || picture === 'null') return;
+    world.show(JSON.parse(picture));
+    world.run(true);
+  }, [world, picture]);
+  useSpace(world, host, hud, panel);
 
-  const resolve = async (completed: boolean) => {
-    audioSFX.playChoiSuccess();
-    await roomStore.truthOrDareResolve(roomId, completed);
-  };
-
-  const nextRound = async () => {
-    audioSFX.playNollywoodBrass();
-    await roomStore.truthOrDareNextRound(roomId);
-  };
-
-  const categoryInfo = state.category ? TRUTH_OR_DARE_CATEGORIES.find((c) => c.id === state.category) : null;
-  const modeInfo = TRUTH_OR_DARE_SELECTION_LABELS[state.selectionMode];
-  const forfeitEntries = Object.entries(state.forfeits ?? {}).filter(([, count]) => count > 0);
+  const who = target?.name ?? 'Somebody', category = TRUTH_OR_DARE_CATEGORIES.find((c) => c.id === state?.category);
+  const forfeits = Object.entries(state?.forfeits ?? {}).filter(([, count]) => count > 0).map(([id, count]) => `${room.players.find((p) => p.id === id)?.name ?? 'Somebody'} ${count}`);
+  const look = { '--deep': side === 'truth' ? '#08214f' : side === 'dare' ? '#43081c' : '#2c0a3a', '--glow': side === 'truth' ? '#a5e6ff' : side === 'dare' ? '#ffc26b' : '#ffb3d9', '--veil': '#0a041ab0' } as React.CSSProperties;
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="glass-card rounded-3xl p-5 border border-partyPink/40 bg-slate-900/80 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-56 h-56 bg-partyPink/10 blur-3xl rounded-full pointer-events-none" />
-        <div className="flex items-center gap-3 relative z-10 flex-wrap">
-          <div className="w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br from-partyPink via-terracotta to-partyYellow flex items-center justify-center text-2xl shadow-lg">
-            🎯
+    <section className={`${s.world} ${fill ? s.fill : ''} ${words.className}`} style={look} aria-label="Truth or Dare">
+      <div ref={host} className={s.stage} aria-hidden>
+        {!world && state && (
+          <div className={s.plain} data-side={side ?? undefined}>
+            {phase !== 'selecting' && !turning ? (
+              target && <AvatarIllustration avatar={target.avatar} size="xl" isSpeaking={phase === 'prompt'} />
+            ) : mode === 'wheel' ? (
+              <TruthOrDareWheel players={room.players} callerId={state.callerId} targetId={turning ? state.targetId : null} spinKey={state.selectedAt ?? 0} />
+            ) : (
+              <TruthOrDareCardFlip caller={caller} flipped={turning} flipKey={state.selectedAt ?? 0} />
+            )}
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-black text-partyPink tracking-widest uppercase">TRUTH OR DARE</span>
-              <span className="bg-white/10 text-gray-200 text-[9px] px-2 py-0.5 rounded-full font-extrabold border border-white/15">
-                ROUND {state.round}
-              </span>
-              <span className="bg-partyCyan/20 text-partyCyan text-[9px] px-2 py-0.5 rounded-full font-extrabold border border-partyCyan/30">
-                {modeInfo.emoji} {modeInfo.label}
-              </span>
-              {secondsLeft !== null && (
-                <span
-                  className={`text-[9px] px-2 py-0.5 rounded-full font-black border ${
-                    secondsLeft <= 8
-                      ? 'bg-red-500/25 text-red-200 border-red-400/40 animate-pulse'
-                      : 'bg-amber-500/20 text-amber-200 border-amber-400/30'
-                  }`}
-                >
-                  ⏳ {secondsLeft}s
-                </span>
-              )}
-            </div>
-            <p className="text-sm font-bold text-white mt-1">
-              {state.phase === 'selecting' &&
-                (state.selectionMode === 'wheel'
-                  ? `${caller?.name ?? 'Someone'} is spinning the wheel…`
-                  : `${caller?.name ?? 'Someone'} is flipping their card…`)}
-              {state.phase === 'choosing' && `${target?.name ?? 'Someone'} is choosing Truth or Dare…`}
-              {state.phase === 'prompt' && `${target?.name ?? 'Someone'} is on the spot!`}
-              {state.phase === 'resolved' && `Round ${state.round} is done.`}
-            </p>
-          </div>
-        </div>
+        )}
       </div>
-
-      {/* Selection mechanic */}
-      {(state.phase === 'selecting' || state.phase === 'choosing') && (
-        <div className="glass-card rounded-3xl p-6 border border-white/10 space-y-4">
-          {state.selectionMode === 'wheel' ? (
-            <TruthOrDareWheel
-              players={room.players}
-              callerId={state.callerId}
-              targetId={state.targetId || null}
-              spinKey={state.selectedAt ?? 0}
-            />
-          ) : (
-            <TruthOrDareCardFlip
-              caller={caller}
-              flipped={state.phase === 'choosing' || !!state.selectedAt}
-              flipKey={state.selectedAt ?? 0}
-            />
-          )}
-
-          {state.phase === 'selecting' && (
-            <div className="text-center">
-              {amCaller ? (
-                <button
-                  onClick={spin}
-                  className="bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-sm px-8 py-3 rounded-2xl transition-all active:scale-95 shadow-xl inline-flex items-center gap-2"
-                >
-                  <Dices className="w-4 h-4" />
-                  {state.selectionMode === 'wheel' ? 'SPIN THE WHEEL' : 'FLIP YOUR CARD'}
-                </button>
-              ) : (
-                <p className="text-xs font-bold text-gray-400">
-                  Waiting on {caller?.name ?? 'the caller'}
-                  {state.selectionMode === 'wheel' ? ' to spin…' : ' to flip…'}
-                </p>
-              )}
-            </div>
-          )}
+      <div ref={hud} className={s.hud}>
+        <div>
+          <b className={`${s.big} ${title.className}`}>Round {round || 1}</b>
+          {forfeits.length > 0 && <small>Forfeits: {forfeits.join(', ')}</small>}
         </div>
-      )}
-
-      {/* Truth or Dare choice */}
-      <AnimatePresence mode="wait">
-        {state.phase === 'choosing' && (
-          <motion.div
-            key="choosing"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="glass-card rounded-3xl p-5 border border-white/10 space-y-3"
-          >
-            {amTarget ? (
-              <>
-                <p className="text-xs font-bold text-gray-300 text-center">You&apos;re up! Pick one:</p>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => choose('truth')}
-                    className="flex-1 bg-partyCyan/15 hover:bg-partyCyan/25 border border-partyCyan/40 text-partyCyan font-black text-sm py-3.5 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-95"
-                  >
-                    🤫 TRUTH
-                  </button>
-                  <button
-                    onClick={() => choose('dare')}
-                    className="flex-1 bg-partyPink/15 hover:bg-partyPink/25 border border-partyPink/40 text-partyPink font-black text-sm py-3.5 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-95"
-                  >
-                    🎭 DARE
-                  </button>
-                </div>
-              </>
-            ) : (
-              <p className="text-sm font-bold text-gray-300 text-center py-2">
-                {target?.name ? `${target.name} is` : 'They are'} choosing Truth or Dare…
-              </p>
-            )}
-          </motion.div>
+        {secondsLeft !== null && !turning && (
+          <span className={s.timer} data-hurry={secondsLeft <= 8}>
+            {secondsLeft}s
+          </span>
         )}
+      </div>
+      <div className={s.gap} />
 
-        {state.phase === 'prompt' && (
-          <motion.div
-            key="prompt"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="space-y-4"
-          >
-            <div
-              className={`glass-card rounded-3xl p-5 border text-center space-y-2 ${
-                state.choice === 'dare' ? 'border-partyPink/40' : 'border-partyCyan/40'
-              }`}
-            >
-              <div className="flex items-center justify-center gap-2 flex-wrap">
-                <span
-                  className={`text-[10px] font-black tracking-widest uppercase px-2 py-0.5 rounded-full border ${
-                    state.choice === 'dare'
-                      ? 'text-partyPink border-partyPink/40 bg-partyPink/10'
-                      : 'text-partyCyan border-partyCyan/40 bg-partyCyan/10'
-                  }`}
-                >
-                  {state.choice === 'dare' ? '🎭 DARE' : '🤫 TRUTH'}
-                </span>
-                {categoryInfo && (
-                  <span className="text-[10px] font-black text-gray-300 px-2 py-0.5 rounded-full border border-white/15 bg-white/5">
-                    {categoryInfo.emoji} {categoryInfo.label}
-                  </span>
-                )}
-                {/* One of the room's own ideas has no category to show. Says whose
-                    it is not — nobody learns who wrote it. */}
-                {state.promptOrigin === 'player' && (
-                  <span className="text-[10px] font-black text-partyYellow px-2 py-0.5 rounded-full border border-partyYellow/30 bg-partyYellow/10">
-                    💡 FROM THE ROOM
-                  </span>
-                )}
-                {state.spicy && (
-                  <span className="text-[10px] font-black text-orange-300 px-2 py-0.5 rounded-full border border-orange-400/30 bg-orange-500/10">
-                    🌶️ SPICY
-                  </span>
-                )}
+      <div ref={panel} className={s.panel} aria-live="polite">
+        {!state && <h2 className={title.className}>Getting the first round ready…</h2>}
+
+        {phase === 'selecting' &&
+          (amCaller ? (
+            <>
+              <h2 className={title.className}>{mode === 'wheel' ? 'Your spin' : 'Your card'}</h2>
+              <p>{mode === 'wheel' ? 'Put somebody on the spot.' : 'Flip it, then face it yourself.'}</p>
+              <button className={`${s.go} ${title.className}`} onClick={spin} disabled={busy}>
+                {mode === 'wheel' ? 'Spin the wheel' : 'Flip your card'}
+              </button>
+            </>
+          ) : (
+            <>
+              <h2 className={title.className}>{caller?.name ?? 'Somebody'} {mode === 'wheel' ? 'has the wheel' : 'has the card'}</h2>
+              <p>{mode === 'wheel' ? 'It could stop on you.' : 'Truth or dare is waiting on the other side.'}</p>
+            </>
+          ))}
+
+        {turning && <h2 className={title.className}>{mode === 'wheel' ? 'Who will it be?' : 'Here it comes…'}</h2>}
+
+        {phase === 'choosing' &&
+          !turning &&
+          (amTarget ? (
+            <>
+              <h2 className={title.className}>It’s you. Pick one</h2>
+              <div className={s.sides}>
+                <button className={`${s.ice} ${title.className}`} onClick={() => choose('truth')} disabled={busy}>
+                  Truth <span className={words.className}>Say it out loud</span>
+                </button>
+                <button className={`${s.fire} ${title.className}`} onClick={() => choose('dare')} disabled={busy}>
+                  Dare <span className={words.className}>Do it right now</span>
+                </button>
               </div>
-              <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                {target?.name ?? 'Someone'} must answer
-              </p>
-              <p className="text-lg sm:text-xl font-black text-white leading-snug">{state.promptText}</p>
+            </>
+          ) : (
+            <>
+              <h2 className={title.className}>It’s {who}!</h2>
+              <p>Truth or dare? They are making up their mind.</p>
+            </>
+          ))}
+
+        {phase === 'prompt' && (
+          <>
+            <div className={s.kind}>
+              <b>{side === 'dare' ? 'Dare' : 'Truth'} for {amTarget ? 'you' : who}</b>
+              {category && <span>{category.label}</span>}
+              {/* Says that it is one of the room's own ideas, and nothing about whose. */}
+              {state.promptOrigin === 'player' && <span>From somebody in this room</span>}
+              {state.spicy && <span>Spicy</span>}
             </div>
-
+            <h2 className={`${s.ask} ${title.className}`} data-long={(state.promptText?.length ?? 0) > 110}>{state.promptText}</h2>
             {amTarget || myPlayer.isHost ? (
-              <div className="glass-card rounded-3xl p-4 border border-white/10 space-y-2">
-                <p className="text-xs font-bold text-gray-300 text-center">
-                  {amTarget ? 'Did you do it?' : target?.name ? `Mark ${target.name}'s round for them:` : 'Mark their round for them:'}
-                </p>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => resolve(true)}
-                    className="flex-1 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-black text-sm py-3.5 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-95"
-                  >
-                    <ThumbsUp className="w-4 h-4" /> COMPLETED
-                  </button>
-                  <button
-                    onClick={() => resolve(false)}
-                    className="flex-1 bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 font-black text-sm py-3.5 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-95"
-                  >
-                    <ThumbsDown className="w-4 h-4" /> FORFEIT
-                  </button>
-                </div>
-                <p className="text-[10px] text-gray-500 text-center flex items-center justify-center gap-1">
-                  <Frown className="w-3 h-3" /> Forfeits are on the honor system — settle it however the room agreed.
-                </p>
+              <div className={s.sides}>
+                <button className={`${s.yes} ${title.className}`} onClick={() => resolve(true)} disabled={busy}>
+                  {amTarget ? 'I did it' : 'They did it'}
+                </button>
+                <button className={`${s.no} ${title.className}`} onClick={() => resolve(false)} disabled={busy}>
+                  Forfeit
+                </button>
               </div>
             ) : (
-              <p className="text-sm font-bold text-gray-300 text-center py-2">
-                Watching {target?.name ?? 'them'} take it on…
-              </p>
+              <p>{who} is on the spot. Listen well.</p>
             )}
-          </motion.div>
+          </>
         )}
 
-        {state.phase === 'resolved' && (
-          <motion.div
-            key="resolved"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className={`glass-card rounded-3xl p-6 border text-center space-y-3 ${
-              state.completed ? 'border-emerald-400/50' : 'border-red-500/50'
-            }`}
-          >
-            <p
-              className={`flex items-center justify-center gap-2 text-xl sm:text-2xl font-black ${
-                state.completed ? 'text-emerald-300' : 'text-red-300'
-              }`}
-            >
-              {state.completed ? (
-                <>
-                  <Sparkles className="w-6 h-6" /> {target?.name ?? 'They'} PULLED IT OFF
-                </>
-              ) : (
-                <>
-                  <Frown className="w-6 h-6" /> {target?.name ?? 'They'} FORFEITED
-                </>
-              )}
-            </p>
+        {phase === 'resolved' && (
+          <>
+            <h2 className={title.className}>{amTarget ? (state.completed ? 'You did it!' : 'You took the forfeit') : `${who} ${state.completed ? 'did it!' : 'took the forfeit'}`}</h2>
+            <p>{state.completed ? 'Give them a big cheer.' : 'The room decides what that costs.'}</p>
             {myPlayer.isHost ? (
-              <button
-                onClick={nextRound}
-                className="bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-sm px-8 py-3 rounded-2xl transition-all active:scale-95 inline-flex items-center gap-2"
-              >
-                NEXT ROUND <ArrowRight className="w-4 h-4" />
+              <button className={`${s.go} ${title.className}`} onClick={nextRound} disabled={busy}>
+                Next round
               </button>
             ) : (
-              <p className="text-xs text-gray-400 font-bold">Waiting for the host to call the next round…</p>
+              <p className={s.quiet}>The host starts the next round.</p>
             )}
-          </motion.div>
+          </>
         )}
-      </AnimatePresence>
-
-      {/* Forfeit tally — for fun, so the room can see who owes what */}
-      {forfeitEntries.length > 0 && (
-        <div className="glass-card rounded-3xl p-4 border border-white/10">
-          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Forfeits so far</p>
-          <div className="flex flex-wrap gap-2">
-            {forfeitEntries.map(([playerId, count]) => {
-              const player = room.players.find((p) => p.id === playerId);
-              return (
-                <span
-                  key={playerId}
-                  className="bg-red-500/10 text-red-300 text-[10px] font-black px-2.5 py-1 rounded-full border border-red-500/25"
-                >
-                  {player?.name ?? 'Someone'} × {count}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
+      </div>
+    </section>
   );
 }

@@ -75,8 +75,8 @@ export const melt = (root) => {
   }
   return root;
 };
-const ball = (r, m, x = 0, y = 0, z = 0) => mesh(new THREE.SphereGeometry(r, 32, 24), m, x, y, z);
-const block = (w, h, d, r, m, soft = 0.05) => {
+export const ball = (r, m, x = 0, y = 0, z = 0) => mesh(new THREE.SphereGeometry(r, 32, 24), m, x, y, z);
+export const block = (w, h, d, r, m, soft = 0.05) => {
   const s = new THREE.Shape(), x = w / 2 - soft, y = h / 2 - soft;
   s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y);
   s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
@@ -84,7 +84,7 @@ const block = (w, h, d, r, m, soft = 0.05) => {
   g.translate(0, 0, -d / 2 + soft);
   return mesh(g, m);
 };
-const cutout = (points, depth, m, soft = 0.03) => {
+export const cutout = (points, depth, m, soft = 0.03) => {
   const s = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: soft, bevelThickness: soft, bevelSegments: 3 });
   g.translate(0, 0, -depth / 2);

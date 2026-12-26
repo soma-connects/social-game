@@ -2,7 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { isLightDevice, setLobbyLook, useLobbyLook } from '@/lib/lobbyLook';
-import type { Arcade, Friend } from './arcade/openArcade';
+import type { Arcade } from './arcade/openArcade';
+import type { Friend } from './arcade/studio';
 import { GAMES, frameArcade, onRing } from './games';
 import s from './lobby.module.css';
 

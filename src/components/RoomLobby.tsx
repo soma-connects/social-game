@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Figtree, Unbounded } from 'next/font/google';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, MoreVertical, Send } from 'lucide-react';
 import { AVATARS } from '@/lib/gameContent';
@@ -28,11 +27,9 @@ import WatchingBadge from './WatchingBadge';
 import ArcadeStage from './lobby/ArcadeStage';
 import RoomSheet from './lobby/RoomSheet';
 import { GAMES, firstPad, onRing } from './lobby/games';
-import type { Friend } from './lobby/arcade/openArcade';
+import type { Friend } from './lobby/arcade/studio';
 import s from './lobby/lobby.module.css';
-
-const words = Figtree({ subsets: ['latin'] });
-const title = Unbounded({ subsets: ['latin'], weight: '800' });
+import { title, words } from './worlds/fonts';
 
 const TEAM_PAD = GAMES.findIndex((game) => game.id === 'team');
 

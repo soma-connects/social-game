@@ -40,6 +40,8 @@ import GeminiAiMasterStage from '@/components/GeminiAiMasterStage';
 import AiMasterGame from '@/components/AiMasterGame';
 import TruthOrDareGame from '@/components/TruthOrDareGame';
 import SpectatorView from '@/components/SpectatorView';
+import BirdWatch from '@/components/worlds/bird/BirdWatch';
+import QuizWatch from '@/components/worlds/quiz/QuizWatch';
 import RoastIntermission from '@/components/RoastIntermission';
 import BattleScoreboard from '@/components/BattleScoreboard';
 import TeamBattleGameSelect from '@/components/TeamBattleGameSelect';
@@ -463,9 +465,23 @@ export default function GameRoomPage() {
    * row. Unlike the roadmap these still scroll, for phones too short to fit.
    */
   const isFullScreenMatch = room.phase === 'chess_match' || room.phase === 'ludo_match';
+  /**
+   * Games with a world of their own. On a phone it is the whole screen, with the
+   * same slim row floating on top; on a computer it fills the space beside the
+   * players.
+   */
+  const inWorld = room.phase === 'pitch_bird' || room.phase === 'truth_or_dare_round' || room.phase === 'trivia_showdown';
+  const slimRow = isFullScreenMatch || inWorld;
+  /** What the room still has to say while a world fills the screen. Each takes one line, and the world makes room for them. */
+  const worldNotes = !inWorld
+    ? []
+    : [
+        room.roomType === 'team_battle' && <BattleScoreboard key="score" room={room} slim />,
+        isSittingOut(room, myPlayer) && <LatecomerBanner key="late" room={room} player={myPlayer} variant="pill" />,
+      ].filter(Boolean);
   const inLobby = room.phase === 'lobby';
   /** The arcade fills every screen and has its own way to the call, the menu and the players. */
-  const hideOnPhone = inLobby ? 'hidden' : isImmersiveBoard || isFullScreenMatch ? 'hidden lg:block' : '';
+  const hideOnPhone = inLobby ? 'hidden' : isImmersiveBoard || slimRow ? 'hidden lg:block' : '';
   const openMenu = () => {
     // Both can be switched from elsewhere, so read them as the menu opens.
     setBoardMicMuted(speechEngine.getIsMicMuted());
@@ -592,7 +608,9 @@ export default function GameRoomPage() {
       ? 'relative flex h-[100dvh] min-h-[100dvh] flex-col overflow-hidden bg-partyDark text-white lg:min-h-screen lg:h-auto lg:overflow-visible'
       : inLobby
         ? 'flex h-[100dvh] flex-col overflow-hidden bg-partyDark text-white'
-        : 'min-h-screen flex flex-col bg-partyDark text-white'}>
+        : inWorld
+          ? 'flex h-[100dvh] flex-col overflow-hidden bg-partyDark text-white lg:h-auto lg:min-h-screen lg:overflow-visible'
+          : 'min-h-screen flex flex-col bg-partyDark text-white'}>
       <div className={hideOnPhone}>
         <GameHeader
           roomId={roomId}
@@ -618,7 +636,7 @@ export default function GameRoomPage() {
         : inLobby
           ? 'flex min-h-0 w-full flex-1'
           : `max-w-[1700px] mx-auto w-full flex flex-col lg:flex-row lg:gap-5 xl:gap-6 flex-1 lg:p-6 ${
-            isFullScreenMatch ? 'p-2 gap-0' : `p-4 sm:p-6 gap-5 ${inGameOrMode ? 'pb-20' : ''}`
+            inWorld ? 'min-h-0 gap-0' : isFullScreenMatch ? 'p-2 gap-0' : `p-4 sm:p-6 gap-5 ${inGameOrMode ? 'pb-20' : ''}`
           }`}>
         <div className={inLobby ? 'hidden' : isImmersiveBoard ? 'hidden lg:block' : ''}>
           <LeftSidebar
@@ -638,11 +656,14 @@ export default function GameRoomPage() {
           ? 'flex min-h-0 w-full flex-1 flex-col space-y-0 overflow-hidden lg:block lg:flex-none lg:space-y-6 lg:overflow-visible'
           : inLobby
             ? 'relative min-w-0 flex-1'
-            : `flex-1 lg:space-y-6 ${isFullScreenMatch ? 'space-y-2' : 'space-y-6'}`}>
-          {isFullScreenMatch && (
+            : inWorld
+              ? 'relative min-h-0 min-w-0 flex-1 lg:space-y-6'
+              : `flex-1 lg:space-y-6 ${isFullScreenMatch ? 'space-y-2' : 'space-y-6'}`}
+          style={{ '--over': `${worldNotes.length * 40}px` } as React.CSSProperties}>
+          {slimRow && (
             <div
-              className="flex items-center justify-between gap-2 px-2 lg:hidden"
-              style={{ paddingTop: 'env(safe-area-inset-top)' }}
+              className={`flex items-center justify-between gap-2 lg:hidden ${inWorld ? 'relative z-10 px-3' : 'px-2'}`}
+              style={{ paddingTop: inWorld ? 'max(8px, env(safe-area-inset-top))' : 'env(safe-area-inset-top)' }}
             >
               <VoicePill
                 roomId={roomId}
@@ -673,6 +694,7 @@ export default function GameRoomPage() {
               </div>
             </div>
           )}
+          {worldNotes.length > 0 && <div className="relative z-10 flex flex-col items-center gap-2 px-3 pt-2 lg:flex-row lg:justify-center lg:pt-0">{worldNotes}</div>}
           <div className={hideOnPhone}>
             <VoiceCallBar
               roomId={roomId}
@@ -689,7 +711,7 @@ export default function GameRoomPage() {
           </div>
 
           {/* On the board the same notice sits above the roll button instead. */}
-          {!isImmersiveBoard && <LatecomerBanner room={room} player={myPlayer} />}
+          {!isImmersiveBoard && !inWorld && <LatecomerBanner room={room} player={myPlayer} />}
 
           {showGeminiMode && (
             <GeminiAiMasterStage
@@ -738,7 +760,8 @@ export default function GameRoomPage() {
             room.phase !== 'lobby' &&
             room.phase !== 'game_over' &&
             room.phase !== 'team_battle_intro' &&
-            room.phase !== 'team_battle_recap' && <BattleScoreboard room={room} />}
+            room.phase !== 'team_battle_recap' &&
+            !inWorld && <BattleScoreboard room={room} />}
 
           {room.phase === 'team_battle_select' && (
             <TeamBattleGameSelect room={room} myPlayerId={myPlayer.id} />
@@ -789,14 +812,13 @@ export default function GameRoomPage() {
                   />
                 )
               ) : (
-                <SpectatorView
-                  activePlayer={activePlayer}
-                  live={room.liveState ?? null}
-                  movingOnAt={room.phaseDeadline ?? null}
-                  label="is flying in PitchBird 🐦"
-                />
+                <BirdWatch activePlayer={activePlayer} live={room.liveState ?? null} movingOnAt={room.phaseDeadline ?? null} fill />
               )}
-              {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
+              {room.roomType !== 'team_battle' && (
+                <div className="hidden lg:block">
+                  <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />
+                </div>
+              )}
             </div>
           )}
 
@@ -923,14 +945,13 @@ export default function GameRoomPage() {
                   />
                 )
               ) : (
-                <SpectatorView
-                  activePlayer={activePlayer}
-                  live={room.liveState ?? null}
-                  movingOnAt={room.phaseDeadline ?? null}
-                  label="is answering Trivia in Trivia Showdown 🧠"
-                />
+                <QuizWatch room={room} activePlayer={activePlayer} live={room.liveState ?? null} movingOnAt={room.phaseDeadline ?? null} fill />
               )}
-              {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
+              {room.roomType !== 'team_battle' && (
+                <div className="hidden lg:block">
+                  <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />
+                </div>
+              )}
             </div>
           )}
 
@@ -977,9 +998,7 @@ export default function GameRoomPage() {
           )}
 
           {room.phase === 'truth_or_dare_round' && (
-            <div className="space-y-6">
-              <TruthOrDareGame room={room} myPlayer={myPlayer} roomId={roomId} />
-            </div>
+            <TruthOrDareGame room={room} myPlayer={myPlayer} roomId={roomId} fill />
           )}
 
           {room.phase === 'powerup_shop' && (
@@ -1149,7 +1168,7 @@ export default function GameRoomPage() {
           })()}
         </main>
 
-        {chrome.inventory && (
+        {chrome.inventory && !inWorld && (
           <div className={isImmersiveBoard ? 'hidden lg:block' : ''}>
             <RightSidebar
               activePlayer={activePlayer}

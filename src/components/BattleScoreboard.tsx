@@ -8,13 +8,31 @@ import { motion } from 'framer-motion';
 
 interface BattleScoreboardProps {
   room: RoomState;
+  /** One small line, for games that take the whole screen. */
+  slim?: boolean;
 }
 
-export default function BattleScoreboard({ room }: BattleScoreboardProps) {
+export default function BattleScoreboard({ room, slim = false }: BattleScoreboardProps) {
   const scores = room.teamScores || { red: 0, blue: 0 };
   const teamState = room.teamBattleState;
   const red = getTeam('red');
   const blue = getTeam('blue');
+
+  if (slim) {
+    return (
+      <p
+        aria-label={`${red.name} ${scores.red}, ${blue.name} ${scores.blue}`}
+        className="rounded-full border border-white/20 bg-slate-950/85 px-4 py-1.5 text-sm font-black leading-tight text-white tabular-nums whitespace-nowrap"
+      >
+        {red.icon} {scores.red} <span className="px-1.5 text-gray-400">to</span> {scores.blue} {blue.icon}
+        {teamState && (
+          <span className="hidden pl-3 text-gray-300 lg:inline">
+            Game {Math.min(teamState.currentGameIndex + 1, teamState.seriesLength)} of {teamState.seriesLength}
+          </span>
+        )}
+      </p>
+    );
+  }
 
   return (
     <div className="w-full glass-card border border-white/10 rounded-2xl p-4 sm:p-5 flex items-center justify-between shadow-2xl relative overflow-hidden bg-black/40">

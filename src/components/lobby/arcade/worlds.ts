@@ -7,7 +7,7 @@ const { PI, sin, cos, random, abs, min } = Math;
 const W = 512, H = 256;
 
 // ---- Paint for the worlds ----
-const bands = (c, colors, wobble) => {
+export const bands = (c, colors, wobble) => {
   for (let y = 0; y < H; y += 1) {
     const g = c.createLinearGradient(0, 0, W, 0);
     // The first and last colour match, so there is no seam round the back.
@@ -118,7 +118,7 @@ void main(){vec3 m=texture2D(map,u).rgb;float d=max(0.,dot(n,normalize(vec3(-.62
 gl_FragColor=vec4(m*(.05+1.1*d+own)+air*r*(.18+1.2*d),1.);
 #include <colorspace_fragment>
 }`;
-const globe = (map, air, own, r) => new THREE.Mesh(new THREE.SphereGeometry(r, 56, 36), new THREE.ShaderMaterial({ uniforms: { map: { value: map }, air: { value: new THREE.Color(air) }, own: { value: own } }, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
+export const globe = (map, air, own, r) => new THREE.Mesh(new THREE.SphereGeometry(r, 56, 36), new THREE.ShaderMaterial({ uniforms: { map: { value: map }, air: { value: new THREE.Color(air) }, own: { value: own } }, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
 
 export const addWorlds = (scene: THREE.Scene, games: Game[], calm: boolean) => {
   const orbit = new THREE.Group(), rock = paint(W, H, (c) => { fill(c, '#a9acc4'); spots(c, 70, 'rgba(30,30,70,.3)', 16); });

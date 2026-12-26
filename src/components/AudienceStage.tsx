@@ -19,6 +19,8 @@ import TeamBattleIntro from './TeamBattleIntro';
 import TeamBattleRecap from './TeamBattleRecap';
 import TruthOrBluffGame from './TruthOrBluffGame';
 import TruthOrDareGame from './TruthOrDareGame';
+import BirdWatch from './worlds/bird/BirdWatch';
+import QuizWatch from './worlds/quiz/QuizWatch';
 import { getTeam } from '@/lib/gameRules';
 
 const loading = () => <p className="p-10 text-center text-sm font-bold text-cyan-300 animate-pulse">Setting up the game...</p>;
@@ -28,10 +30,8 @@ const LudoGame = dynamic(() => import('./ludo/LudoGame'), { loading });
 /** Games one player performs while the rest watch, and what to say they are doing. */
 const PERFORMING: Partial<Record<GamePhase, string>> = {
   qualifying_voice: 'is in the Voice Arena',
-  pitch_bird: 'is flying in PitchBird',
   solfege: 'is on the karaoke mic',
   spelling_bee: 'is spelling in the Spelling Bee',
-  trivia_showdown: 'is answering trivia',
   asteroid_defense: 'is defending the station from asteroids',
 };
 
@@ -62,12 +62,17 @@ export default function AudienceStage({ room }: { room: RoomState }) {
   const talk = { room, activePlayer: active, myPlayer: viewer, isMyTurn: false, roomId };
   const quiet = (screen: React.ReactNode) => <div className="audience-only">{screen}</div>;
 
+  const watch = { activePlayer: active, live: room.liveState ?? null, movingOnAt: room.phaseDeadline ?? null };
   const performing = PERFORMING[room.phase];
   if (performing) {
-    return quiet(<SpectatorView activePlayer={active} live={room.liveState ?? null} movingOnAt={room.phaseDeadline ?? null} label={performing} />);
+    return quiet(<SpectatorView {...watch} label={performing} />);
   }
 
   switch (room.phase) {
+    case 'pitch_bird':
+      return quiet(<BirdWatch {...watch} />);
+    case 'trivia_showdown':
+      return quiet(<QuizWatch room={room} {...watch} />);
     case 'chess_match':
       return <ChessGame room={room} myPlayer={viewer} roomId={roomId} />;
     case 'ludo_match':

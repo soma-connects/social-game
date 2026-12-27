@@ -29,7 +29,10 @@ export interface WorldFile {
   bulbs: [number, number, number, number][];
 }
 
-/** The number changes whenever `tools/board-art` makes new files, because browsers keep these for a year. */
+/**
+ * The number changes whenever `tools/board-art` makes new files, because browsers keep these for a year.
+ * Never call one .bin, .zip or the like: download managers take those for themselves, and the page gets nothing.
+ */
 const where = (name: string) => `/board/${name}?v=1`;
 const bring = async (name: string) => {
   const answer = await fetch(where(name));
@@ -65,7 +68,7 @@ let kept: Promise<Kept> | null = null;
  * so that the first board does not have to wait.
  */
 export const keepArt = () => {
-  kept ??= Promise.all([bring('world.bin').then(unzip).then(read), bring('ground.webp'), bring('galaxy.webp'), bring('milkyway.webp'), bring('planets.webp')]);
+  kept ??= Promise.all([bring('world.dat').then(unzip).then(read), bring('ground.webp'), bring('galaxy.webp'), bring('milkyway.webp'), bring('planets.webp')]);
   // A bad moment on the line must not spoil every board after it.
   kept.catch(() => (kept = null));
   return kept;

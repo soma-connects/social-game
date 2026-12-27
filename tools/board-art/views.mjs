@@ -1,4 +1,4 @@
-// Picks where the camera stands for every space, so that nothing gets between it and the player. Also runs on its own on a finished world.bin: node views.mjs
+// Picks where the camera stands for every space, so that nothing gets between it and the player. Also runs on its own on a finished world.dat: node views.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { GRAPH, ROADS, SPOT } from './layout.mjs';
@@ -49,7 +49,7 @@ export const findViews = (tris) => {
 };
 
 if (process.argv[1]?.endsWith('views.mjs')) {
-  const file = new URL('../../public/board/world.bin', import.meta.url), raw = inflateSync(readFileSync(file)), long = raw.readUInt32LE(0), about = JSON.parse(raw.subarray(4, 4 + long)), { corners: n, index: m, box } = about; let at = 4 + long; const row = (s) => raw.subarray(at, (at += s)), p = new Float32Array(n * 3);
+  const file = new URL('../../public/board/world.dat', import.meta.url), raw = inflateSync(readFileSync(file)), long = raw.readUInt32LE(0), about = JSON.parse(raw.subarray(4, 4 + long)), { corners: n, index: m, box } = about; let at = 4 + long; const row = (s) => raw.subarray(at, (at += s)), p = new Float32Array(n * 3);
   for (let k = 0; k < 3; k += 1) { const lo = row(n), hi = row(n); let v = 0; for (let i = 0; i < n; i += 1) { v = (v + lo[i] + (hi[i] << 8)) & 65535; p[i * 3 + k] = box[k] + (v / 65535) * (box[k + 3] - box[k]); } }
   at += n * 12; const b = [row(m), row(m), row(m)], tris = new Float32Array(new SharedArrayBuffer(m * 12)); let v = 0; for (let i = 0; i < m; i += 1) { v = (v + b[0][i] + (b[1][i] << 8) + (b[2][i] << 16)) & 0xffffff; for (let k = 0; k < 3; k += 1) tris[i * 3 + k] = p[v * 3 + k]; }
   about.eyes = findViews(tris); const text = Buffer.from(JSON.stringify(about)), size = Buffer.alloc(4); size.writeUInt32LE(text.length); writeFileSync(file, deflateSync(Buffer.concat([size, text, raw.subarray(4 + long)]), { level: 9 }));

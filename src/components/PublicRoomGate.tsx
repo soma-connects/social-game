@@ -1,8 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ShieldCheck, X } from 'lucide-react';
+import { Ban, Flag, MicOff } from 'lucide-react';
 import { PUBLIC_ROOM_MIN_AGE } from '@/lib/gameRules';
+import Sheet from './ui/Sheet';
+import { LOOKS } from './ui/looks';
+import ui from './ui/ui.module.css';
+import s from './home/popups.module.css';
+import { title } from './worlds/fonts';
 
 const ACK_KEY = 'vp_public_ack';
 
@@ -49,92 +54,54 @@ export default function PublicRoomGate({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-      {/* text-left is load-bearing: the home page wraps everything in a
-          centred column, and a centred bulleted list of safety rules reads as
-          decoration rather than as terms. */}
-      <div className="glass-card rounded-3xl p-6 border border-partyCyan/40 w-full max-w-md space-y-4 bg-slate-900/95 text-left">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="text-lg font-black text-white flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-partyCyan" /> Playing with strangers
-          </h2>
-          <button
-            onClick={onCancel}
-            aria-label="Cancel"
-            className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300"
-          >
-            <X className="w-4 h-4" />
+    <Sheet
+      title="Playing with strangers"
+      sub="Public rooms put you with people you have never met. A few things work differently there, on purpose."
+      onClose={onCancel}
+      closeLabel="Cancel"
+      look={LOOKS.chess}
+      foot={
+        <>
+          <button onClick={accept} disabled={!ageOk || !rulesOk} className={`${ui.go} ${ui.wide} ${title.className}`}>
+            Join public room
           </button>
-        </div>
+          <button onClick={onCancel} className={ui.link}>
+            Never mind, take me back
+          </button>
+        </>
+      }
+    >
+      <ul className={s.facts}>
+        <li>
+          <MicOff />
+          <p>
+            <b>Your mic starts off.</b> Nobody hears you until you switch it on, and you can switch it back off at any point.
+          </p>
+        </li>
+        <li>
+          <Ban />
+          <p>
+            <b>Dares are disabled.</b> Nobody can order you to perform. The rest of the board plays normally.
+          </p>
+        </li>
+        <li>
+          <Flag />
+          <p>
+            <b>You can mute, block and report</b> anyone, from the player list, at any time. Blocking lasts beyond this room.
+          </p>
+        </li>
+      </ul>
 
-        <p className="text-xs text-gray-300 leading-relaxed">
-          Public rooms put you with people you have never met. A few things work differently
-          there, on purpose:
-        </p>
-
-        <ul className="text-xs text-gray-300 space-y-2">
-          <li className="flex gap-2">
-            <span aria-hidden>🎙️</span>
-            <span>
-              <strong className="text-white">Your mic starts off.</strong> Nobody hears you until
-              you switch it on, and you can switch it back off at any point.
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <span aria-hidden>🚫</span>
-            <span>
-              <strong className="text-white">Dares are disabled.</strong> Nobody can order you to
-              perform. The rest of the board plays normally.
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <span aria-hidden>🔇</span>
-            <span>
-              <strong className="text-white">You can mute, block and report</strong> anyone, from
-              the player list, at any time. Blocking lasts beyond this room.
-            </span>
-          </li>
-        </ul>
-
-        <div className="space-y-2.5 pt-1">
-          <label className="flex items-start gap-2.5 text-xs text-gray-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={ageOk}
-              onChange={(event) => setAgeOk(event.target.checked)}
-              className="mt-0.5 w-4 h-4 accent-partyCyan shrink-0"
-            />
-            <span>I am {PUBLIC_ROOM_MIN_AGE} or older.</span>
-          </label>
-
-          <label className="flex items-start gap-2.5 text-xs text-gray-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={rulesOk}
-              onChange={(event) => setRulesOk(event.target.checked)}
-              className="mt-0.5 w-4 h-4 accent-partyCyan shrink-0"
-            />
-            <span>
-              I understand this is a live voice game with strangers, and I will not harass anyone.
-            </span>
-          </label>
-        </div>
-
-        <button
-          onClick={accept}
-          disabled={!ageOk || !rulesOk}
-          className="w-full bg-partyCyan hover:bg-cyan-300 disabled:opacity-40 disabled:cursor-not-allowed text-partyDark font-black text-sm py-3 rounded-2xl transition-all"
-        >
-          JOIN PUBLIC ROOM
-        </button>
-
-        <button
-          onClick={onCancel}
-          className="w-full text-[11px] text-gray-400 hover:text-gray-200 font-bold"
-        >
-          Never mind — take me back
-        </button>
+      <div className={s.ticks}>
+        <label>
+          <input type="checkbox" checked={ageOk} onChange={(event) => setAgeOk(event.target.checked)} />
+          <span>I am {PUBLIC_ROOM_MIN_AGE} or older.</span>
+        </label>
+        <label>
+          <input type="checkbox" checked={rulesOk} onChange={(event) => setRulesOk(event.target.checked)} />
+          <span>I understand this is a live voice game with strangers, and I will not harass anyone.</span>
+        </label>
       </div>
-    </div>
+    </Sheet>
   );
 }

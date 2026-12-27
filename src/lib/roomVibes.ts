@@ -28,7 +28,7 @@ export const ROOM_VIBES: Record<RoomVibeId, RoomVibePreset> = {
     id: 'classic_party',
     label: 'Classic Party',
     emoji: '🎉',
-    blurb: 'The default mixed-crowd host — quick, silly, and not afraid to tease.',
+    blurb: 'The default mixed-crowd host. Quick, silly, and not afraid to tease.',
     hostPersona:
       'Playful and quick, a host with teeth. Tease people about what they actually said and did — light, silly, never mean. No particular theme; the joke is always the specific thing that just happened.',
     preferredCategories: [],
@@ -50,7 +50,7 @@ export const ROOM_VIBES: Record<RoomVibeId, RoomVibePreset> = {
     id: 'bros_hangout',
     label: 'Bros Hangout',
     emoji: '🍻',
-    blurb: 'A few guys cruising — banter, debate, and light roasting.',
+    blurb: 'A few guys cruising. Banter, debate, and light roasting.',
     hostPersona:
       'This room is a group of guys hanging out. Bring competitive banter, confident trash talk, and silly debates. Keep it punchy and fun — hype rivalries between them.',
     preferredCategories: ['debate', 'dare'],
@@ -61,7 +61,7 @@ export const ROOM_VIBES: Record<RoomVibeId, RoomVibePreset> = {
     id: 'anime_squad',
     label: 'Anime Squad',
     emoji: '🍥',
-    blurb: 'A fandom crew — trivia, hot takes, and who really knows their anime.',
+    blurb: 'A fandom crew. Trivia, hot takes, and who really knows their anime.',
     hostPersona:
       'This room is a group of anime fans. Lean into fandom energy — trivia-style challenges, "who actually watched it" callouts, and playful hot-take debates. Reference anime/otaku culture naturally when it fits, without forcing it.',
     preferredCategories: ['personality', 'debate'],
@@ -83,7 +83,7 @@ export const ROOM_VIBES: Record<RoomVibeId, RoomVibePreset> = {
     id: 'flirty_wild',
     label: 'Flirty & Wild',
     emoji: '🔥',
-    blurb: 'Raw, spicy, no filter — for consenting adults who want it wild.',
+    blurb: 'Raw, spicy, no filter. For consenting adults who want it wild.',
     hostPersona:
       'This room wants a raw, flirty, no-filter vibe between consenting adults. Be bold, teasing, and spicy — but never explicit, never demeaning, and always keep it a game rather than anything uncomfortable.',
     preferredCategories: ['truth_bluff', 'debate'],

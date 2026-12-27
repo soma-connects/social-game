@@ -246,7 +246,7 @@ export default function RoomLobby(props: RoomLobbyProps) {
     if (!isHost) return onCall || alone ? 'Your screen changes by itself. Look around!' : `${hostName === 'the host' ? 'The host' : hostName} picks the game. Talk while you wait.`;
     if (short) return `This one needs ${game.needs} players.`;
     if (showCrews) return 'Crews ready?';
-    if (alone) return game.id === 'chess' || game.id === 'ludo' ? 'Nobody here yet? Play the computer.' : 'Send the invite first. It is more fun with friends.';
+    if (alone) return ['chess', 'ludo', 'whot', 'words'].includes(game.id) ? 'Nobody here yet? Play the computer.' : 'Send the invite first. It is more fun with friends.';
     if (!onCall) return 'Join the call at the top so you can all talk.';
     return 'Everyone here? Press Play.';
   };

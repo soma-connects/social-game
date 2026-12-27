@@ -55,7 +55,7 @@ function holdsSeat(seats: Seats, playerId: string, token: string): boolean {
 /** Same reply as the room route gives a browser that is not signed in to the room. */
 function notSignedIn(): NextResponse {
   return NextResponse.json(
-    { error: 'Rejoin the room — this browser is not signed in to it.', code: 'no_session' },
+    { error: 'Rejoin the room. This browser is not signed in to it.', code: 'no_session' },
     { status: 401 }
   );
 }

@@ -15,20 +15,30 @@ import ChessBoard, { ChessBoardProps } from './ChessBoard';
 import ChessClocks from './ChessClocks';
 import NameRoyals, { readSavedRoyals } from './NameRoyals';
 import VoiceChessPanel from './VoiceChessPanel';
-import PromotionPicker, { PromotionPiece, spokenPromotion } from './PromotionPicker';
+import PromotionPicker from './PromotionPicker';
 import ChessResult from './ChessResult';
 import { replay } from '@/lib/chess/chessRules';
+import { PromotionPiece, spokenPromotion } from '@/lib/chess/promotion';
 import BackgroundMusic from '../BackgroundMusic';
 import { audioSFX } from '@/lib/audioFeedback';
-import { Box, Flag, RotateCcw, MessageSquare, Check, X, ShieldAlert, Sparkles, Bot, Users, Swords, Trophy, Lightbulb, Handshake } from 'lucide-react';
+import { Box, Flag, Handshake } from 'lucide-react';
+import SettingUp from '../stage/SettingUp';
+import Stage from '../stage/Stage';
+import t from '../stage/tables.module.css';
+import c from '../court/court.module.css';
+import type { Person } from '../court/people';
+import Seated from '../stage/Seated';
+import ui from '../ui/ui.module.css';
+import { title } from '../worlds/fonts';
 
 // Only people who open a chess match on a 3D board download the 3D code.
 const ChessBoard3D = dynamic(() => import('./ChessBoard3D'), {
   ssr: false,
   loading: () => (
-    <div className="flex w-full max-w-[480px] aspect-[10/9] mx-auto items-center justify-center text-sm font-bold text-cyan-300 animate-pulse">
-      Setting up the board...
-    </div>
+    <>
+      <div className={c.window} />
+      <p className={c.wait}>Setting up the board</p>
+    </>
   ),
 });
 
@@ -387,17 +397,12 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
     flagReported.current = false;
   }, [cs?.fen]);
 
-  // Names for clocks
-  const whiteName = cs?.whitePlayers.map((p) => p.name).join(' & ') || 'White';
-  const blackName = cs?.blackPlayers.map((p) => p.name).join(' & ') || 'Black';
+  // Names for clocks. The computer's level is already in the line at the top.
+  const called = (p: { name: string; isAi?: boolean }) => (p.isAi ? p.name.replace(/ \(.*\)$/, '') : p.name);
+  const whiteName = cs?.whitePlayers.map(called).join(' and ') || 'White';
+  const blackName = cs?.blackPlayers.map(called).join(' and ') || 'Black';
 
-  if (!cs) {
-    return (
-      <div className="flex flex-col items-center justify-center p-8 text-center glass-card rounded-2xl">
-        <p className="text-cyan-400 font-bold">Connecting to Chess Arena...</p>
-      </div>
-    );
-  }
+  if (!cs) return <SettingUp game="chess" />;
 
   const plies = cs.history.length;
   const ply = cs.winner ? shownPly ?? plies : plies;
@@ -447,236 +452,210 @@ export default function ChessGame({ room, myPlayer, roomId }: ChessGameProps) {
     },
       };
 
+  const in3D = boardStyle === '3d' && !no3D;
+  /** Whoever sits opposite stands across the board. Everybody else in the room watches from the seats behind. */
+  const across = flipBoard ? cs.whitePlayers : cs.blackPlayers;
+  const seated = new Set([...cs.whitePlayers, ...cs.blackPlayers].map((p) => p.playerId));
+  const people: Person[] = [
+    ...across.map((p) => ({ id: p.playerId, name: called(p), plays: true })),
+    ...room.players.filter((p) => !seated.has(p.id) && p.id !== myPlayer.id).map((p) => ({ id: p.id, name: p.name })),
+  ];
+  const kind = cs.mode === 'vs_ai' ? `Against the computer, ${cs.botDifficulty}` : cs.mode === '2v2' ? 'Two against two' : 'One on one';
+  const moves = Array.from({ length: Math.ceil(cs.history.length / 2) }, (_, i) => cs.history.slice(i * 2, i * 2 + 2));
+
+  const viewButton = boardStyle && (
+    <button
+      type="button"
+      onClick={() => {
+        setNo3D(null);
+        setBoardStyle(in3D ? 'flat' : '3d');
+      }}
+      aria-label={in3D ? 'Switch to the flat board' : 'Switch to the 3D board'}
+      className={ui.soft}
+    >
+      <Box className="h-5 w-5" aria-hidden="true" /> {in3D ? '2D' : '3D'}
+    </button>
+  );
+
   return (
-    <div className={`flex flex-col items-center w-full max-w-lg mx-auto px-2 select-none ${
-      voice ? 'space-y-2 lg:space-y-4 lg:py-4' : 'space-y-3 lg:space-y-4 lg:py-4'
-    }`}>
+    <Stage game="chess" table>
       {/* Chess had no music at all. Deliberately the sparsest track in the set —
           this screen is thinking time, and a busy loop turns irritating fast. */}
       <BackgroundMusic screen="chess" />
-      {/* Game Mode Badge & Status Header */}
-      <div className="flex items-center justify-between gap-2 w-full px-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-black px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 uppercase tracking-widest">
-            {cs.mode === 'vs_ai' ? (
-              <><Bot className="w-3.5 h-3.5" /> VS AI ({cs.botDifficulty})</>
-            ) : cs.mode === '2v2' ? (
-              <><Users className="w-3.5 h-3.5" /> 2v2 Consultation</>
-            ) : (
-              <><Swords className="w-3.5 h-3.5" /> 1v1 Duel</>
-            )}
-          </span>
-          {isSpectator && (
-            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
-              Spectator
-            </span>
-          )}
-        </div>
-
-        {/* Turn Indicator */}
-        <div className="flex items-center gap-2">
-          {boardStyle && (
-            <button
-              onClick={() => {
-                setNo3D(null);
-                setBoardStyle(boardStyle === '3d' && !no3D ? 'flat' : '3d');
-              }}
-              aria-label={boardStyle === '3d' && !no3D ? 'Switch to the flat board' : 'Switch to the 3D board'}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 bg-slate-900 px-2.5 text-[11px] font-black text-slate-200 active:scale-95"
-            >
-              <Box className="h-3.5 w-3.5" /> {boardStyle === '3d' && !no3D ? '2D' : '3D'}
-            </button>
-          )}
-          {cs.winner ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-black text-amber-300 bg-amber-500/20 px-3 py-1 rounded-lg border border-amber-500/30 animate-pulse">
-              <Trophy className="w-3.5 h-3.5" /> GAME OVER
-            </span>
-          ) : (
-            <span className="text-xs font-bold text-slate-300">
-              {isMyTurn ? (
-                <span className="font-black text-emerald-300">YOUR TURN</span>
-              ) : (
-                <>Turn: <span className="font-black text-cyan-400">{cs.turn === 'w' ? 'WHITE' : 'BLACK'}</span></>
-              )}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Clocks. Only the host reports a flag fall — every client watches the
+      {/* Only the host reports a flag fall — every client watches the
           same countdown, so letting all of them report it would fire the same
           action once per person in the room. */}
       <ChessClocks
         clocks={cs.clocks}
         activeColor={cs.turn}
-        whiteName={whiteName}
-        blackName={blackName}
+        whiteName={cs.whitePlayers.map(called).join(', ') || whiteName}
+        blackName={cs.blackPlayers.map(called).join(', ') || blackName}
+        faces={{ w: <Seated room={room} seats={cs.whitePlayers} />, b: <Seated room={room} seats={cs.blackPlayers} /> }}
+        near={flipBoard ? 'b' : 'w'}
+        note={isMyTurn ? 'Your move' : isAiThinking ? 'Thinking' : undefined}
         onFlagFall={handleFlagFall}
-      />
+      >
+        {({ far, near }) => (
+          <div className={`${c.hall} select-none`}>
+            <div className={c.top}>
+              <div className={c.heading} data-wide="true">
+                <h2 className={title.className}>{cs.winner ? 'Game over' : isMyTurn ? 'Your move' : `${names[cs.turn]} to move`}</h2>
+                <small>
+                  {kind}
+                  {isSpectator && '. You are watching'}
+                </small>
+              </div>
+              <div className={c.row} data-lifted="true">
+                {far}
+                {viewButton}
+              </div>
 
-      {/* 2v2 Teammate Consultation Prompt (if any) */}
-      {is2v2Mode && myTeamProposal && (
-        <div className="w-full bg-gradient-to-r from-purple-900/50 to-indigo-900/50 border border-purple-400/40 rounded-xl p-3 flex items-center justify-between shadow-lg">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-purple-300 animate-spin" />
-            <div className="text-xs text-purple-200">
-              <span className="font-bold text-white">{myTeamProposal.proposerName}</span> proposes move{' '}
-              <span className="font-mono font-black text-amber-300 text-sm px-1.5 py-0.5 bg-black/40 rounded">
-                {myTeamProposal.san || `${myTeamProposal.from}→${myTeamProposal.to}`}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {myTeamProposal.proposerId !== myPlayer.id && (
-              <button
-                onClick={handleConfirmProposal}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-lg transition active:scale-95 shadow-md shadow-emerald-500/20"
-              >
-                <Check className="w-3.5 h-3.5" /> PLAY IT
-              </button>
-            )}
-            <button
-              onClick={handleClearProposal}
-              title="Withdraw this suggestion"
-              className="flex items-center gap-1 px-2.5 py-1.5 border border-white/15 hover:border-white/35 text-slate-300 font-bold text-xs rounded-lg transition active:scale-95"
-            >
-              <X className="w-3.5 h-3.5" />
-              {myTeamProposal.proposerId === myPlayer.id ? 'CANCEL' : 'NO'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* The mic sits above the board: below it, it could be off
-          the bottom of a phone, which is no place for the main control of a voice game. */}
-      <div ref={playArea} className="w-full space-y-2 scroll-my-3">
-        {voice && !cs.winner && !isSpectator && (
-          naming && canName ? (
-            <NameRoyals
-              roomId={roomId}
-              king={voice.names[myColor][myColor === 'w' ? 'e1' : 'e8']}
-              queen={voice.names[myColor][myColor === 'w' ? 'd1' : 'd8']}
-              onClose={() => setNaming(false)}
-            />
-          ) : (
-            <VoiceChessPanel
-              micOn={micOn}
-              connected={connected}
-              isMyTurn={isMyTurn}
-              selectedName={selectedSquare ? voice.names[myColor][selectedSquare]?.name ?? null : null}
-              heard={heard}
-              firstSquare={orderTargets(validDestinations, flipBoard)[0] ?? null}
-              hint={hint}
-              pending={pending && { key: `${pending.from}${pending.to}`, label: pending.label }}
-              pendingMs={SPOKEN_MOVE_MS}
-              canName={canName}
-              onToggleMic={() => void toggleMic()}
-              onCancelPending={() => setPending(null)}
-              onOpenNaming={() => setNaming(true)}
-            />
-          )
-        )}
-
-        {/* Chess Board */}
-        <div className="relative w-full">
-        {boardStyle === null ? (
-          <div className="w-full max-w-[480px] aspect-[10/9] mx-auto" />
-        ) : boardStyle === '3d' && !no3D ? (
-          <ChessBoard3D
-            {...boardProps}
-            fallen={!lookingBack && cs.winner && cs.winner !== 'draw' && /checkmate|resign/i.test(cs.winReason ?? '') ? (cs.winner === 'w' ? 'b' : 'w') : null}
-            fast={cs.timeControl === 'bullet_1m' || cs.timeControl === 'blitz_3m'}
-            onGiveUp={(reason) =>
-              setNo3D(reason === 'slow' ? '3D was running slowly here, so this is the flat board.' : 'This phone could not show the 3D board, so this is the flat one.')
-            }
-          />
-        ) : (
-          <ChessBoard {...boardProps} />
-        )}
-        {promoting && !cs.winner && (
-          <PromotionPicker color={myColor} canSay={micOn} onPick={(piece) => void promote(piece)} onCancel={() => setPromoting(null)} />
-        )}
-        </div>
-        {boardStyle === '3d' && no3D && <p className="text-center text-xs text-slate-400">{no3D}</p>}
-      </div>
-
-      {offeredToMe && (
-        <div role="alert" className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-400/50 bg-slate-900 p-3">
-          <p className="text-sm font-bold text-white">{names[offer!]} {(offer === 'w' ? cs.whitePlayers : cs.blackPlayers).length > 1 ? 'offer' : 'offers'} a draw</p>
-          <div className="flex shrink-0 gap-2">
-            <button onClick={() => void offerDraw()} className="rounded-lg bg-emerald-400 px-3 py-2 text-xs font-black text-slate-950 active:scale-95">ACCEPT</button>
-            <button onClick={() => void roomStore.declineChessDraw(roomId)} className="rounded-lg border border-white/25 px-3 py-2 text-xs font-black text-white active:scale-95">NO</button>
-          </div>
-        </div>
-      )}
-
-      {result && (
-        <ChessResult
-          title={result.title}
-          reason={result.reason}
-          plies={plies}
-          ply={ply}
-          tournamentId={room.tournament?.id}
-          onPly={(next) => setShownPly(next >= plies ? null : next)}
-          onRematch={
-            drivesBot
-              ? () => void roomStore.startChessMatch(roomId, cs.mode, cs.timeControl, cs.botDifficulty, voice?.nameSet ?? null)
-              : null
-          }
-        />
-      )}
-
-      {!result && voice?.lastLine && (
-        <p className="text-sm text-center font-bold text-cyan-200">{voice.lastLine}</p>
-      )}
-
-      {/* Move History / SAN ticker */}
-      <div className="w-full flex items-center gap-2 overflow-x-auto py-1 px-2 rounded-lg bg-slate-950/60 border border-white/5 text-xs text-slate-400 no-scrollbar">
-        <span className="font-bold text-slate-500 flex-shrink-0">MOVES:</span>
-        {cs.history.length === 0 && <span className="italic text-slate-600">No moves yet</span>}
-        {cs.history.map((san, idx) => (
-          <span key={idx} className="font-mono text-slate-300 flex-shrink-0">
-            {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}.` : ''} <span className="font-bold text-cyan-300">{san}</span>
-          </span>
-        ))}
-      </div>
-
-      {drawNote && !cs.winner && <p className="text-center text-xs font-bold text-amber-200">{drawNote}</p>}
-
-      {/* Action Footer */}
-      {!cs.winner && !isSpectator && (
-        <div className="flex items-center justify-between w-full px-2 pt-2">
-          {confirmResign ? (
-            <div className="flex items-center gap-2 text-sm font-bold text-white">
-              Give up this game?
-              <button onClick={() => void roomStore.resignChess(roomId, myPlayer.id)} className="rounded-lg bg-red-500 px-3 py-2 text-xs font-black text-white active:scale-95">YES, RESIGN</button>
-              <button onClick={() => setConfirmResign(false)} className="rounded-lg border border-white/25 px-3 py-2 text-xs font-black text-white active:scale-95">NO</button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setConfirmResign(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-bold transition active:scale-95"
-              >
-                <Flag className="w-3.5 h-3.5" /> Resign
-              </button>
-              {!isVsAi && !offeredToMe && (
-                <button
-                  onClick={() => void (offer ? roomStore.declineChessDraw(roomId) : offerDraw())}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/20 bg-slate-800 text-slate-100 text-xs font-bold transition active:scale-95"
-                >
-                  <Handshake className="w-3.5 h-3.5" /> {offer ? 'Draw offered. Cancel' : 'Offer draw'}
-                </button>
+              {/* 2v2: a partner's idea, waiting for the other one */}
+              {is2v2Mode && myTeamProposal && (
+                <div className={t.ask}>
+                  <p>
+                    {myTeamProposal.proposerId === myPlayer.id ? 'You' : myTeamProposal.proposerName} suggested <b>{myTeamProposal.san || `${myTeamProposal.from} to ${myTeamProposal.to}`}</b>
+                  </p>
+                  <span>
+                    {myTeamProposal.proposerId !== myPlayer.id && (
+                      <button type="button" onClick={handleConfirmProposal} data-tone="yes">
+                        Play it
+                      </button>
+                    )}
+                    <button type="button" onClick={handleClearProposal} title="Withdraw this suggestion">
+                      {myTeamProposal.proposerId === myPlayer.id ? 'Take it back' : 'No'}
+                    </button>
+                  </span>
+                </div>
               )}
             </div>
-          )}
-          {is2v2Mode && (
-            <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 italic">
-              <Lightbulb className="w-3.5 h-3.5 shrink-0" /> Tip: Click pieces to propose moves to your teammate!
-            </p>
-          )}
-        </div>
-      )}
-    </div>
+
+            {boardStyle === null ? (
+              <div className={c.window} />
+            ) : in3D ? (
+              <ChessBoard3D
+                {...boardProps}
+                people={people}
+                fallen={!lookingBack && cs.winner && cs.winner !== 'draw' && /checkmate|resign/i.test(cs.winReason ?? '') ? (cs.winner === 'w' ? 'b' : 'w') : null}
+                fast={cs.timeControl === 'bullet_1m' || cs.timeControl === 'blitz_3m'}
+                onGiveUp={(reason) =>
+                  setNo3D(reason === 'slow' ? '3D was running slowly here, so this is the flat board.' : 'This phone could not show the 3D board, so this is the flat one.')
+                }
+              />
+            ) : (
+              <div className={c.window} data-flat="true">
+                <ChessBoard {...boardProps} />
+              </div>
+            )}
+
+            {/* Everything you press sits under your thumb: the mic of Voice Chess, then your own clock, then the rest. */}
+            <div ref={playArea} className={c.foot}>
+              {boardStyle === '3d' && no3D && <p className={`${ui.small} text-center`}>{no3D}</p>}
+              {offeredToMe && (
+                <div role="alert" className={t.ask}>
+                  <p>
+                    {names[offer!]} {(offer === 'w' ? cs.whitePlayers : cs.blackPlayers).length > 1 ? 'offer' : 'offers'} a draw
+                  </p>
+                  <span>
+                    <button type="button" onClick={() => void offerDraw()} data-tone="yes">
+                      Accept
+                    </button>
+                    <button type="button" onClick={() => void roomStore.declineChessDraw(roomId)}>
+                      No
+                    </button>
+                  </span>
+                </div>
+              )}
+              {voice && !cs.winner && !isSpectator && (
+                <VoiceChessPanel
+                  micOn={micOn}
+                  connected={connected}
+                  isMyTurn={isMyTurn}
+                  selectedName={selectedSquare ? voice.names[myColor][selectedSquare]?.name ?? null : null}
+                  heard={heard}
+                  firstSquare={orderTargets(validDestinations, flipBoard)[0] ?? null}
+                  hint={hint}
+                  pending={pending && { key: `${pending.from}${pending.to}`, label: pending.label }}
+                  pendingMs={SPOKEN_MOVE_MS}
+                  canName={canName}
+                  onToggleMic={() => void toggleMic()}
+                  onCancelPending={() => setPending(null)}
+                  onOpenNaming={() => setNaming(true)}
+                />
+              )}
+              {!result && voice?.lastLine && <p className={t.said}>{voice.lastLine}</p>}
+              {is2v2Mode && !cs.winner && !isSpectator && isMyTurn && !myTeamProposal && <p className={t.said}>Tap a piece to suggest a move to your partner.</p>}
+              {near}
+
+              {result && (
+                <ChessResult
+                  title={result.title}
+                  reason={result.reason}
+                  plies={plies}
+                  ply={ply}
+                  tournamentId={room.tournament?.id}
+                  onPly={(next) => setShownPly(next >= plies ? null : next)}
+                  onRematch={
+                    drivesBot
+                      ? () => void roomStore.startChessMatch(roomId, cs.mode, cs.timeControl, cs.botDifficulty, voice?.nameSet ?? null)
+                      : null
+                  }
+                />
+              )}
+
+              {moves.length > 0 && (
+                <div className={t.moves} aria-label="Moves so far">
+                  {moves.map((pair, i) => (
+                    <span key={i}>
+                      <small>{i + 1}</small> {pair.join(' ')}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {drawNote && !cs.winner && <p className={t.said}>{drawNote}</p>}
+
+              {!cs.winner &&
+                !isSpectator &&
+                (confirmResign ? (
+                  <div className={t.ask}>
+                    <p>Give up this game?</p>
+                    <span>
+                      <button type="button" onClick={() => void roomStore.resignChess(roomId, myPlayer.id)} data-tone="stop">
+                        Yes, resign
+                      </button>
+                      <button type="button" onClick={() => setConfirmResign(false)}>
+                        No
+                      </button>
+                    </span>
+                  </div>
+                ) : (
+                  <div className={t.acts}>
+                    <button type="button" onClick={() => setConfirmResign(true)} className={ui.soft}>
+                      <Flag className="h-5 w-5" aria-hidden="true" /> Resign
+                    </button>
+                    {!isVsAi && !offeredToMe && (
+                      <button type="button" onClick={() => void (offer ? roomStore.declineChessDraw(roomId) : offerDraw())} className={ui.soft}>
+                        <Handshake className="h-5 w-5" aria-hidden="true" /> {offer ? 'Take back the draw' : 'Offer a draw'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+            </div>
+
+            {voice && !cs.winner && !isSpectator && naming && canName && (
+              <NameRoyals
+                roomId={roomId}
+                king={voice.names[myColor][myColor === 'w' ? 'e1' : 'e8']}
+                queen={voice.names[myColor][myColor === 'w' ? 'd1' : 'd8']}
+                onClose={() => setNaming(false)}
+              />
+            )}
+            {promoting && !cs.winner && (
+              <PromotionPicker color={myColor} canSay={micOn} onPick={(piece) => void promote(piece)} onCancel={() => setPromoting(null)} />
+            )}
+          </div>
+        )}
+      </ChessClocks>
+    </Stage>
   );
 }

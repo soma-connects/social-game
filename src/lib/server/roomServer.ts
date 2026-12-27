@@ -43,7 +43,7 @@ export async function readRoom(roomId: string): Promise<RoomState | null> {
  * requests would each write their own copy of the room and whichever landed
  * second would erase the other's changes entirely.
  */
-export async function writeRoom(room: RoomState): Promise<RoomState> {
+export async function writeRoom(room: RoomState, table?: TableSecrets): Promise<RoomState> {
   const ref = adminDb.collection('rooms').doc(room.roomId);
   const expectedRev = revisionsRead.get(room);
 
@@ -64,6 +64,8 @@ export async function writeRoom(room: RoomState): Promise<RoomState> {
     // the browser's top result is a lobby nobody is sitting in.
     room.updatedAt = Date.now();
     tx.set(ref, room);
+    // In the same step: a move that reached the table but not the hands would lose a card.
+    if (table) tx.set(tableRef(room.roomId), table);
   });
 
   revisionsRead.set(room, room.rev ?? 0);
@@ -127,6 +129,26 @@ export type RoomSecrets = {
 };
 
 const EMPTY_SECRETS: RoomSecrets = { tokens: {} };
+
+/**
+ * The hands, pack and bag of the card and word games.
+ *
+ * A document of its own, because the one above is read and written back whole whenever somebody
+ * joins. A join that overlapped a move would have put the cards back as they were before it.
+ */
+export type TableSecrets = {
+  whot?: import('../whot/whotRules').WhotSecret;
+  words?: import('../words/wordsRules').WordsSecret;
+};
+
+function tableRef(roomId: string) {
+  return adminDb.collection('rooms').doc(roomId).collection('private').doc('table');
+}
+
+export async function readTable(roomId: string): Promise<TableSecrets> {
+  const doc = await tableRef(roomId).get();
+  return doc.exists ? (doc.data() as TableSecrets) : {};
+}
 
 /**
  * Always read from Firestore, never from an in-process cache.

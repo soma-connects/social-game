@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
+import { Flame, Zap } from 'lucide-react';
 import { heatTier, isHot } from '@/lib/gameRules';
+import s from './room/room.module.css';
 
 /**
  * The streak flame.
@@ -22,18 +24,13 @@ export default function HeatBadge({
   if (!isHot(value)) return null;
 
   const tier = heatTier(value);
-  const compact = size === 'sm';
+  const words = `${tier.label}: ${value} strong rounds in a row, coins x${tier.multiplier}`;
+  const Icon = value >= 5 ? Zap : Flame;
 
   return (
-    <span
-      title={`${tier.label} — ${value} strong rounds in a row, x${tier.multiplier} coins`}
-      className={`inline-flex items-center gap-0.5 rounded-full font-black border animate-pulse ${
-        compact ? 'text-[8px] px-1 py-px' : 'text-[10px] px-2 py-0.5'
-      }`}
-      style={{ color: tier.color, borderColor: `${tier.color}80`, backgroundColor: `${tier.color}22` }}
-    >
-      {tier.icon} {value}
-      {compact ? '' : ` ${tier.label.toUpperCase()}`}
+    <span title={words} aria-label={words} className={s.heat} style={{ '--ink': tier.color } as React.CSSProperties}>
+      <Icon fill="currentColor" /> {value}
+      {size === 'md' && ` ${tier.label}`}
     </span>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Bot, Dices, Gamepad2, Globe, Mic, Play, Sparkles, Swords, Timer, Users, X } from 'lucide-react';
+import { Bot, Check, Mic, Plus, Pointer } from 'lucide-react';
 import {
   LanguageCode,
   MiniGameId,
@@ -19,10 +19,21 @@ import {
   TRUTH_OR_DARE_SELECTION_LABELS,
 } from '@/lib/truthOrDareContent';
 import { BotDifficulty, ChessGameMode, ChessTimeControl, VoiceNameSet } from '@/lib/chess/chessTypes';
+import type { BotLevel } from '@/lib/table/tableTypes';
+import { MOST_SEATS as MOST_WHOT } from '@/lib/whot/whotRules';
+import { MOST_SEATS as MOST_WORDS } from '@/lib/words/wordsRules';
 import { VOICE_NAME_SETS } from '@/lib/chess/voiceChess';
-import { vibeArt } from '@/lib/gameIcons';
+import { AVATARS } from '@/lib/gameContent';
+import { socialArt, vibeArt } from '@/lib/gameIcons';
+import type { BriefingId } from '@/lib/miniGameBriefings';
 import GameIcon from './GameIcon';
 import TruthOrDareIdeas from './TruthOrDareIdeas';
+import Coin from './ui/Coin';
+import Sheet from './ui/Sheet';
+import { LOOKS } from './ui/looks';
+import ui from './ui/ui.module.css';
+import s from './setup/setup.module.css';
+import { title as titleFont } from './worlds/fonts';
 
 export type GameModeId =
   | 'board'
@@ -32,7 +43,9 @@ export type GameModeId =
   | 'truth_or_dare'
   | 'team_battle'
   | 'chess'
-  | 'ludo';
+  | 'ludo'
+  | 'whot'
+  | 'words';
 
 /**
  * What the host chose in the setup sheet, handed to the launcher.
@@ -50,12 +63,14 @@ export type ModeLaunchOptions = {
     voiceNames: VoiceNameSet | null;
   };
   ludo?: { humanSeats: number };
+  /** Whot and Words. `target` is hands to win, and only Whot has it. */
+  table?: { bots: number; level: BotLevel; target: number };
 };
 
-const CHESS_FORMATS: { id: ChessGameMode; label: string; blurb: string; ai?: boolean }[] = [
+const CHESS_FORMATS: { id: ChessGameMode; label: string; blurb: string }[] = [
   { id: '1v1', label: '1 v 1', blurb: 'Two humans' },
   { id: '2v2', label: '2 v 2', blurb: 'Teams confer' },
-  { id: 'vs_ai', label: 'vs AI', blurb: 'Beat the bot', ai: true },
+  { id: 'vs_ai', label: 'vs AI', blurb: 'Beat the bot' },
 ];
 
 /**
@@ -80,23 +95,31 @@ const BOT_LEVELS: { id: BotDifficulty; label: string; blurb: string }[] = [
   { id: 'overlord', label: 'Overlord', blurb: 'Brutal' },
 ];
 
-const LANGUAGES: { id: LanguageCode; name: string; flag: string }[] = [
-  { id: 'english', name: 'English', flag: '🇬🇧' },
-  { id: 'spanish', name: 'Spanish', flag: '🇪🇸' },
-  { id: 'french', name: 'French', flag: '🇫🇷' },
-  { id: 'japanese', name: 'Japanese', flag: '🇯🇵' },
-  { id: 'korean', name: 'Korean', flag: '🇰🇷' },
+const TABLE_LEVELS: { id: BotLevel; label: string }[] = [
+  { id: 'easy', label: 'Learning' },
+  { id: 'medium', label: 'Fair fight' },
+  { id: 'hard', label: 'Sharp' },
+];
+
+const LANGUAGES: { id: LanguageCode; name: string }[] = [
+  { id: 'english', name: 'English' },
+  { id: 'spanish', name: 'Spanish' },
+  { id: 'french', name: 'French' },
+  { id: 'japanese', name: 'Japanese' },
+  { id: 'korean', name: 'Korean' },
 ];
 
 const MODE_TITLES: Record<GameModeId, { title: string; blurb: string }> = {
-  board: { title: 'Board Game Roadmap', blurb: 'Pick what the qualifying rounds are played on.' },
+  board: { title: 'Board Game', blurb: 'Win mini-games, roll, and race across the galaxy.' },
   karaoke: { title: 'Karaoke Arcade', blurb: 'Not open yet.' },
-  hangout: { title: 'Roast & Open-Mic Lounge', blurb: 'Not open yet.' },
+  hangout: { title: 'Roast and open mic', blurb: 'Not open yet.' },
   ai_master: { title: 'AI Game Master', blurb: 'Tell the host who it is playing to.' },
   truth_or_dare: { title: 'Truth or Dare', blurb: 'The built-in deck, your own ideas, or both.' },
   team_battle: { title: 'Team Battle', blurb: 'Two crews, one series.' },
   chess: { title: 'Chess', blurb: 'Choose your opponent and your clock.' },
-  ludo: { title: 'Ludo', blurb: 'Choose how many seats are human.' },
+  ludo: { title: 'Ludo', blurb: 'Four colours round one board.' },
+  whot: { title: 'Whot', blurb: 'Match the shape or the number. First out of cards wins.' },
+  words: { title: 'Words', blurb: 'Seven letters each, one board to share.' },
 };
 
 interface ModeSetupModalProps {
@@ -118,52 +141,46 @@ interface ModeSetupModalProps {
   onLaunch: (options: ModeLaunchOptions) => void;
 }
 
-/** Shared look for every option tile, so the modes do not drift apart. */
-function OptionTile({
-  selected,
-  onClick,
-  children,
-  accent = 'cyan',
-  disabled = false,
-}: {
-  selected: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-  accent?: 'cyan' | 'yellow' | 'pink';
-  disabled?: boolean;
-}) {
-  const on = {
-    cyan: 'bg-partyCyan/20 border-partyCyan text-white shadow-lg glow-cyan',
-    yellow: 'bg-partyYellow/20 border-partyYellow text-white shadow-lg glow-yellow',
-    pink: 'bg-partyPink/20 border-partyPink text-white shadow-lg',
-  }[accent];
+/** Whose colours the sheet wears. */
+const MODE_LOOKS: Record<GameModeId, BriefingId> = {
+  board: 'board',
+  karaoke: 'solfege',
+  hangout: 'guess_the_voice',
+  ai_master: 'ai_master',
+  truth_or_dare: 'truth_or_dare',
+  team_battle: 'team_battle',
+  chess: 'chess',
+  ludo: 'ludo',
+  whot: 'whot',
+  words: 'words',
+};
+
+const LUDO_SEATS = ['#e2483d', '#1fa35c', '#e0a92e', '#2f86d6'];
+
+/** One question, with whatever shape of answer suits it. */
+function Ask({ title, hint, children }: { title: string; hint?: string; children?: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`p-3 rounded-2xl border text-left transition-all ${
-        disabled
-          ? 'bg-white/[0.02] border-white/5 text-gray-500 opacity-50 cursor-not-allowed'
-          : selected
-          ? `${on} active:scale-95`
-          : 'bg-white/5 border-white/10 text-gray-300 hover:border-white/30 active:scale-95'
-      }`}
-    >
+    <section className={s.ask}>
+      <h3>{title}</h3>
+      {hint && <p>{hint}</p>}
       {children}
-    </button>
+    </section>
   );
 }
 
-function SectionHeading({ icon, title, hint }: { icon: React.ReactNode; title: string; hint?: string }) {
+/** An answer with a line of explaining, and a tick for whether it is on. */
+function Row({ on, lead, name, blurb, disabled, onClick }: { on: boolean; lead?: React.ReactNode; name: string; blurb: string; disabled?: boolean; onClick: () => void }) {
   return (
-    <div>
-      <h4 className="font-extrabold text-sm text-white flex items-center gap-2">
-        {icon}
-        {title}
-      </h4>
-      {hint && <p className="text-[11px] text-gray-400 mt-0.5">{hint}</p>}
-    </div>
+    <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick}>
+      {lead && <span data-on={on}>{lead}</span>}
+      <span>
+        <b>{name}</b>
+        <small>{blurb}</small>
+      </span>
+      <span className={s.tick}>
+        <Check strokeWidth={4} />
+      </span>
+    </button>
   );
 }
 
@@ -216,6 +233,15 @@ export default function ModeSetupModal({
   const [humanSeats, setHumanSeats] = useState(maxSeats);
   const seats = Math.min(humanSeats, maxSeats);
 
+  // Whot and Words. Everybody here sits down first, as the server will do it,
+  // and the computer can have any chair that is left.
+  const most = mode === 'words' ? MOST_WORDS : MOST_WHOT;
+  const sitting = room.players.filter((p) => p.connected !== false && !p.isLocal).slice(0, most);
+  const [extra, setExtra] = useState(0);
+  const bots = Math.max(sitting.length < 2 ? 1 : 0, Math.min(extra, most - sitting.length));
+  const [level, setLevel] = useState<BotLevel>('medium');
+  const [target, setTarget] = useState(1);
+
   const comingSoon = mode === 'karaoke' || mode === 'hangout';
   const blocked =
     comingSoon ||
@@ -230,442 +256,372 @@ export default function ModeSetupModal({
     onLaunch({
       chess: { mode: chessMode, timeControl, botDifficulty, voiceNames },
       ludo: { humanSeats: seats },
+      table: { bots, level, target },
     });
   };
 
-  const launchLabel = comingSoon
-    ? 'COMING SOON'
-    : teamSetupStep
-    ? 'SET UP THE CREWS'
-    : 'LAUNCH MATCH NOW';
+  const launchLabel = comingSoon ? 'Coming soon' : teamSetupStep ? 'Set up the crews' : 'Start the game';
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md animate-fadeIn"
-      onClick={onClose}
+    <Sheet
+      title={title}
+      sub={blurb}
+      onClose={onClose}
+      closeLabel="Close setup"
+      look={LOOKS[MODE_LOOKS[mode]]}
+      layer={70}
+      foot={
+        <button type="button" onClick={launch} disabled={blocked} className={`${ui.go} ${ui.wide} ${titleFont.className}`}>
+          {launchLabel}
+        </button>
+      }
     >
-      <div
-        className="w-full sm:max-w-lg max-h-[88vh] flex flex-col glass-card rounded-t-3xl sm:rounded-3xl border border-white/15 bg-slate-900/95 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 p-5 border-b border-white/10 shrink-0">
-          <div className="min-w-0">
-            <h3 className="font-extrabold text-lg text-white truncate">{title}</h3>
-            <p className="text-xs text-gray-400 mt-0.5">{blurb}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close setup"
-            className="text-gray-400 hover:text-white active:scale-95 transition shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+      <div className={s.asks}>
+        {comingSoon && <p>This mode is still being built. Pick another one for now.</p>}
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-6">
-          {comingSoon && (
-            <p className="text-sm text-gray-300">
-              This mode is still being built. Pick another one for now.
-            </p>
-          )}
-
-          {/* ── Chess ─────────────────────────────────────────────────────── */}
-          {mode === 'chess' && (
-            <>
-              <div className="space-y-3">
-                <SectionHeading
-                  icon={<Swords className="w-4 h-4 text-partyCyan" />}
-                  title="WHO ARE YOU PLAYING?"
-                />
-                <div className="grid grid-cols-3 gap-2">
-                  {CHESS_FORMATS.map((f) => {
-                    const short = humanCount < CHESS_SEATS[f.id];
-                    return (
-                      <OptionTile
-                        key={f.id}
-                        selected={chessMode === f.id}
-                        disabled={short}
-                        onClick={() => setChessMode(f.id)}
-                      >
-                        {f.ai ? <Bot className="w-4 h-4 text-partyPink" /> : <Users className="w-4 h-4 text-partyCyan" />}
-                        <span className="font-extrabold text-xs block mt-1">{f.label}</span>
-                        <span className="text-[10px] text-gray-400 block">
-                          {short ? `Needs ${CHESS_SEATS[f.id]} players` : f.blurb}
-                        </span>
-                      </OptionTile>
-                    );
-                  })}
-                </div>
-                {!chessReady && (
-                  <p className="text-[11px] text-amber-300">
-                    {CHESS_FORMATS.find((f) => f.id === chessMode)?.label} needs {CHESS_SEATS[chessMode]} players
-                    — this room has {humanCount}. Pick another format.
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-3">
-                <SectionHeading
-                  icon={<Mic className="w-4 h-4 text-partyPink" />}
-                  title="HOW DO YOU MOVE?"
-                  hint={
-                    chessMode === '2v2'
-                      ? 'Voice Chess is for 1 v 1 and vs AI.'
-                      : 'Voice Chess gives every piece a name. Call “Emeka”, he rises, then say a number.'
-                  }
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <OptionTile accent="pink" selected={!voiceNames} onClick={() => chooseVoice(null)}>
-                    <span className="font-extrabold text-xs block">Tap</span>
-                    <span className="text-[10px] text-gray-400 block">Classic chess</span>
-                  </OptionTile>
-                  {VOICE_NAME_SETS.map((set) => {
-                    const alone = set.id === 'friends' && humanCount < 2;
-                    return (
-                    <OptionTile
-                      key={set.id}
-                      accent="pink"
-                      selected={voiceNames === set.id}
-                      disabled={chessMode === '2v2' || alone}
-                      onClick={() => chooseVoice(set.id)}
-                    >
-                      <span className="font-extrabold text-xs block">Voice: {set.label}</span>
-                      <span className="text-[10px] text-gray-400 block">{alone ? 'Needs 2 players' : set.blurb}</span>
-                    </OptionTile>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <SectionHeading icon={<Timer className="w-4 h-4 text-partyYellow" />} title="CLOCK" />
-                <div className="grid grid-cols-3 gap-2">
-                  {TIME_CONTROLS.map((tc) => (
-                    <OptionTile
-                      key={tc.id}
-                      accent="yellow"
-                      selected={timeControl === tc.id}
-                      disabled={!!voiceNames && (tc.id === 'bullet_1m' || tc.id === 'blitz_3m')}
-                      onClick={() => setTimeControl(tc.id)}
-                    >
-                      <span className="font-extrabold text-xs block">{tc.label}</span>
-                      <span className="text-[10px] text-gray-400 block">{tc.blurb}</span>
-                    </OptionTile>
-                  ))}
-                </div>
-              </div>
-
-              {chessMode === 'vs_ai' && (
-                <div className="space-y-3 animate-fadeIn">
-                  <SectionHeading icon={<Bot className="w-4 h-4 text-partyPink" />} title="BOT STRENGTH" />
-                  <div className="grid grid-cols-4 gap-2">
-                    {BOT_LEVELS.map((lvl) => (
-                      <OptionTile
-                        key={lvl.id}
-                        accent="pink"
-                        selected={botDifficulty === lvl.id}
-                        onClick={() => setBotDifficulty(lvl.id)}
-                      >
-                        <span className="font-extrabold text-[11px] block">{lvl.label}</span>
-                        <span className="text-[9px] text-gray-400 block">{lvl.blurb}</span>
-                      </OptionTile>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* ── Ludo ──────────────────────────────────────────────────────── */}
-          {mode === 'ludo' && (
-            <div className="space-y-3">
-              <SectionHeading
-                icon={<Users className="w-4 h-4 text-partyCyan" />}
-                title="HUMAN SEATS"
-                hint="Ludo always seats four. Whatever you leave open is filled with bots."
-              />
-              <div className="grid grid-cols-4 gap-2">
-                {[1, 2, 3, 4].map((n) => (
-                  <OptionTile
-                    key={n}
-                    selected={seats === n}
-                    disabled={n > maxSeats}
-                    onClick={() => setHumanSeats(n)}
-                  >
-                    <span className="font-extrabold text-sm block text-center">{n}</span>
-                    <span className="text-[10px] text-gray-400 block text-center">
-                      {n > maxSeats
-                        ? `Needs ${n} players`
-                        : 4 - n === 0
-                        ? 'no bots'
-                        : `+${4 - n} bot${4 - n > 1 ? 's' : ''}`}
-                    </span>
-                  </OptionTile>
-                ))}
-              </div>
-              {/* Seats go to the roster in join order, so anyone past the count
-                  is not dealt in — they watch this match rather than play it. */}
-              {seats < humanCount && (
-                <p className="text-[11px] text-amber-300">
-                  {humanCount - seats} {humanCount - seats === 1 ? 'player sits' : 'players sit'} this one out.
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* ── AI Master ─────────────────────────────────────────────────── */}
-          {mode === 'ai_master' && (
-            <div className="space-y-3">
-              <SectionHeading
-                icon={<Sparkles className="w-4 h-4 text-partyYellow" />}
-                title="WHO IS IN THIS ROOM?"
-                hint={
-                  isHost
-                    ? 'The AI Master reads this to pick its tone and its games.'
-                    : `${ROOM_VIBES[roomVibe].emoji} ${ROOM_VIBES[roomVibe].label} — set by the host.`
-                }
-              />
-              {isHost && (
-                <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(140px,1fr))]">
-                  {Object.values(ROOM_VIBES).map((vibe) => (
-                    <OptionTile
-                      key={vibe.id}
-                      accent="pink"
-                      selected={vibe.id === roomVibe}
-                      onClick={() => onSelectVibe(vibe.id)}
-                    >
-                      <GameIcon src={vibeArt(vibe.id)} emoji={vibe.emoji} className="w-7 h-7 text-lg" />
-                      <span className="font-extrabold text-xs block mt-0.5">{vibe.label}</span>
-                      <span className="text-[10px] text-gray-400 block leading-tight">{vibe.blurb}</span>
-                    </OptionTile>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Truth or Dare ─────────────────────────────────────────────── */}
-          {mode === 'truth_or_dare' && !truthOrDareAllowed(room) && (
-            // The whole sheet, not one greyed-out tile: nothing on it applies, and
-            // showing categories and an idea box in a room where the match cannot
-            // start would invite people to fill in a form that goes nowhere.
-            <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 space-y-1.5">
-              <p className="text-sm font-extrabold text-amber-200">Friends only</p>
-              <p className="text-xs text-amber-100/90">{TRUTH_OR_DARE_BLOCKED_MESSAGE}</p>
-            </div>
-          )}
-
-          {mode === 'truth_or_dare' && truthOrDareAllowed(room) && (
-            <>
-              {humanCount < 2 && (
-                <p className="text-[11px] text-amber-300">
-                  Needs at least 2 players — this room has {humanCount}.
-                </p>
-              )}
-
-              <div className="space-y-3">
-                <SectionHeading
-                  icon={<Sparkles className="w-4 h-4 text-partyYellow" />}
-                  title="PROMPTS FROM"
-                  hint={isHost ? 'Where each truth and dare comes from.' : 'Set by the host.'}
-                />
-                <div className="grid grid-cols-3 gap-2">
-                  {(Object.keys(TRUTH_OR_DARE_PROMPT_SOURCES) as TruthOrDarePromptSource[]).map((source) => {
-                    const info = TRUTH_OR_DARE_PROMPT_SOURCES[source];
-                    return (
-                      <OptionTile
-                        key={source}
-                        accent="yellow"
-                        selected={truthOrDareSettings.promptSource === source}
-                        disabled={!isHost}
-                        onClick={() => onSetTruthOrDarePromptSource(source)}
-                      >
-                        <span className="text-lg block">{info.emoji}</span>
-                        <span className="font-extrabold text-xs block mt-0.5">{info.label}</span>
-                        <span className="text-[10px] text-gray-400 block leading-tight mt-0.5">{info.blurb}</span>
-                      </OptionTile>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <TruthOrDareIdeas
-                roomId={room.roomId}
-                counts={room.truthOrDareIdeas ?? { truth: 0, dare: 0 }}
-                promptSource={truthOrDareSettings.promptSource ?? 'both'}
-              />
-
-              <div className="space-y-3">
-                <SectionHeading
-                  icon={<Sparkles className="w-4 h-4 text-partyPink" />}
-                  title="CATEGORIES"
-                  hint={
-                    !isHost
-                      ? 'Set by the host.'
-                      : truthOrDareSettings.promptSource === 'players'
-                      ? 'For the built-in deck, which only steps in if the room runs out of its own ideas.'
-                      : 'Pick what the built-in deck draws from. At least one stays on.'
-                  }
-                />
-                <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(130px,1fr))]">
-                  {TRUTH_OR_DARE_CATEGORIES.filter((c) => !c.spicy).map((category) => (
-                    <OptionTile
-                      key={category.id}
-                      accent="pink"
-                      selected={truthOrDareSettings.categories.includes(category.id)}
-                      disabled={!isHost}
-                      onClick={() => onToggleTruthOrDareCategory(category.id)}
-                    >
-                      <span className="font-extrabold text-xs block">
-                        {category.emoji} {category.label}
-                      </span>
-                      <span className="text-[10px] text-gray-400 block leading-tight mt-0.5">{category.blurb}</span>
-                    </OptionTile>
-                  ))}
-                </div>
-
-                {/* Its own toggle rather than just another category — turning it
-                    off by accident should not silently declaw the deck, so it
-                    needs the deliberate second switch this puts on top. */}
-                {TRUTH_OR_DARE_CATEGORIES.filter((c) => c.spicy).map((category) => {
-                  const isOn = truthOrDareSettings.spicyEnabled && truthOrDareSettings.categories.includes(category.id);
+        {/* ── Chess ─────────────────────────────────────────────────────── */}
+        {mode === 'chess' && (
+          <>
+            <Ask title="Who are you playing?">
+              <div className={s.switch}>
+                {CHESS_FORMATS.map((f) => {
+                  const short = humanCount < CHESS_SEATS[f.id];
                   return (
-                    <OptionTile
-                      key={category.id}
-                      accent="pink"
-                      selected={isOn}
-                      disabled={!isHost}
-                      onClick={() => {
-                        onToggleTruthOrDareSpicy();
-                        if (!truthOrDareSettings.categories.includes(category.id)) {
-                          onToggleTruthOrDareCategory(category.id);
-                        }
-                      }}
-                    >
-                      <span className="font-extrabold text-xs block">
-                        {category.emoji} {category.label} {isOn ? '— ON' : '— OFF'}
-                      </span>
-                      <span className="text-[10px] text-gray-400 block leading-tight mt-0.5">{category.blurb}</span>
-                    </OptionTile>
+                    <button key={f.id} type="button" aria-pressed={chessMode === f.id} disabled={short} onClick={() => setChessMode(f.id)}>
+                      {f.label}
+                      <small>{short ? `Needs ${CHESS_SEATS[f.id]}` : f.blurb}</small>
+                    </button>
                   );
                 })}
               </div>
-
-              <div className="space-y-3">
-                <SectionHeading icon={<Dices className="w-4 h-4 text-partyCyan" />} title="SELECTION MECHANIC" />
-                <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))]">
-                  {(Object.keys(TRUTH_OR_DARE_SELECTION_LABELS) as TruthOrDareSelectionMode[]).map((selMode) => {
-                    const info = TRUTH_OR_DARE_SELECTION_LABELS[selMode];
-                    return (
-                      <OptionTile
-                        key={selMode}
-                        selected={truthOrDareSettings.selectionModes.includes(selMode)}
-                        disabled={!isHost}
-                        onClick={() => onToggleTruthOrDareSelectionMode(selMode)}
-                      >
-                        <span className="font-extrabold text-xs block">
-                          {info.emoji} {info.label}
-                        </span>
-                        <span className="text-[10px] text-gray-400 block leading-tight mt-0.5">{info.blurb}</span>
-                      </OptionTile>
-                    );
-                  })}
-                </div>
-                {truthOrDareSettings.selectionModes.length > 1 && (
-                  <p className="text-[10px] text-gray-500">Both on — rounds alternate between them.</p>
-                )}
-              </div>
-            </>
-          )}
-
-          {/* ── Board & Team Battle: the qualifying rounds ─────────────────── */}
-          {(mode === 'board' || mode === 'team_battle') && (
-            <>
-              {teamSetupStep && (
-                <p className="text-[11px] text-partyCyan">
-                  Launching switches the room into team mode so everyone can arrange sides. You start
-                  the series from here again once the crews are set.
+              {!chessReady && (
+                <p className={ui.alert}>
+                  {CHESS_FORMATS.find((f) => f.id === chessMode)?.label} needs {CHESS_SEATS[chessMode]} players and this room has {humanCount}. Pick
+                  another format.
                 </p>
               )}
+            </Ask>
 
-              <div className="space-y-3">
-                <SectionHeading
-                  icon={<Globe className="w-4 h-4 text-partyCyan" />}
-                  title="SPEED LANGUAGE DECKS"
-                  hint="Multiple select — at least one stays on."
-                />
-                <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(130px,1fr))]">
-                  {LANGUAGES.map((lang) => (
-                    <OptionTile
-                      key={lang.id}
-                      selected={selectedLangs.includes(lang.id)}
-                      onClick={() => onToggleLang(lang.id)}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span className="text-xl">{lang.flag}</span>
-                        <span className="font-extrabold text-sm">{lang.name}</span>
-                      </span>
-                    </OptionTile>
+            <Ask
+              title="How do you move?"
+              hint={
+                chessMode === '2v2'
+                  ? 'Voice Chess is for 1 v 1 and vs AI.'
+                  : 'Voice Chess gives every piece a name. Call “Emeka”, he rises, then say a number.'
+              }
+            >
+              <div className={s.rows}>
+                <Row on={!voiceNames} lead={<Pointer className="h-6 w-6" />} name="Tap the pieces" blurb="Classic chess" onClick={() => chooseVoice(null)} />
+                {VOICE_NAME_SETS.map((set) => {
+                  const alone = set.id === 'friends' && humanCount < 2;
+                  return (
+                    <Row
+                      key={set.id}
+                      on={voiceNames === set.id}
+                      lead={<Mic className="h-6 w-6" />}
+                      name={`Voice, ${set.label} names`}
+                      blurb={alone ? 'Needs 2 players' : set.blurb}
+                      disabled={chessMode === '2v2' || alone}
+                      onClick={() => chooseVoice(set.id)}
+                    />
+                  );
+                })}
+              </div>
+            </Ask>
+
+            <Ask title="How long does each player get?">
+              <div className={s.chips}>
+                {TIME_CONTROLS.map((tc) => (
+                  <button
+                    key={tc.id}
+                    type="button"
+                    aria-pressed={timeControl === tc.id}
+                    aria-label={`${tc.label}, ${tc.blurb}`}
+                    disabled={!!voiceNames && (tc.id === 'bullet_1m' || tc.id === 'blitz_3m')}
+                    onClick={() => setTimeControl(tc.id)}
+                  >
+                    {tc.blurb}
+                  </button>
+                ))}
+              </div>
+            </Ask>
+
+            {chessMode === 'vs_ai' && (
+              <Ask title="How good is the computer?">
+                <div className={s.switch}>
+                  {BOT_LEVELS.map((lvl) => (
+                    <button key={lvl.id} type="button" aria-pressed={botDifficulty === lvl.id} aria-label={`${lvl.label}: ${lvl.blurb}`} onClick={() => setBotDifficulty(lvl.id)}>
+                      {lvl.blurb}
+                    </button>
                   ))}
                 </div>
-              </div>
+              </Ask>
+            )}
+          </>
+        )}
 
-              {/* Board game only. The board can run six of the ten games — the
-                  other four need the whole room at once and belong to Team
-                  Battle — so listing all ten let a host pick a rotation the
-                  board would silently swap for Voice Arena. Team Battle drafts
-                  its own series on the next screen and never reads this list. */}
-              {mode === 'team_battle' ? (
-                <p className="text-xs text-gray-400 px-1">
-                  You pick the games for the series on the next screen.
+        {/* ── Ludo ──────────────────────────────────────────────────────── */}
+        {mode === 'ludo' && (
+          <Ask title="How many of you are playing?" hint="Tap the last seat taken by a person. The computer fills the rest.">
+            <div className={s.seats}>
+              {LUDO_SEATS.map((ink, i) => {
+                const n = i + 1;
+                const player = n <= seats ? room.players[i] : null;
+                const face = player && ((AVATARS.find((a) => a.id === player.avatar.id) ?? player.avatar).faceUrl);
+                return (
+                  <button
+                    key={ink}
+                    type="button"
+                    data-bot={!player}
+                    aria-pressed={seats === n}
+                    aria-label={n > maxSeats ? `${n} people: needs ${n} players` : `${n} ${n === 1 ? 'person' : 'people'}`}
+                    disabled={n > maxSeats}
+                    onClick={() => setHumanSeats(n)}
+                    style={{ '--ink': ink } as React.CSSProperties}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <i>{player ? face ? <img src={face} alt="" /> : player.name.charAt(0) : <Bot className="h-7 w-7" />}</i>
+                    <span>{player ? player.name : 'Computer'}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {/* Seats go to the roster in join order, so anyone past the count
+                is not dealt in: they watch this match rather than play it. */}
+            {seats < humanCount && (
+              <p>
+                {humanCount - seats} {humanCount - seats === 1 ? 'player sits' : 'players sit'} this one out.
+              </p>
+            )}
+          </Ask>
+        )}
+
+        {/* ── Whot and Words ────────────────────────────────────────────── */}
+        {(mode === 'whot' || mode === 'words') && (
+          <>
+            <Ask
+              title="Who is at the table?"
+              hint={sitting.length < most ? 'Tap an empty chair to seat the computer.' : 'Every chair is taken.'}
+            >
+              <div className={s.chairs} data-many={most > 4}>
+                {Array.from({ length: most }, (_, i) => {
+                  const player = sitting[i];
+                  const bot = !player && i < sitting.length + bots;
+                  const face = player && (AVATARS.find((a) => a.id === player.avatar.id) ?? player.avatar).faceUrl;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      data-who={player ? 'person' : bot ? 'bot' : 'nobody'}
+                      aria-pressed={!!player || bot}
+                      aria-label={player ? player.name : bot ? 'The computer. Tap to empty this chair' : 'Empty chair. Tap to seat the computer'}
+                      disabled={!!player || (bot && bots === 1 && sitting.length < 2)}
+                      onClick={() => setExtra(bot ? bots - 1 : bots + 1)}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <i>{player ? face ? <img src={face} alt="" /> : player.name.charAt(0) : bot ? <Bot className="h-7 w-7" /> : <Plus className="h-6 w-6" />}</i>
+                      <span>{player ? player.name : bot ? 'Computer' : 'Empty'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {humanCount > sitting.length && (
+                <p>
+                  {humanCount - sitting.length} {humanCount - sitting.length === 1 ? 'player watches' : 'players watch'} this one.
                 </p>
-              ) : (
-              <div className="space-y-3">
-                <SectionHeading
-                  icon={<Gamepad2 className="w-4 h-4 text-partyYellow" />}
-                  title="QUALIFYING MINI-GAMES"
-                  hint="Pick which games can come up in the turn rotation."
-                />
-                <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(140px,1fr))]">
-                  {MINI_GAMES.filter((game) => BOARD_MINI_GAMES.includes(game.id)).map((game) => (
-                    <OptionTile
-                      key={game.id}
-                      accent="yellow"
-                      selected={selectedGames.includes(game.id)}
-                      onClick={() => onToggleMiniGame(game.id)}
-                    >
-                      <span className="text-xl block">{game.icon}</span>
-                      <span className="font-extrabold text-sm block">{game.label}</span>
-                      <span className="text-[10px] text-gray-400 block leading-tight">{game.blurb}</span>
-                    </OptionTile>
+              )}
+            </Ask>
+
+            {bots > 0 && (
+              <Ask title="How good is the computer?">
+                <div className={s.switch}>
+                  {TABLE_LEVELS.map((lvl) => (
+                    <button key={lvl.id} type="button" aria-pressed={level === lvl.id} onClick={() => setLevel(lvl.id)}>
+                      {lvl.label}
+                    </button>
                   ))}
                 </div>
-              </div>
-              )}
-            </>
-          )}
-        </div>
+              </Ask>
+            )}
 
-        {/* Launch */}
-        <div className="p-5 border-t border-white/10 shrink-0">
-          <button
-            type="button"
-            onClick={launch}
-            disabled={blocked}
-            className={`w-full font-black text-sm sm:text-base py-3.5 px-6 rounded-2xl flex items-center justify-center gap-3 transition-all shadow-2xl ${
-              blocked
-                ? 'bg-gray-800 text-gray-500 border border-gray-700 cursor-not-allowed'
-                : 'bg-gradient-to-r from-partyYellow via-terracotta to-partyPink text-partyDark hover:scale-[1.02] active:scale-95 glow-yellow'
-            }`}
+            {mode === 'whot' && (
+              <Ask title="How long do you want to play?">
+                <div className={s.switch}>
+                  <button type="button" aria-pressed={target === 1} onClick={() => setTarget(1)}>
+                    One hand
+                    <small>A few minutes</small>
+                  </button>
+                  <button type="button" aria-pressed={target === 2} onClick={() => setTarget(2)}>
+                    First to two
+                    <small>Win two hands</small>
+                  </button>
+                </div>
+              </Ask>
+            )}
+          </>
+        )}
+
+        {/* ── AI Master ─────────────────────────────────────────────────── */}
+        {mode === 'ai_master' && (
+          <Ask
+            title="Who is in this room?"
+            hint={isHost ? 'The host robot reads this to pick its tone and its games.' : `${ROOM_VIBES[roomVibe].label}, set by the host.`}
           >
-            {!blocked && <Play className="w-5 h-5 fill-current" />}
-            <span>{launchLabel}</span>
-          </button>
-        </div>
+            {isHost && (
+              <div className={s.moods}>
+                {Object.values(ROOM_VIBES).map((vibe) => (
+                  <button key={vibe.id} type="button" aria-pressed={vibe.id === roomVibe} onClick={() => onSelectVibe(vibe.id)}>
+                    <span data-art>
+                      <GameIcon src={vibe.id === 'roast_room' ? socialArt('laugh') : vibeArt(vibe.id)} emoji={vibe.emoji} className="h-full w-full" />
+                    </span>
+                    <b>{vibe.label}</b>
+                    <small>{vibe.blurb}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Ask>
+        )}
+
+        {/* ── Truth or Dare ─────────────────────────────────────────────── */}
+        {mode === 'truth_or_dare' && !truthOrDareAllowed(room) && (
+          // The whole sheet, not one greyed-out tile: nothing on it applies, and
+          // showing categories and an idea box in a room where the match cannot
+          // start would invite people to fill in a form that goes nowhere.
+          <Ask title="Friends only" hint={TRUTH_OR_DARE_BLOCKED_MESSAGE} />
+        )}
+
+        {mode === 'truth_or_dare' && truthOrDareAllowed(room) && (
+          <>
+            {humanCount < 2 && <p className={ui.alert}>Needs at least 2 players. This room has {humanCount}.</p>}
+
+            <Ask title="Where do the questions come from?" hint={isHost ? undefined : 'Set by the host.'}>
+              <div className={s.switch}>
+                {(Object.keys(TRUTH_OR_DARE_PROMPT_SOURCES) as TruthOrDarePromptSource[]).map((source) => (
+                  <button
+                    key={source}
+                    type="button"
+                    aria-pressed={truthOrDareSettings.promptSource === source}
+                    disabled={!isHost}
+                    onClick={() => onSetTruthOrDarePromptSource(source)}
+                  >
+                    {TRUTH_OR_DARE_PROMPT_SOURCES[source].label}
+                  </button>
+                ))}
+              </div>
+              <p>{TRUTH_OR_DARE_PROMPT_SOURCES[truthOrDareSettings.promptSource ?? 'both'].blurb}</p>
+            </Ask>
+
+            <TruthOrDareIdeas
+              roomId={room.roomId}
+              counts={room.truthOrDareIdeas ?? { truth: 0, dare: 0 }}
+              promptSource={truthOrDareSettings.promptSource ?? 'both'}
+            />
+
+            <Ask
+              title="What are they about?"
+              hint={
+                !isHost
+                  ? 'Set by the host.'
+                  : truthOrDareSettings.promptSource === 'players'
+                  ? 'For the built-in deck, which only steps in if the room runs out of its own ideas.'
+                  : 'For the built-in deck. At least one stays on.'
+              }
+            >
+              <div className={s.rows}>
+                {TRUTH_OR_DARE_CATEGORIES.filter((c) => !c.spicy).map((category) => (
+                  <Row
+                    key={category.id}
+                    on={truthOrDareSettings.categories.includes(category.id)}
+                    name={category.label}
+                    blurb={category.blurb}
+                    disabled={!isHost}
+                    onClick={() => onToggleTruthOrDareCategory(category.id)}
+                  />
+                ))}
+                {/* Its own toggle rather than just another category: turning it
+                    off by accident should not silently declaw the deck, so it
+                    needs the deliberate second switch this puts on top. */}
+                {TRUTH_OR_DARE_CATEGORIES.filter((c) => c.spicy).map((category) => (
+                  <Row
+                    key={category.id}
+                    on={!!truthOrDareSettings.spicyEnabled && truthOrDareSettings.categories.includes(category.id)}
+                    name={category.label}
+                    blurb={category.blurb}
+                    disabled={!isHost}
+                    onClick={() => {
+                      onToggleTruthOrDareSpicy();
+                      if (!truthOrDareSettings.categories.includes(category.id)) {
+                        onToggleTruthOrDareCategory(category.id);
+                      }
+                    }}
+                  />
+                ))}
+              </div>
+            </Ask>
+
+            <Ask title="Who goes next?" hint={truthOrDareSettings.selectionModes.length > 1 ? 'Both are on, so rounds take turns between them.' : undefined}>
+              <div className={s.rows}>
+                {(Object.keys(TRUTH_OR_DARE_SELECTION_LABELS) as TruthOrDareSelectionMode[]).map((selMode) => (
+                  <Row
+                    key={selMode}
+                    on={truthOrDareSettings.selectionModes.includes(selMode)}
+                    name={TRUTH_OR_DARE_SELECTION_LABELS[selMode].label}
+                    blurb={TRUTH_OR_DARE_SELECTION_LABELS[selMode].blurb}
+                    disabled={!isHost}
+                    onClick={() => onToggleTruthOrDareSelectionMode(selMode)}
+                  />
+                ))}
+              </div>
+            </Ask>
+          </>
+        )}
+
+        {/* ── Board & Team Battle: the qualifying rounds ─────────────────── */}
+        {(mode === 'board' || mode === 'team_battle') && (
+          <>
+            {teamSetupStep && (
+              <p>
+                This first step puts the room into two crews so everyone can arrange sides. Come back here to start the series once the crews are set.
+              </p>
+            )}
+
+            {/* Board game only. The board can run six of the ten games — the
+                other four need the whole room at once and belong to Team
+                Battle — so listing all ten let a host pick a rotation the
+                board would silently swap for Voice Arena. Team Battle drafts
+                its own series on the next screen and never reads this list. */}
+            {mode === 'board' && (
+              <Ask title="Which mini-games can come up?" hint="Everyone plays one before each roll. At least one stays on.">
+                <div className={s.rows}>
+                  {MINI_GAMES.filter((game) => BOARD_MINI_GAMES.includes(game.id)).map((game) => (
+                    <Row
+                      key={game.id}
+                      on={selectedGames.includes(game.id)}
+                      lead={<Coin game={game.id} size={46} />}
+                      name={game.label}
+                      blurb={game.blurb}
+                      onClick={() => onToggleMiniGame(game.id)}
+                    />
+                  ))}
+                </div>
+              </Ask>
+            )}
+
+            <Ask title="Which languages?" hint="For the words you have to say. Pick as many as you like.">
+              <div className={s.chips}>
+                {LANGUAGES.map((lang) => (
+                  <button key={lang.id} type="button" aria-pressed={selectedLangs.includes(lang.id)} onClick={() => onToggleLang(lang.id)}>
+                    {lang.name}
+                  </button>
+                ))}
+              </div>
+            </Ask>
+
+            {mode === 'team_battle' && !teamSetupStep && <p className={ui.small}>You pick the games for the series on the next screen.</p>}
+          </>
+        )}
       </div>
-    </div>
+    </Sheet>
   );
 }

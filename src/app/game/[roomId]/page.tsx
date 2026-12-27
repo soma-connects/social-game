@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import AwardsCeremony from '@/components/AwardsCeremony';
+import Ending from '@/components/stage/Ending';
+import SettingUp from '@/components/stage/SettingUp';
 import GameHeader from '@/components/GameHeader';
 import LeftSidebar from '@/components/LeftSidebar';
 import RightSidebar from '@/components/RightSidebar';
@@ -21,11 +22,19 @@ import AsteroidDefenseGame from '@/components/AsteroidDefenseGame';
 import dynamic from 'next/dynamic';
 
 const ChessGame = dynamic(() => import('@/components/chess/ChessGame'), {
-  loading: () => <div className="p-8 text-center text-cyan-400 font-bold animate-pulse">Loading Chess Arena...</div>,
+  loading: () => <SettingUp game="chess" />,
 });
 
+const WhotGame = dynamic(() => import('@/components/whot/WhotGame'), {
+  ssr: false,
+  loading: () => <SettingUp game="whot" />,
+});
+const WordsGame = dynamic(() => import('@/components/words/WordsGame'), {
+  ssr: false,
+  loading: () => <SettingUp game="words" />,
+});
 const LudoGame = dynamic(() => import('@/components/ludo/LudoGame'), {
-  loading: () => <div className="p-8 text-center text-amber-400 font-bold animate-pulse">Loading Ludo Arena...</div>,
+  loading: () => <SettingUp game="ludo" />,
 });
 import PowerupShop from '@/components/PowerupShop';
 import RoadmapBoard from '@/components/RoadmapBoard';
@@ -33,7 +42,6 @@ import MobileBoardActions from '@/components/MobileBoardActions';
 import TrapWordPicker from '@/components/TrapWordPicker';
 import PeerReviewDareModal from '@/components/PeerReviewDareModal';
 import AvatarIllustration from '@/components/AvatarIllustration';
-import PlayerSafetyMenu from '@/components/PlayerSafetyMenu';
 import VoiceCallBar from '@/components/VoiceCallBar';
 import AiGameMasterBanner from '@/components/AiGameMasterBanner';
 import GeminiAiMasterStage from '@/components/GeminiAiMasterStage';
@@ -52,7 +60,7 @@ import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
 import { useAttemptOpen } from '@/hooks/useAttemptWindow';
 import { roomStore, RoomSnapshot } from '@/lib/roomStore';
 import { MapTheme, MiniGameId, Player } from '@/lib/types';
-import { MAX_PLAYERS, BOARD_LENGTH, MINE_PLANT_DISTANCE, boardProgress, SHOP_ITEMS, ShopItem, getShopItem, getTeam, micIsLive, isStrangerRoom, getPhaseChrome } from '@/lib/gameRules';
+import { MAX_PLAYERS, BOARD_LENGTH, MINE_PLANT_DISTANCE, boardProgress, SHOP_ITEMS, ShopItem, getShopItem, micIsLive, isStrangerRoom, getPhaseChrome } from '@/lib/gameRules';
 import { GameModeId, ModeLaunchOptions } from '@/components/ModeSetupModal';
 import PowerupTargetPicker from '@/components/PowerupTargetPicker';
 import LatecomerBanner from '@/components/LatecomerBanner';
@@ -65,6 +73,14 @@ import VoicePill from '@/components/VoicePill';
 import HowItWorks, { useHowItWorks } from '@/components/HowItWorks';
 import { isSittingOut, latecomerPass, latecomerWhen, matchInProgress } from '@/lib/latecomers';
 import BlankNamePrompt from '@/components/BlankNamePrompt';
+import Doorway from '@/components/home/Doorway';
+import ui from '@/components/ui/ui.module.css';
+import Sheet from '@/components/ui/Sheet';
+import EventFeed from '@/components/EventFeed';
+import Roster from '@/components/room/Roster';
+import { plain } from '@/components/room/plain';
+import roomStyles from '@/components/room/room.module.css';
+import { title, words } from '@/components/worlds/fonts';
 import { MAX_PLAYER_NAME } from '@/lib/playerNames';
 import MiniGameBriefing, { useMiniGameBriefing } from '@/components/MiniGameBriefing';
 import { BRIEFINGS, PHASE_TO_BRIEFING, BriefingId } from '@/lib/miniGameBriefings';
@@ -74,22 +90,7 @@ import { voiceChat } from '@/lib/voiceChat';
 import { useVoiceState } from '@/lib/voiceCallActions';
 import { keepScreenAwake } from '@/lib/wakeLock';
 import { micStream } from '@/lib/micStream';
-import {
-  UserPlus,
-  Sparkles,
-  AlertTriangle,
-  Trophy,
-  RotateCcw,
-  Users,
-  ScrollText,
-  Zap,
-  X,
-  Map,
-  Package,
-  MoreVertical,
-  ChevronDown,
-  ShieldAlert,
-} from 'lucide-react';
+import { AlertTriangle, ChevronDown, EyeOff, HelpCircle, Map, MoreVertical } from 'lucide-react';
 
 export default function GameRoomPage() {
   const params = useParams();
@@ -100,8 +101,6 @@ export default function GameRoomPage() {
   const [showTrapPicker, setShowTrapPicker] = useState(false);
   const [showMobilePlayers, setShowMobilePlayers] = useState(false);
   const [showRoomSheet, setShowRoomSheet] = useState(false);
-  /** Mute/report target opened from the phone roster, the only player list a phone has. */
-  const [rosterSafetyTarget, setRosterSafetyTarget] = useState<Player | null>(null);
   const [showMobileFeed, setShowMobileFeed] = useState(false);
   const [showBoardActions, setShowBoardActions] = useState(false);
   const [boardMicMuted, setBoardMicMuted] = useState(() => speechEngine.getIsMicMuted());
@@ -317,34 +316,19 @@ export default function GameRoomPage() {
   // ------------------------------------------------------------- connecting
 
   if (!room && status === 'connecting') {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-white bg-partyDark">
-        <div className="text-center space-y-3">
-          <div className="animate-spin text-5xl">🎙️</div>
-          <p className="text-sm font-mono text-partyYellow">CONNECTING TO ROOM {roomId}…</p>
-        </div>
-      </div>
-    );
+    return <Doorway title={`Finding room ${roomId}`} searching />;
   }
 
   if (!room || status === 'missing') {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-partyDark">
-        <div className="glass-card max-w-md w-full rounded-3xl p-8 border border-amber-500/50 space-y-5 text-center">
-          <AlertTriangle className="w-12 h-12 text-amber-400 mx-auto" />
-          <h2 className="text-2xl font-black text-white">ROOM {roomId} IS NOT OPEN</h2>
-          <p className="text-sm text-gray-300">
-            The host may have closed it, or the server restarted. Ask for a fresh link, or start your own room.
-          </p>
-          <button
-            onClick={() => router.push('/')}
-            className="w-full bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-base py-3.5 rounded-2xl flex items-center justify-center gap-2 transition-all"
-          >
-            <RotateCcw className="w-5 h-5" />
-            <span>BACK TO HOME</span>
-          </button>
-        </div>
-      </div>
+      <Doorway
+        title="This room is not open"
+        sub={`The host of ${roomId} may have closed it, or everybody left. Ask for a fresh link, or start your own room.`}
+      >
+        <button onClick={() => router.push('/')} className={`${ui.go} ${ui.wide} ${title.className}`}>
+          Start my own room
+        </button>
+      </Doorway>
     );
   }
 
@@ -358,86 +342,58 @@ export default function GameRoomPage() {
     // Said before they join, not discovered after: someone arriving mid-match
     // watches until the next round or match. See latecomers.ts.
     const lateTicket = matchInProgress(room) ? latecomerPass(room) : null;
+    const closed = isFull || !!room.tournament;
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-partyDark relative overflow-hidden">
-        <div className="glass-card max-w-md w-full rounded-3xl p-6 sm:p-8 border border-partyYellow/40 space-y-6 text-center shadow-2xl relative z-10 backdrop-blur-xl bg-slate-900/80">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 bg-partyYellow/20 text-partyYellow px-3 py-1 rounded-full text-xs font-black tracking-wider border border-partyYellow/30">
-              <Sparkles className="w-3.5 h-3.5" /> JOINING ROOM: {roomId}
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-white">JOIN AS GUEST PLAYER</h2>
-            <p className="text-xs text-gray-300">
-              {hostName} invited you to the Voice Party Roadmap Game.
-            </p>
-          </div>
-
-          {lateTicket && !isFull && (
-            <div className="p-4 rounded-2xl bg-partyCyan/10 border border-partyCyan/40 text-left space-y-1">
-              <p className="text-sm font-black text-white">⏳ A MATCH IS ALREADY ON</p>
-              <p className="text-xs text-cyan-100/85 leading-snug">
-                You can join now and watch. You&apos;ll get your first turn {latecomerWhen(lateTicket)} — the
-                game brings you in by itself.
-              </p>
-            </div>
-          )}
-
-          {isFull || room.tournament ? (
-            <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/50 text-sm text-amber-200">
-              {room.tournament ? 'This is a tournament match.' : `This room is full (${MAX_PLAYERS} players).`} You can still watch the game live.
-              <button
-                onClick={() => router.push(`/watch/${roomId}`)}
-                className="mt-3 w-full rounded-xl bg-partyYellow py-3 text-base font-black text-partyDark active:scale-95"
-              >
-                WATCH LIVE
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleJoinAsGuest} className="space-y-4 text-left">
-              <div className="space-y-2">
-                <label htmlFor="guest-name" className="text-xs font-extrabold text-gray-300 uppercase tracking-wider block">
-                  ENTER YOUR PLAYER NAME:
-                </label>
-                <input
-                  ref={guestNameRef}
-                  id="guest-name"
-                  type="text"
-                  placeholder="e.g. Sisi Vibe, Sharp Guy…"
-                  value={guestNameInput}
-                  onChange={(e) => setGuestNameInput(e.target.value)}
-                  maxLength={MAX_PLAYER_NAME}
-                  className="w-full bg-partyDark/90 border border-white/25 rounded-2xl px-5 py-3.5 text-base text-white placeholder-gray-500 focus:outline-none focus:border-emerald-400 font-bold"
-                />
-              </div>
-
-              {joinError && (
-                <p className="text-xs text-red-300 bg-red-500/15 border border-red-500/40 rounded-xl px-3 py-2">
-                  {joinError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={isJoining}
-                className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-partyDark font-black text-base py-4 rounded-2xl flex items-center justify-center gap-2 transition-all shadow-xl glow-emerald"
-              >
-                <UserPlus className="w-5 h-5" />
-                <span>
-                  {isJoining ? 'JOINING…' : lateTicket ? 'JOIN & WATCH' : `JOIN AS PLAYER ${room.players.length + 1}`}
-                </span>
-              </button>
-            </form>
-          )}
-
-          {/* People arriving from a WhatsApp link never see the home page, so
-              the walkthrough is offered here too. */}
-          <button
-            type="button"
-            onClick={guide.show}
-            className="w-full text-xs font-black text-partyCyan hover:text-white transition"
-          >
-            ❓ NEW HERE? SEE HOW IT WORKS (30 SEC)
+      <Doorway
+        players={room.players}
+        game={room.roomType}
+        typed={closed ? undefined : guestNameInput.trim()}
+        covered={guide.open || askGuestName}
+        title={room.tournament ? 'This is a tournament match' : isFull ? 'This room is full' : `${hostName} saved you a seat`}
+        sub={
+          closed
+            ? `${isFull && !room.tournament ? `All ${MAX_PLAYERS} places are taken. ` : ''}You can still watch the game live.`
+            : lateTicket
+            ? `A match is already on. Join now and watch, and you get your first turn ${latecomerWhen(lateTicket)}. The game brings you in by itself.`
+            : `Room ${roomId}. Pick a name and you are in.`
+        }
+      >
+        {closed ? (
+          <button onClick={() => router.push(`/watch/${roomId}`)} className={`${ui.go} ${ui.wide} ${title.className}`}>
+            Watch live
           </button>
-        </div>
+        ) : (
+          <form onSubmit={handleJoinAsGuest} className="grid gap-2.5 text-left">
+            <label htmlFor="guest-name" className={ui.label}>
+              What do your friends call you?
+            </label>
+            <input
+              ref={guestNameRef}
+              id="guest-name"
+              type="text"
+              placeholder="Sisi Vibe, Sharp Guy..."
+              autoComplete="nickname"
+              value={guestNameInput}
+              onChange={(e) => setGuestNameInput(e.target.value)}
+              maxLength={MAX_PLAYER_NAME}
+              className={ui.field}
+            />
+            <button type="submit" disabled={isJoining} data-tone="call" className={`${ui.go} ${title.className}`}>
+              {isJoining ? 'Joining' : lateTicket ? 'Join and watch' : 'Join the room'}
+            </button>
+            {joinError && (
+              <p role="alert" className={ui.alert}>
+                {joinError}
+              </p>
+            )}
+          </form>
+        )}
+
+        {/* People arriving from a WhatsApp link never see the home page, so
+            the walkthrough is offered here too. */}
+        <button type="button" onClick={guide.show} className={ui.link}>
+          New here? See how it works
+        </button>
         <HowItWorks open={guide.open} onClose={guide.close} />
         {askGuestName && (
           <BlankNamePrompt
@@ -453,7 +409,7 @@ export default function GameRoomPage() {
             }}
           />
         )}
-      </div>
+      </Doorway>
     );
   }
 
@@ -471,7 +427,7 @@ export default function GameRoomPage() {
    * Chess and Ludo fill a phone: the header and call bar give way to one slim
    * row. Unlike the roadmap these still scroll, for phones too short to fit.
    */
-  const isFullScreenMatch = room.phase === 'chess_match' || room.phase === 'ludo_match';
+  const isFullScreenMatch = room.phase === 'chess_match' || room.phase === 'ludo_match' || room.phase === 'whot_match' || room.phase === 'words_match';
   /**
    * Games with a world of their own. On a phone it is the whole screen, with the
    * same slim row floating on top; on a computer it fills the space beside the
@@ -523,6 +479,10 @@ export default function GameRoomPage() {
     } else if (mode === 'ludo') {
       audioSFX.playChoiSuccess();
       await roomStore.startLudoMatch(roomId, options?.ludo?.humanSeats);
+    } else if (mode === 'whot' || mode === 'words') {
+      audioSFX.playChoiSuccess();
+      const { bots, level, target } = options?.table ?? { bots: 0, level: 'medium', target: 1 };
+      await (mode === 'whot' ? roomStore.startWhot(roomId, { bots, level, target }) : roomStore.startWords(roomId, { bots, level }));
     } else if (mode === 'team_battle') {
       // Two steps. Switching the room into team mode reveals the crew roster in
       // the lobby; starting immediately would skip past the one chance anybody
@@ -619,12 +579,12 @@ export default function GameRoomPage() {
 
   return (
     <div className={isImmersiveBoard
-      ? 'relative flex h-[100dvh] min-h-[100dvh] flex-col overflow-hidden bg-partyDark text-white lg:min-h-screen lg:h-auto lg:overflow-visible'
+      ? 'relative flex h-[100dvh] min-h-[100dvh] flex-col overflow-hidden text-white lg:min-h-screen lg:h-auto lg:overflow-visible'
       : inLobby
-        ? 'flex h-[100dvh] flex-col overflow-hidden bg-partyDark text-white'
+        ? 'flex h-[100dvh] flex-col overflow-hidden text-white'
         : inWorld
-          ? 'flex h-[100dvh] flex-col overflow-hidden bg-partyDark text-white lg:h-auto lg:min-h-screen lg:overflow-visible'
-          : 'min-h-screen flex flex-col bg-partyDark text-white'}>
+          ? 'flex h-[100dvh] flex-col overflow-hidden text-white lg:h-auto lg:min-h-screen lg:overflow-visible'
+          : 'min-h-screen flex flex-col text-white'}>
       <div className={hideOnPhone}>
         <GameHeader
           roomId={roomId}
@@ -635,13 +595,13 @@ export default function GameRoomPage() {
           onOpenMenu={openMenu}
           menuBadge={chrome.inventory && myPlayer.inventory.length > 0}
           showThemeSelector={chrome.themes}
-          onOpenGuide={guide.show}
+          onOpenGuide={inGameOrMode && activeBriefing ? reviewBriefing : guide.show}
         />
       </div>
 
       {status === 'error' && error && (
-        <div className={`${isImmersiveBoard ? 'hidden lg:flex' : 'flex'} bg-amber-500/20 border-b border-amber-500/50 text-amber-200 text-xs font-bold px-4 py-2 text-center items-center justify-center gap-2`}>
-          <AlertTriangle className="w-3.5 h-3.5" /> {error}
+        <div className={`${isImmersiveBoard ? 'hidden lg:flex' : 'flex'} ${ui.alert} ${words.className} mx-auto mt-3 w-fit max-w-[calc(100%-32px)] items-center gap-3`}>
+          <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" /> {error}
         </div>
       )}
 
@@ -693,17 +653,19 @@ export default function GameRoomPage() {
                   <button
                     onClick={reviewBriefing}
                     aria-label="How does this game work?"
-                    className="w-11 h-11 rounded-full bg-slate-900/90 border border-partyYellow/50 text-partyYellow font-black text-lg active:scale-95 transition"
+                    className={`${roomStyles.pill} ${words.className}`}
+                    data-round="true"
                   >
-                    ?
+                    <HelpCircle />
                   </button>
                 )}
                 <button
                   onClick={openMenu}
                   aria-label="Open menu"
-                  className="w-11 h-11 rounded-full bg-slate-900/90 border border-white/20 text-white flex items-center justify-center active:scale-95 transition"
+                  className={`${roomStyles.pill} ${words.className}`}
+                  data-round="true"
                 >
-                  <MoreVertical className="w-5 h-5" />
+                  <MoreVertical />
                 </button>
               </div>
             </div>
@@ -737,21 +699,16 @@ export default function GameRoomPage() {
           )}
 
           {comingSoonTitle && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-              <div className="glass-card rounded-3xl p-6 sm:p-8 max-w-md w-full border border-partyYellow text-center space-y-4">
-                <div className="text-4xl">🚀</div>
-                <h3 className="text-xl font-black text-white">{comingSoonTitle}</h3>
-                <p className="text-xs text-gray-300">
-                  This dedicated mode feature is currently in active development for the next update. Launch Board Game or AI Master Mode to play right now!
-                </p>
-                <button
-                  onClick={() => setComingSoonTitle(null)}
-                  className="w-full bg-partyYellow text-partyDark font-black text-sm py-3.5 rounded-xl hover:bg-yellow-400 transition-all shadow-lg"
-                >
-                  BACK TO LOBBY
+            <Sheet
+              title={comingSoonTitle}
+              sub="This one is still being built. Start the Board Game or AI Master to play right now."
+              onClose={() => setComingSoonTitle(null)}
+              foot={
+                <button onClick={() => setComingSoonTitle(null)} className={`${ui.go} ${ui.wide} ${title.className}`}>
+                  Back to the lobby
                 </button>
-              </div>
-            </div>
+              }
+            />
           )}
 
           {inLobby && (
@@ -806,7 +763,8 @@ export default function GameRoomPage() {
                   activePlayer={activePlayer}
                   live={room.liveState ?? null}
                   movingOnAt={room.phaseDeadline ?? null}
-                  label="is in the Voice Arena"
+                  game="voice_arena"
+                  label="is up next. Get ready to laugh"
                 />
               )}
               {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
@@ -866,7 +824,8 @@ export default function GameRoomPage() {
                   activePlayer={activePlayer}
                   live={room.liveState ?? null}
                   movingOnAt={room.phaseDeadline ?? null}
-                  label="is on the karaoke mic 🎵"
+                  game="solfege"
+                  label="is on the karaoke mic"
                 />
               )}
               {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
@@ -890,7 +849,8 @@ export default function GameRoomPage() {
                   activePlayer={activePlayer}
                   live={room.liveState ?? null}
                   movingOnAt={room.phaseDeadline ?? null}
-                  label="is spelling in the Spelling Bee 🐝"
+                  game="spelling_bee"
+                  label="has a word to spell"
                 />
               )}
               {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
@@ -986,7 +946,8 @@ export default function GameRoomPage() {
                   activePlayer={activePlayer}
                   live={room.liveState ?? null}
                   movingOnAt={room.phaseDeadline ?? null}
-                  label="is defending the station from ASTEROIDS ☄️"
+                  game="asteroid_defense"
+                  label="is guarding the station"
                 />
               )}
               {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
@@ -1004,6 +965,9 @@ export default function GameRoomPage() {
               <LudoGame room={room} myPlayer={myPlayer} roomId={roomId} />
             </div>
           )}
+
+          {room.phase === 'whot_match' && <WhotGame room={room} myPlayer={myPlayer} />}
+          {room.phase === 'words_match' && <WordsGame room={room} myPlayer={myPlayer} />}
 
           {room.phase === 'ai_master_round' && (
             <div className="space-y-6">
@@ -1063,90 +1027,7 @@ export default function GameRoomPage() {
             />
           )}
 
-          {room.phase === 'game_over' && room.winner && (() => {
-            // In team mode the crew takes the win, with the player who crossed
-            // the line credited underneath.
-            const team = room.roomType === 'team_battle' && room.winningTeam ? getTeam(room.winningTeam) : null;
-            const crew = team ? room.players.filter((p) => p.teamId === team.id) : [];
-
-            return (
-              <div
-                className="glass-card rounded-3xl p-8 border text-center space-y-5 glow-yellow"
-                style={{ borderColor: team ? team.color : undefined }}
-              >
-                <Trophy
-                  className="w-16 h-16 mx-auto animate-bounce"
-                  style={{ color: team ? team.color : '#FFD000' }}
-                />
-                <h2 className="text-4xl font-black text-white">
-                  {team ? `${team.icon} ${team.name.toUpperCase()} WINS!` : `${room.winner.name} WINS!`}
-                </h2>
-
-                {team ? (
-                  <>
-                    <div className="flex justify-center flex-wrap gap-3">
-                      {crew.map((member) => (
-                        <div key={member.id} className="text-center">
-                          <AvatarIllustration avatar={member.avatar} variant="card" size="sm" />
-                          <p className="text-[11px] font-black text-white mt-1">{member.name}</p>
-                        </div>
-                      ))}
-                    </div>
-                    <p className="text-sm font-bold" style={{ color: team.color }}>
-                      Crew total: {crew.reduce((sum, m) => sum + m.score, 0)} points
-                    </p>
-                    <p className="text-xs text-gray-300">
-                      {room.winner.name} crossed the finish line
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex justify-center">
-                      <AvatarIllustration avatar={room.winner.avatar} variant="card" size="md" />
-                    </div>
-                    <p className="text-sm text-partyCyan font-bold">
-                      Final score: {room.winner.score} points
-                    </p>
-                  </>
-                )}
-
-                {/* The bit people stay for. Everything here was already being
-                    tracked during the match and used to be discarded at the
-                    whistle along with the reason to argue about it. */}
-                {(room.awards ?? []).length > 0 && (
-                  <div className="pt-2 border-t border-white/10">
-                    <AwardsCeremony awards={room.awards ?? []} players={room.players} />
-                  </div>
-                )}
-
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                  {myPlayer.isHost ? (
-                    <button
-                      onClick={() => roomStore.endMatch(roomId)}
-                      className="w-full sm:w-auto bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-base px-8 py-3.5 rounded-2xl transition-all"
-                    >
-                      BACK TO LOBBY
-                    </button>
-                  ) : (
-                    <p className="text-xs text-gray-300 font-bold">
-                      Waiting for the host to take everyone back to the lobby…
-                    </p>
-                  )}
-
-                  <button
-                    onClick={() => router.push('/')}
-                    className={`w-full sm:w-auto font-black text-base px-8 py-3.5 rounded-2xl transition-all ${
-                      myPlayer.isHost
-                        ? 'glass-pill hover:bg-white/15 text-gray-200 border border-white/20'
-                        : 'bg-partyYellow hover:bg-yellow-400 text-partyDark'
-                    }`}
-                  >
-                    BACK TO HOME
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
+          {room.phase === 'game_over' && <Ending room={room} myPlayer={myPlayer} onHome={() => router.push('/')} />}
         </main>
 
         {chrome.inventory && !inWorld && (
@@ -1177,7 +1058,6 @@ export default function GameRoomPage() {
         onClose={() => setShowBoardActions(false)}
         onSelectTheme={(theme) => roomStore.setTheme(roomId, theme)}
         onOpenRoster={() => (inLobby ? setShowRoomSheet(true) : setShowMobilePlayers(true))}
-        onDesktop={inLobby}
         onOpenFeed={() => setShowMobileFeed(true)}
         onUsePowerup={handleUsePowerup}
         onOpenTrapPicker={() => setShowTrapPicker(true)}
@@ -1189,123 +1069,28 @@ export default function GameRoomPage() {
         onOpenGuide={guide.show}
       />
 
-      {/* Mobile Player Roster Pop-up Modal */}
+      {/* Who is here, where there is no room beside the game to show it */}
       {showMobilePlayers && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn lg:hidden">
-          <div className="glass-card rounded-3xl p-5 border border-partyYellow/50 max-w-md w-full space-y-4 bg-slate-900/95 relative shadow-2xl max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-white/10">
-              <h3 className="text-base font-black text-white flex items-center gap-2">
-                <Users className="w-5 h-5 text-partyYellow" /> PLAYERS ({room.players.length}/{MAX_PLAYERS})
-              </h3>
-              <button
-                onClick={() => setShowMobilePlayers(false)}
-                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-gray-300"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              {room.players.map((player) => {
-                const isTurn = player.id === activePlayer.id;
-                const isLeader = player.id === leaderPlayer.id && player.score > 0;
-                const isMe = player.id === myPlayer.id;
-
-                return (
-                  <div
-                    key={player.id}
-                    className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${
-                      isTurn
-                        ? 'bg-partyPurple/40 border-partyCyan shadow-lg'
-                        : 'bg-white/5 border-white/10'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <AvatarIllustration avatar={player.avatar} size="sm" isSpeaking={isTurn} />
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="font-extrabold text-xs text-white">{player.name}</h4>
-                          {isMe && <span className="bg-partyCyan text-partyDark text-[8px] px-1 rounded font-black">YOU</span>}
-                          {isLeader && <span>👑</span>}
-                        </div>
-                        {chrome.inventory && (
-                          <p className="text-[10px] text-partyYellow font-mono">
-                            {boardProgress(player.boardPosition)}/{BOARD_LENGTH} on the road
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-sm font-black text-partyYellow font-mono">{player.score} pts</span>
-                      {!isMe && (
-                        <button
-                          onClick={() => setRosterSafetyTarget(player)}
-                          aria-label={`Mute or report ${player.name}`}
-                          className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 active:scale-95"
-                        >
-                          <ShieldAlert className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <button
-              onClick={() => setShowMobilePlayers(false)}
-              className="w-full bg-partyYellow text-partyDark font-black text-sm py-3 rounded-xl"
-            >
-              CLOSE
-            </button>
+        <Sheet title="Players" sub={`${room.players.length} of ${MAX_PLAYERS} here`} onClose={() => setShowMobilePlayers(false)}>
+          <div className="-mx-2.5">
+            <Roster
+              roomId={roomId}
+              players={room.players}
+              activePlayerId={activePlayer.id}
+              leaderId={leaderPlayer.id}
+              myPlayerId={myPlayer.id}
+              roomType={room.roomType}
+              inMatch={!inLobby}
+              onKick={myPlayer.isHost ? (p) => roomStore.kickPlayer(roomId, p.id, myPlayer.id) : undefined}
+            />
           </div>
-        </div>
+        </Sheet>
       )}
 
-      {rosterSafetyTarget && (
-        <PlayerSafetyMenu player={rosterSafetyTarget} roomId={roomId} onClose={() => setRosterSafetyTarget(null)} />
-      )}
-
-      {/* Mobile Event Feed Pop-up Modal */}
       {showMobileFeed && (
-        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn ${inLobby ? '' : 'lg:hidden'}`}>
-          <div className="glass-card rounded-3xl p-5 border border-partyCyan/50 max-w-md w-full space-y-4 bg-slate-900/95 relative shadow-2xl max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-white/10">
-              <h3 className="text-base font-black text-white flex items-center gap-2">
-                <ScrollText className="w-5 h-5 text-partyCyan" /> LIVE GAME FEED
-              </h3>
-              <button
-                onClick={() => setShowMobileFeed(false)}
-                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-gray-300"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
-              {(room.events ?? []).length === 0 ? (
-                <p className="text-xs text-gray-400 text-center py-4">No game events yet.</p>
-              ) : (
-                (room.events ?? []).map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-200 font-bold flex items-start gap-2"
-                  >
-                    <span>{ev.type === 'buff' ? '🚀' : ev.type === 'debuff' ? '💥' : ev.type === 'social' ? '🤣' : '🎮'}</span>
-                    <span>{ev.text}</span>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <button
-              onClick={() => setShowMobileFeed(false)}
-              className="w-full bg-partyCyan text-partyDark font-black text-sm py-3 rounded-xl"
-            >
-              CLOSE
-            </button>
-          </div>
-        </div>
+        <Sheet title="What happened" onClose={() => setShowMobileFeed(false)}>
+          <EventFeed events={room.events ?? []} />
+        </Sheet>
       )}
 
       {showTrapPicker && (
@@ -1342,39 +1127,23 @@ export default function GameRoomPage() {
             setReviewingBriefing(false);
             dismissBriefing(opts);
           }}
+          onWholeGuide={() => {
+            setReviewingBriefing(false);
+            dismissBriefing();
+            guide.show();
+          }}
         />
       )}
 
       <HowItWorks open={guide.open} onClose={guide.close} />
 
       {privateNotice && (
-        <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-[60] w-full max-w-xs px-4">
-          <button
-            onClick={() => setPrivateNotice(null)}
-            className="w-full text-left glass-card rounded-2xl border border-amber-400/50 bg-slate-900/95 px-4 py-3 shadow-2xl animate-fadeIn"
-          >
-            <p className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-              For your eyes only
-            </p>
-            <p className="text-sm font-bold text-white mt-0.5">{privateNotice}</p>
-            <p className="text-[10px] text-gray-400 mt-1">Tap to dismiss</p>
-          </button>
-        </div>
-      )}
-
-      {/* Lets anyone pull the rules back up without waiting for the game to
-          come round again. Hidden once the briefing itself is open, and on the
-          phone board, where it would sit on the roll button's stack; the
-          board's ⋮ menu has the guide instead. Chess and Ludo
-          have theirs in the top row: here it sat on the corner piece. */}
-      {inGameOrMode && !briefingGame && activeBriefing && (
-        <button
-          onClick={reviewBriefing}
-          aria-label="How does this game work?"
-          title="How does this game work?"
-          className={`${hideOnPhone} fixed bottom-4 right-4 lg:bottom-6 z-40 w-11 h-11 rounded-full bg-slate-900/90 border border-partyYellow/50 text-partyYellow font-black text-lg shadow-xl backdrop-blur-md hover:bg-slate-800 active:scale-95 transition`}
-        >
-          ?
+        <button onClick={() => setPrivateNotice(null)} className={`${roomStyles.secret} ${words.className}`}>
+          <small>
+            <EyeOff className="h-4 w-4" /> Only you can see this
+          </small>
+          <b>{plain(privateNotice)}</b>
+          <small>Tap to put it away</small>
         </button>
       )}
 
@@ -1414,10 +1183,11 @@ function BoardPeek({
     <div className="space-y-3">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="w-full glass-pill hover:bg-white/15 text-gray-200 font-bold text-xs py-2.5 rounded-2xl border border-white/15 flex items-center justify-center gap-2 transition-all"
+        aria-expanded={open}
+        className={`${roomStyles.peek} ${words.className}`}
       >
-        <Map className="w-4 h-4 text-partyCyan" />
-        <span>{open ? 'HIDE BOARD' : 'PEEK AT THE BOARD'}</span>
+        <Map className="w-5 h-5" />
+        <span>{open ? 'Hide the board' : 'Peek at the board'}</span>
         <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
@@ -1433,9 +1203,9 @@ function BoardPeek({
 /** Stands in for a mini-game while its first-time rules card is being read. */
 function BriefingHold() {
   return (
-    <div className="glass-card rounded-3xl p-8 border border-white/15 text-center space-y-2">
-      <p className="text-sm font-black text-white">Read the rules first</p>
-      <p className="text-xs text-gray-400">Your turn starts when you close the card.</p>
+    <div className={`${ui.kit} ${roomStyles.hold} ${words.className}`}>
+      <b className={title.className}>Read the rules first</b>
+      <p>Your turn starts when you close the card.</p>
     </div>
   );
 }
@@ -1449,7 +1219,7 @@ function WaitingPanel({ activePlayer, label }: { activePlayer: Player; label: st
       <h3 className="text-xl font-black text-white">
         {activePlayer.name} {label}
       </h3>
-      <p className="text-xs text-gray-400">Hang tight — your turn is coming up.</p>
+      <p className="text-xs text-gray-400">Hang tight, your turn is coming up.</p>
     </div>
   );
 }

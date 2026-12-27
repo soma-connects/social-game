@@ -1,0 +1,108 @@
+/* Chess and Ludo: two games played at a table. The other player sits across the board, you sit on this side. */
+.table { display: grid; justify-items: center; align-content: start; gap: 10px; padding: 14px 12px 26px; }
+.table > * { width: 100%; max-width: 480px; min-width: 0; }
+/* On a computer everything else moves beside the board, so the whole table is in view at once. */
+@media (min-width: 1024px) {
+  .table { grid-template-columns: minmax(0, min(480px, calc(100dvh - 250px))) minmax(220px, 300px); grid-template-rows: repeat(9, auto) 1fr; justify-content: center; column-gap: 28px; padding: 22px 20px 26px; }
+  .table > * { grid-column: 2; }
+  .table > .play { grid-column: 1; grid-row: 1 / 11; align-self: start; }
+}
+.top { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 4px; }
+.top > div { flex: 1; min-width: 0; }
+.top h2 { font-size: 21px; line-height: 1.2; overflow-wrap: anywhere; }
+.top small { display: block; font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--soft); }
+.play { display: grid; gap: 8px; scroll-margin: 12px; }
+
+/* ---- Who sits where. Whoever is thinking lights up, and so does their clock. ---- */
+.seat { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 52px; padding: 5px 6px; border-radius: 26px; background: #05060f80; transition: background 0.25s, color 0.25s; }
+.seat > span:first-child { display: flex; }
+.seat > span:first-child > * + * { margin-left: -14px; }
+/* Two names in a pair go on two lines before anything is cut off. */
+.seat b { flex: 1; min-width: 0; max-height: 40px; overflow: hidden; font-size: 16px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.seat b small { display: block; overflow: hidden; margin-top: 1px; font-size: 13px; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; opacity: 0.85; }
+.seat i { flex: none; width: 17px; height: 17px; border-radius: 50%; box-shadow: 0 0 0 2px #ffffff80; background: #10142e; }
+.seat i[data-side='w'] { background: #fdf6e4; box-shadow: 0 0 0 2px #00000059; }
+.time { flex: none; min-width: 78px; padding: 6px 13px; border-radius: 21px; background: #ffffff1a; font-size: 20px; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
+.seat[data-up='true'] { background: var(--glow); color: #10131f; }
+.seat[data-up='true'] .time { background: #10131f; color: #fff; }
+.seat[data-low='true'] .time { background: #fff; color: #a3122c; }
+
+/* ---- One line that needs an answer ---- */
+.ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; padding: 10px 10px 10px 20px; border-radius: 32px; background: #fff; color: #10131f; font-size: 16px; font-weight: 700; line-height: 1.3; }
+.ask > p { flex: 1 1 150px; min-width: 0; }
+.ask > span { display: flex; gap: 8px; }
+.ask button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 0 20px; border-radius: 23px; background: #e4e8f1; color: #10131f; font-size: 15px; font-weight: 800; transition: transform 0.15s; }
+.ask button:active { transform: scale(0.95); }
+.ask button[data-tone='yes'] { background: #2ee59d; }
+.ask button[data-tone='stop'] { background: #ff6b5e; }
+
+/* ---- Calling the pieces. Its height never changes: the board is right below. ---- */
+.voice { position: relative; display: flex; align-items: center; gap: 13px; height: 80px; padding: 0 12px; overflow: hidden; border-radius: 40px; background: #05060f8c; }
+.voice > div { flex: 1; min-width: 0; }
+.voice p { display: -webkit-box; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.voice p + p { font-size: 14px; font-weight: 600; color: var(--soft); -webkit-line-clamp: 1; }
+.voice p[data-hint='true'] { color: var(--glow); }
+.voice b { display: block; font-size: 17px; font-weight: 800; }
+.voice > button:first-child { display: grid; place-items: center; flex: none; width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(circle at 36% 28%, #ffffffb8, transparent 42%), var(--glow); color: #10131f; box-shadow: inset 0 -4px 0 #0000002e; transition: transform 0.15s; }
+.voice > button:first-child:active { transform: scale(0.94); }
+.voice > button:first-child[aria-pressed='false'] { background: #ffffff29; color: #fff; box-shadow: none; }
+.voice > button:first-child[data-rest='true'] { filter: saturate(0.45) brightness(0.75); }
+.fuse { position: absolute; inset: 0; z-index: -1; transform-origin: 0 50%; background: color-mix(in srgb, var(--glow) 34%, transparent); animation: burn linear forwards; }
+@keyframes burn { to { transform: scaleX(0); } }
+
+/* ---- Under the board ---- */
+.moves { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 20px; overflow-x: auto; border-radius: 22px; background: #05060f66; scrollbar-width: none; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.moves::-webkit-scrollbar { display: none; }
+.moves span { color: var(--soft); }
+.moves small { margin-right: 3px; font-size: 13px; opacity: 0.85; }
+.acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.acts button { padding: 6px 12px; white-space: nowrap; }
+.said { font-size: 16px; font-weight: 700; line-height: 1.35; text-align: center; text-wrap: balance; }
+.end { display: grid; justify-items: center; gap: 12px; padding: 22px 16px 20px; border-radius: 34px; background: radial-gradient(90% 90% at 50% 0, #ffd16659, transparent), #05060f99; text-align: center; }
+.end h3 { font-size: clamp(22px, 6.6vw, 30px); line-height: 1.15; }
+.end > p { font-size: 16px; font-weight: 700; color: var(--soft); }
+.reel { display: flex; align-items: center; gap: 7px; }
+.reel span { width: 108px; font-size: 15px; font-weight: 800; }
+.reel button:disabled { opacity: 0.4; }
+
+/* ---- What a pawn becomes ---- */
+.crowning { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 12px; border-radius: 26px; background: #05060fd9; }
+.crowning > div { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.crowning h3 { font-size: 21px; line-height: 1.2; text-wrap: balance; }
+.crowning ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.crowning li button { display: grid; justify-items: center; gap: 2px; width: min(21vw, 88px); padding: 8px 4px 11px; border-radius: 24px; background: linear-gradient(var(--also), var(--room)); font-size: 14px; font-weight: 800; transition: transform 0.15s; }
+.crowning li button:hover, .crowning li button:focus-visible { box-shadow: 0 0 0 3px var(--glow); }
+.crowning li button:active { transform: scale(0.95); }
+.crowning li span { font-size: 46px; line-height: 1.1; }
+
+/* ---- Naming the king and queen ---- */
+.royal { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 18px; }
+.royal label { grid-column: 1 / -1; font-size: 16px; font-weight: 800; }
+.royal button { display: inline-flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 20px; border-radius: 28px; background: var(--glow); color: #10131f; font-size: 15px; font-weight: 800; }
+.royal button:disabled { opacity: 0.45; }
+.royal button[data-on='true'] { background: #ff6b5e; }
+.royal p { grid-column: 1 / -1; min-height: 20px; font-size: 14px; font-weight: 600; line-height: 1.4; color: #dfe3f3; }
+
+/* ---- Ludo. Everybody's name sits at the corner of the screen where their yard is. ---- */
+.riders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rider { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 50px; padding: 5px 12px 5px 5px; border-radius: 25px; background: #05060f99; transition: background 0.25s, color 0.25s; }
+.rider > div { flex: 1; min-width: 0; }
+.rider b { display: block; overflow: hidden; font-size: 15px; font-weight: 800; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.rider span { display: flex; gap: 4px; margin-top: 4px; }
+.rider span i { width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 80%, #fff); }
+.rider span [data-on='true'] { background: color-mix(in srgb, var(--ink) 80%, #fff); }
+.rider[data-up='true'] { background: var(--ink); color: var(--on-ink); }
+.rider[data-up='true'] span i { box-shadow: inset 0 0 0 2px var(--on-ink); }
+.rider[data-up='true'] span [data-on='true'] { background: var(--on-ink); }
+/* One line that keeps its height, because the board is right above it. */
+.said[data-line='true'] { display: grid; place-items: center; min-height: 24px; font-size: 15px; }
+.ludo { position: relative; width: 100%; max-width: min(520px, 62dvh); aspect-ratio: 1; margin: 0 auto; }
+.ludo canvas { width: 100%; height: 100%; border-radius: 14px; box-shadow: 0 14px 40px #000a; }
+.piece { position: absolute; display: grid; place-items: center; min-width: 0; min-height: 0; padding: 0; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #ffffffa6, transparent 40%), var(--ink); box-shadow: 0 0 0 1.5px var(--deep), 0 2px 5px #000c; transform: translate(-50%, -50%); transition: left 0.55s ease-in-out, top 0.55s ease-in-out, width 0.2s; }
+.piece svg { width: 76%; fill: var(--deep); }
+.piece:not(:disabled) { z-index: 2; box-shadow: 0 0 0 2.5px #fff6dc, 0 2px 8px #000c; animation: pick 1s ease-in-out infinite; }
+/* A bigger place to touch than the piece itself. */
+.piece:not(:disabled)::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; }
+@keyframes pick { 50% { transform: translate(-50%, -62%); } }
+.goal { position: absolute; z-index: 1; aspect-ratio: 1; border-radius: 50%; background: #fff6dc; transform: translate(-50%, -50%); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .piece { transition: none; } .piece:not(:disabled) { animation: none; } }

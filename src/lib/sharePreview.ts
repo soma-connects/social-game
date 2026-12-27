@@ -25,7 +25,7 @@ function preview(title: string, description: string, path: string): Metadata {
 
 export const homePreview = preview(
   'Voice Party: play with your voice',
-  'Voice games, chess, Ludo and dares with your friends. No download, just open the link.',
+  'Voice games, chess, Ludo, Whot and dares with your friends. No download, just open the link.',
   '/'
 );
 

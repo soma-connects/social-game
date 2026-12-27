@@ -46,4 +46,9 @@ export interface LudoRoomState {
    * it had no way to tell a fresh turn from the one it had just played.
    */
   seq?: number;
+  /** The `seq` of the last roll, and who made it. */
+  rollSeq?: number;
+  roller?: LudoColor;
+  /** The last piece that moved, so every screen can show it running. */
+  lastMove?: { color: LudoColor; id: number; from: number; to: number; hit: boolean; seq: number };
 }

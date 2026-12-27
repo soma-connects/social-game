@@ -4,7 +4,7 @@ import type { GameModeId } from '../ModeSetupModal';
 type RoomType = NonNullable<RoomState['roomType']>;
 
 /** Which model, world and picture a game has. */
-export type ArtId = 'board' | 'chess' | 'dare' | 'ludo' | 'ai' | 'team' | 'cup';
+export type ArtId = 'board' | 'chess' | 'dare' | 'ludo' | 'whot' | 'words' | 'ai' | 'team' | 'cup';
 
 export interface Game {
   id: ArtId;
@@ -29,6 +29,8 @@ export const GAMES: Game[] = [
   { id: 'chess', mode: 'chess', name: 'Chess', line: 'Call a piece by name and watch it move.', fact: '1, 2 or 4 players', needs: 1, room: '#055673', glow: '#5be7ff', also: '#8a6bff' },
   { id: 'dare', mode: 'truth_or_dare', name: 'Truth or Dare', line: 'Spin the wheel. Own up, or do it.', fact: '2 to 6 players', needs: 2, room: '#860f58', glow: '#ff9bcb', also: '#a45cff' },
   { id: 'ludo', mode: 'ludo', name: 'Ludo', line: 'Four colours, one dice, no mercy.', fact: '1 to 4 players', needs: 1, room: '#0b6a4c', glow: '#8dffba', also: '#24b8ff' },
+  { id: 'whot', mode: 'whot', name: 'Whot', line: 'Match the shape, send them to market, check up.', fact: '1 to 6 players', needs: 1, room: '#560c2c', glow: '#ffc95c', also: '#ff6f8b' },
+  { id: 'words', mode: 'words', name: 'Words', line: 'Seven letters, one board, and a rival to outspell.', fact: '1 to 4 players', needs: 1, room: '#0a5560', glow: '#7ef0dc', also: '#ffc95c' },
   { id: 'ai', mode: 'ai_master', name: 'AI Game Master', line: 'A robot host that calls you out by name.', fact: '2 to 6 players', needs: 2, room: '#4a1ba8', glow: '#cdaeff', also: '#4de8ff' },
   { id: 'team', mode: 'team_battle', name: 'Team Battle', line: 'Two crews. Loudest and fastest wins.', fact: '2 to 6 players', needs: 2, room: '#8a1a30', glow: '#ffab8c', also: '#6a5cff' },
   { id: 'cup', mode: null, name: 'Tournament', line: 'Knockout chess for one trophy. Free to enter.', fact: 'Up to 8 players', needs: 1, room: '#86500a', glow: '#ffd55e', also: '#ff7a3d' },
@@ -38,6 +40,8 @@ const LAST_PLAYED: Partial<Record<RoomType, ArtId>> = {
   chess: 'chess',
   truth_or_dare: 'dare',
   ludo: 'ludo',
+  whot: 'whot',
+  words: 'words',
   ai_master: 'ai',
   team_battle: 'team',
 };

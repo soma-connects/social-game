@@ -3,8 +3,13 @@
 import React from 'react';
 import { Player } from '@/lib/types';
 import { ShopItem } from '@/lib/gameRules';
-import AvatarIllustration from './AvatarIllustration';
-import { ShieldCheck, X } from 'lucide-react';
+import { powerupArt } from '@/lib/gameIcons';
+import { ShieldCheck } from 'lucide-react';
+import GameIcon from './GameIcon';
+import s from './room/room.module.css';
+import Face from './ui/Face';
+import Sheet from './ui/Sheet';
+import ui from './ui/ui.module.css';
 
 interface PowerupTargetPickerProps {
   item: ShopItem;
@@ -32,61 +37,35 @@ export default function PowerupTargetPicker({
   onCancel,
 }: PowerupTargetPickerProps) {
   return (
-    <div className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="glass-card w-full max-w-md rounded-3xl border border-partyYellow/60 bg-slate-900/95 p-6 space-y-5 shadow-2xl">
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-partyYellow">
-              {item.icon} {item.name}
-            </p>
-            <h3 className="text-xl font-black text-white">
-              {item.targetPrompt ?? 'Choose a target'}
-            </h3>
-            <p className="text-xs text-gray-400">{item.description}</p>
-          </div>
-          <button
-            onClick={onCancel}
-            aria-label="Cancel"
-            className="p-2 rounded-lg border border-white/15 text-gray-400 hover:text-white hover:border-white/30 transition shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {candidates.length === 0 ? (
-          <p className="text-sm text-gray-400 text-center py-6">
-            Nobody else is in the game right now.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {candidates.map((player) => (
-              <button
-                key={player.id}
-                onClick={() => onPick(player)}
-                className="w-full flex items-center gap-3 p-3 rounded-2xl border border-white/15 bg-white/5 hover:border-partyYellow hover:bg-white/10 transition text-left active:scale-[0.98]"
-              >
-                <AvatarIllustration avatar={player.avatar} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-black text-sm text-white truncate">{player.name}</p>
-                  <p className="text-[10px] text-gray-400">{player.score} coins</p>
-                </div>
-                {player.hasShield && (
-                  <span className="flex items-center gap-1 text-[10px] font-black text-emerald-300 bg-emerald-500/15 border border-emerald-500/40 px-2 py-1 rounded-full shrink-0">
-                    <ShieldCheck className="w-3 h-3" /> SHIELDED
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <button
-          onClick={onCancel}
-          className="w-full py-2.5 rounded-xl border border-white/15 text-xs font-black text-gray-300 hover:text-white hover:border-white/30 transition"
-        >
-          KEEP IT FOR LATER
+    <Sheet
+      title={item.targetPrompt ?? 'Choose a target'}
+      sub={item.description}
+      lead={<GameIcon src={powerupArt(item.id)} emoji={item.icon} className="h-16 w-16 text-4xl" eager />}
+      onClose={onCancel}
+      closeLabel="Cancel"
+      layer={90}
+      foot={
+        <button type="button" onClick={onCancel} className={ui.soft}>
+          Keep it for later
         </button>
-      </div>
-    </div>
+      }
+    >
+      {candidates.length === 0 ? (
+        <p className="py-4 text-center">Nobody else is in the game right now.</p>
+      ) : (
+        <div className={s.acts}>
+          {candidates.map((player) => (
+            <button key={player.id} type="button" onClick={() => onPick(player)}>
+              <Face avatar={player.avatar} size={50} />
+              <span>
+                <b>{player.name}</b>
+                <small>{player.hasShield ? 'Has a shield. This would only break it' : `${player.score} coins`}</small>
+              </span>
+              {player.hasShield && <ShieldCheck className="mr-1 h-6 w-6 flex-none text-[#2ee59d]" aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </Sheet>
   );
 }

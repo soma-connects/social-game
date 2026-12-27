@@ -1,17 +1,7 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  Mic,
-  MicOff,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  ArrowRight,
-  Gavel,
-  Loader2,
-} from 'lucide-react';
+import { Mic, MicOff } from 'lucide-react';
 import { ChallengeWord, LanguageCode, Player, RoomState } from '@/lib/types';
 import { LANGUAGE_DECKS, PIDGIN_FEEDBACK, getRandomMathProblem } from '@/lib/gameContent';
 import { audioSFX } from '@/lib/audioFeedback';
@@ -26,8 +16,10 @@ import {
 import { roomStore } from '@/lib/roomStore';
 import { micStream } from '@/lib/micStream';
 import { useAttemptWindow } from '@/hooks/useAttemptWindow';
-import AvatarIllustration from './AvatarIllustration';
 import MicContentionNotice from './MicContentionNotice';
+import { plain } from './room/plain';
+import Stage, { Hud, MicButton, stage, titleFont } from './stage/Stage';
+import ui from './ui/ui.module.css';
 
 type ArenaStatus = 'idle' | 'listening' | 'matched' | 'failed';
 
@@ -35,10 +27,6 @@ interface VoiceGameControllerProps {
   room: RoomState;
   activePlayer: Player;
   onCompleteTurn: (pointsEarned: number) => void;
-}
-
-function formatTime(seconds: number): string {
-  return `00:${String(Math.max(0, seconds)).padStart(2, '0')}`;
 }
 
 export default function VoiceGameController({ room, activePlayer, onCompleteTurn }: VoiceGameControllerProps) {
@@ -322,240 +310,111 @@ export default function VoiceGameController({ room, activePlayer, onCompleteTurn
     });
   }, [challenge, transcript, status, timeLeft, room.roomId, room.turnTimeLimit, activePlayer.id]);
 
-  const timerPercentage = Math.round((Math.max(0, timeLeft) / room.turnTimeLimit) * 100);
   const sttUnavailable = caps !== null && (!caps.hasSpeechRecognition || !caps.secureContext);
   const usesPhoneticFallback = challenge ? PHONETIC_FALLBACK_LANGUAGES.has(challenge.language) : false;
+  const listening = status === 'listening';
+  const over = status === 'matched' || status === 'failed';
 
   return (
-    <div className="w-full max-w-3xl mx-auto px-2 sm:px-4 py-3 sm:py-6 space-y-4 sm:space-y-6 relative">
-      <div className="glass-card rounded-3xl p-4 sm:p-8 border border-partyYellow/40 text-center relative overflow-hidden space-y-4 sm:space-y-6 backdrop-blur-xl bg-slate-900/70 z-10">
-        {/* Top Arena Header */}
-        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <AvatarIllustration
-              avatar={activePlayer.avatar}
-              size="lg"
-              isSpeaking={status === 'listening' && !isMicMuted}
-            />
-            <div className="text-left">
-              <span className="text-[10px] text-partyYellow font-black uppercase tracking-wider block">
-                ACTIVE VOICE ARENA TURN
-              </span>
-              <h3 className="font-extrabold text-xl text-white">{activePlayer.name}</h3>
-              <p className="text-xs text-gray-300">{activePlayer.avatar.outfit}</p>
-            </div>
-          </div>
+    <Stage game="voice_arena" loud={listening ? micVolume / 100 : 0}>
+      <Hud player={activePlayer} sub="Voice Arena" talking={listening && !isMicMuted} time={Math.max(0, timeLeft)} hurry={listening ? 3 : 0}>
+        <button
+          type="button"
+          onClick={toggleMic}
+          disabled={isStarting}
+          className={ui.round}
+          style={isMicMuted ? { background: '#ff6b5e', color: '#10131f' } : undefined}
+          title={isMicMuted ? 'Turn your mic on' : 'Mute your mic'}
+          aria-label={isMicMuted ? 'Your mic is muted. Turn it on' : 'Mute your mic'}
+        >
+          {isMicMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+        </button>
+      </Hud>
 
-          <div className="flex items-center justify-between gap-2 sm:justify-end">
-            <button
-              onClick={toggleMic}
-              disabled={isStarting}
-              className={`min-h-11 p-2.5 rounded-2xl border font-bold text-xs flex items-center gap-1.5 transition-all shadow disabled:opacity-50 ${
-                isMicMuted
-                  ? 'bg-red-500/30 text-red-400 border-red-500/50'
-                  : 'bg-emerald-500/30 text-emerald-400 border-emerald-500/50'
-              }`}
-              title={isMicMuted ? 'Click to unmute mic' : 'Click to mute mic'}
-            >
-              {isMicMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              <span className="hidden sm:inline">{isMicMuted ? 'MUTED' : 'MIC ON'}</span>
-            </button>
-
-            <div
-              className={`px-3 sm:px-4 py-2 rounded-2xl border font-mono font-black text-lg transition-all flex items-center gap-2 ${
-                timeLeft <= 3 && status === 'listening'
-                  ? 'bg-red-500/30 border-red-500 text-red-400 animate-pulse glow-terracotta'
-                  : 'bg-partyDark border-partyYellow/40 text-partyYellow'
-              }`}
-            >
-              <Clock className="w-5 h-5" />
-              <span>{formatTime(timeLeft)}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Timer Countdown Progress Bar */}
-        <div className="w-full bg-partyDark h-2.5 rounded-full overflow-hidden border border-white/10">
-          <div
-            className={`h-full transition-all duration-1000 ${
-              timeLeft <= 3 ? 'bg-red-500' : 'bg-gradient-to-r from-emerald-400 via-partyYellow to-terracotta'
-            }`}
-            style={{ width: `${timerPercentage}%` }}
-          />
-        </div>
-
+      <div className={stage.middle}>
         {/* Microphone / browser problems, always stated plainly */}
-        {(error || sttUnavailable) && (
-          <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/60 text-left flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-amber-300">
-                {error ? 'Microphone problem' : 'Speech recognition unavailable'}
-              </p>
-              <p className="text-xs text-gray-200">
-                {error
-                  ? error.message
-                  : !caps?.secureContext
-                    ? 'The microphone only works over HTTPS. Open the game on its https:// link.'
-                    : 'This browser has no speech recognition. Chrome, Edge and Safari support it — or use the judge button below to score the round manually.'}
-              </p>
-            </div>
-          </div>
+        {(error || sttUnavailable) && !over && (
+          <p role="alert" className={ui.alert}>
+            {error
+              ? error.message
+              : !caps?.secureContext
+                ? 'The mic only works over HTTPS. Open the game on its https:// link.'
+                : 'This browser cannot listen for words. Chrome, Edge and Safari can, or let the room judge this one.'}
+          </p>
         )}
 
-        {/* Central Prompt Card */}
-        {challenge && (
-          <div className="py-6 sm:py-8 px-4 sm:px-6 rounded-3xl bg-partyDark/95 border border-partyYellow/40 space-y-4 shadow-2xl relative">
-            <div className="flex justify-center items-center gap-2 flex-wrap">
-              <span className="bg-partyPurple text-white text-[10px] font-black uppercase px-3 py-1 rounded-full tracking-wider">
-                {challenge.language.toUpperCase()}
-              </span>
-              {challenge.type === 'trap' && (
-                <span className="bg-red-500 text-white text-[10px] font-black uppercase px-3 py-1 rounded-full animate-pulse">
-                  ⚡ OPPONENT TRAP
-                </span>
-              )}
-            </div>
-
-            <h2 className="text-3xl sm:text-5xl font-black text-partyYellow tracking-tight drop-shadow-md break-words">
-              {challenge.word}
-            </h2>
-
-            {challenge.phonetic && (
-              <p className="text-sm sm:text-base text-partyCyan font-mono">
-                🗣️ Phonetic: <span className="font-bold">{challenge.phonetic}</span>
+        {over ? (
+          <>
+            <h2 className={`${stage.ask} ${titleFont.className}`}>{plain(reactionMsg)}</h2>
+            <div className={stage.numbers}>
+              <p>
+                <b className={titleFont.className}>+{scoreEarned}</b>
+                <small>coins</small>
               </p>
-            )}
-
-            {challenge.translation && challenge.type !== 'math' && (
-              <p className="text-xs sm:text-sm text-gray-400">Meaning: {challenge.translation}</p>
-            )}
-
-            {usesPhoneticFallback && (
-              <p className="text-[11px] text-gray-500 pt-1">
-                Browsers have no speech model for this language, so the round is scored on how close
-                your pronunciation lands in English.
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Live Speech Wave & Audio Indicator */}
-        {status === 'listening' && (
-          <div className="space-y-2 pt-2">
-            <div className="flex flex-col gap-1.5 text-xs text-emerald-400 font-bold px-1 sm:flex-row sm:items-center sm:justify-between">
-              <span className="flex items-center gap-1.5 animate-pulse min-w-0">
-                <Mic className="w-4 h-4" /> LIVE MIC ACTIVE — SPEAK THE PROMPT CLEARLY!
-              </span>
-              <span>AUDIO WAVE: {micVolume}%</span>
             </div>
-            <div className="w-full bg-partyDark h-3 rounded-full overflow-hidden border border-emerald-500/40 p-0.5">
-              <div
-                className="bg-gradient-to-r from-emerald-400 via-partyYellow to-terracotta h-full rounded-full transition-all duration-75"
-                style={{ width: `${micVolume}%` }}
-              />
-            </div>
-            {micVolume === 0 && (
-              <p className="text-[11px] text-gray-400">
-                No sound reaching the mic yet — check the right input device is selected.
-              </p>
-            )}
-            <MicContentionNotice active={status === 'listening'} onClaimPriority={restartWithMicPriority} />
-          </div>
-        )}
-
-        {/* Live Transcript Display */}
-        {transcript && (
-          <div className="p-3.5 rounded-2xl glass-pill text-sm text-white font-mono flex items-center justify-center gap-2 border border-partyCyan/30">
-            <span className="text-gray-400">HEARD:</span>
-            <span className="text-partyCyan font-extrabold">&quot;{transcript}&quot;</span>
-          </div>
-        )}
-
-        {/* Action Controls */}
-        {status === 'idle' && (
-          <div className="space-y-3 pt-2">
-            <button
-              onClick={handleStartAttempt}
-              disabled={!challenge || sttUnavailable || isStarting}
-              className="w-full min-h-12 bg-gradient-to-r from-emerald-500 via-emerald-400 to-partyYellow text-partyDark font-black text-base sm:text-lg py-3.5 sm:py-4 px-3 rounded-2xl flex items-center justify-center gap-3 transition-all transform hover:scale-105 disabled:opacity-50 disabled:hover:scale-100 disabled:cursor-not-allowed shadow-2xl glow-emerald"
-            >
-              {isStarting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Mic className="w-6 h-6 fill-current" />}
-              <span>{isStarting ? 'OPENING MICROPHONE…' : `START ${room.turnTimeLimit}-SEC VOICE ARENA`}</span>
-            </button>
-            <p className="text-xs text-gray-400">
-              Your browser asks for microphone access the first time. The clock starts once you allow it.
+            <p className={stage.say}>
+              {status === 'matched' ? 'The word was' : 'You needed'} “{challenge?.word}”
             </p>
-
-            {/* Honest manual path: for browsers with no speech recognition, and for
-                trap words the recogniser will never transcribe. */}
-            <button
-              onClick={() => finishRound('matched', 0.9)}
-              disabled={isStarting}
-              className="w-full min-h-11 glass-pill hover:bg-white/20 text-gray-300 font-bold text-[11px] sm:text-xs px-3 py-2.5 rounded-xl border border-white/20 flex items-center justify-center gap-2 text-center disabled:opacity-50"
-            >
-              <Gavel className="w-3.5 h-3.5" />
-              <span>OPPONENTS JUDGE THIS ROUND MANUALLY (PASS)</span>
-            </button>
-          </div>
-        )}
-
-        {status === 'listening' && (
-          <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              onClick={() => finishRound('matched', 0.9)}
-              className="min-h-11 glass-pill hover:bg-white/20 text-emerald-300 font-bold text-xs px-3 py-2.5 rounded-xl border border-emerald-400/40 flex items-center justify-center gap-2"
-            >
-              <Gavel className="w-3.5 h-3.5" />
-              <span>JUDGE: PASS</span>
-            </button>
-            <button
-              onClick={() => finishRound('failed')}
-              className="min-h-11 glass-pill hover:bg-white/20 text-red-300 font-bold text-xs px-3 py-2.5 rounded-xl border border-red-400/40 flex items-center justify-center gap-2"
-            >
-              <XCircle className="w-3.5 h-3.5" />
-              <span>JUDGE: FAIL</span>
-            </button>
-          </div>
-        )}
-
-        {/* Pass / Miss Instant Visual Badges */}
-        {status === 'matched' && (
-          <div className="p-6 rounded-2xl bg-emerald-500/20 border border-emerald-500 text-center space-y-3 animate-fadeIn">
-            <CheckCircle2 className="w-14 h-14 text-emerald-400 mx-auto animate-bounce" />
-            <h3 className="text-3xl font-black text-white">{reactionMsg}</h3>
-            <p className="text-base font-extrabold text-partyYellow">+{scoreEarned} ROADMAP POINTS AWARDED!</p>
-
-            <button
-              onClick={() => onCompleteTurn(scoreEarned)}
-              className="w-full bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-base py-4 rounded-2xl flex items-center justify-center gap-2 transition-all shadow-xl"
-            >
-              <span>PROCEED TO ROADMAP BOARD</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
-          </div>
-        )}
-
-        {status === 'failed' && (
-          <div className="p-6 rounded-2xl bg-red-500/20 border border-red-500 text-center space-y-3 animate-fadeIn">
-            <XCircle className="w-14 h-14 text-red-400 mx-auto" />
-            <span className="inline-block bg-red-500 text-white font-black text-xs px-3 py-1 rounded-full uppercase tracking-wider">
-              CHOI! / WHAALA! BADGE
-            </span>
-            <h3 className="text-3xl font-black text-white">{reactionMsg}</h3>
-            <p className="text-xs text-gray-300">Time out! No points awarded this turn.</p>
-
-            <button
-              onClick={() => onCompleteTurn(0)}
-              className="w-full bg-gray-700 hover:bg-gray-600 text-white font-black text-base py-4 rounded-2xl flex items-center justify-center gap-2 transition-all shadow-lg"
-            >
-              <span>CONTINUE TO ROADMAP BOARD</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
-          </div>
+          </>
+        ) : (
+          challenge && (
+            <>
+              <p className={stage.hint}>
+                {challenge.type === 'trap' ? 'Somebody set you a trap. Say' : challenge.type === 'math' ? 'Say the answer' : `Say it in ${challenge.language[0].toUpperCase()}${challenge.language.slice(1)}`}
+              </p>
+              <h2 className={`${stage.ask} ${titleFont.className}`} data-long={challenge.word.length > 26} style={{ color: 'var(--glow)' }}>
+                {challenge.word}
+              </h2>
+              {challenge.phonetic && <p className={stage.say}>{challenge.phonetic}</p>}
+              {challenge.translation && challenge.type !== 'math' && <p className={stage.hint}>It means “{challenge.translation}”</p>}
+              {usesPhoneticFallback && (
+                <p className={stage.hint}>No browser knows this language, so you score on how close you sound in English.</p>
+              )}
+            </>
+          )
         )}
       </div>
-    </div>
+
+      <div className={stage.bottom}>
+        {status === 'idle' && (
+          <>
+            <MicButton label="Start speaking" on={false} busy={isStarting} disabled={!challenge || sttUnavailable} onClick={handleStartAttempt} />
+            <p className={stage.say} aria-live="polite">
+              {isStarting ? 'Opening your mic' : `Tap the mic. You get ${room.turnTimeLimit} seconds.`}
+            </p>
+            {/* Honest manual path: for browsers with no speech recognition, and for
+                trap words the recogniser will never transcribe. */}
+            <button type="button" onClick={() => finishRound('matched', 0.9)} disabled={isStarting} className={ui.link}>
+              Mic trouble? The room says you passed
+            </button>
+          </>
+        )}
+
+        {listening && (
+          <>
+            <MicButton label="Listening" on loud={micVolume / 100} left={timeLeft / room.turnTimeLimit} />
+            <p className={stage.say} aria-live="polite">
+              {transcript ? `We heard “${transcript}”` : micVolume === 0 ? 'No sound yet. Is the right mic picked?' : 'Say it now'}
+            </p>
+            <MicContentionNotice active={listening} onClaimPriority={restartWithMicPriority} />
+            <div className="grid grid-cols-2 gap-2.5">
+              <button type="button" onClick={() => finishRound('failed')} className={ui.soft}>
+                They missed it
+              </button>
+              <button type="button" onClick={() => finishRound('matched', 0.9)} className={ui.soft}>
+                They got it
+              </button>
+            </div>
+            <p className={ui.small}>The room can judge if the game cannot hear it.</p>
+          </>
+        )}
+
+        {over && (
+          <button type="button" onClick={() => onCompleteTurn(status === 'matched' ? scoreEarned : 0)} className={`${ui.go} ${titleFont.className}`}>
+            Carry on
+          </button>
+        )}
+      </div>
+    </Stage>
   );
 }
-

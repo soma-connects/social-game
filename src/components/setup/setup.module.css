@@ -1,0 +1,74 @@
+/* What the host is asked before a game starts. Each kind of answer has its own shape. */
+.asks { display: grid; gap: 28px; padding-top: 4px; }
+.ask h3 { font-size: 18px; font-weight: 800; line-height: 1.25; }
+.ask > p { margin-top: 3px; font-size: 14px; font-weight: 600; color: var(--soft); }
+.ask > p + *, .ask > h3 + *:not(p) { margin-top: 12px; }
+
+/* One of a few: a switch with a lit side. */
+.switch { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 5px; border-radius: 30px; background: #ffffff17; }
+.switch button { min-width: 0; min-height: 50px; padding: 5px 6px; border-radius: 25px; font-size: 15px; font-weight: 800; line-height: 1.15; text-align: center; transition: background 0.2s, color 0.2s; }
+.switch small { display: block; margin-top: 1px; font-size: 13px; font-weight: 600; color: var(--soft); }
+.switch button[aria-pressed='true'] { background: var(--glow); color: #10131f; }
+.switch button[aria-pressed='true'] small { color: #10131fd9; }
+.switch button:disabled { opacity: 0.42; }
+
+/* Any number of short answers. */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { min-height: 46px; padding: 0 18px; border-radius: 23px; background: #ffffff17; font-size: 15px; font-weight: 800; transition: transform 0.15s, background 0.2s, color 0.2s; }
+.chips button:active { transform: scale(0.95); }
+.chips button[aria-pressed='true'] { background: var(--glow); color: #10131f; }
+.chips button:disabled { opacity: 0.42; }
+
+/* Any number of answers that need explaining. */
+.rows { display: grid; margin: 12px -10px 0; }
+.rows button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 66px; padding: 9px 10px; border-radius: 24px; text-align: left; transition: background 0.2s; }
+.rows button:active { background: #ffffff17; }
+.rows button > span:nth-last-child(2) { flex: 1; min-width: 0; }
+.rows b { display: block; font-size: 16px; font-weight: 800; line-height: 1.2; }
+.rows small { display: block; margin-top: 2px; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--soft); }
+.rows button:disabled { opacity: 0.5; }
+.rows [data-on='false'] { filter: grayscale(0.85) opacity(0.6); }
+.tick { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border: 2.5px solid #ffffff73; border-radius: 50%; color: transparent; transition: background 0.2s, border-color 0.2s; }
+.tick svg { width: 18px; height: 18px; }
+[aria-pressed='true'] > .tick { border-color: var(--glow); background: var(--glow); color: #10131f; }
+
+/* The seats round a Ludo board, in the board's own colours. */
+.seats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.seats button { display: grid; justify-items: center; gap: 7px; min-width: 0; padding: 12px 4px; border-radius: 26px; background: #ffffff12; font-size: 14px; font-weight: 800; line-height: 1.2; transition: transform 0.15s; }
+.seats button:active { transform: scale(0.95); }
+.seats i { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--ink); overflow: hidden; box-shadow: 0 0 0 4px var(--ink); }
+.seats img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.seats [data-bot='true'] i { background: #ffffff1f; }
+.seats span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The chairs round a card table. People are sat already; the rest can go to the computer. */
+.chairs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.chairs[data-many='true'] { grid-template-columns: repeat(3, 1fr); }
+.chairs button { display: grid; justify-items: center; gap: 7px; min-width: 0; padding: 12px 4px; border-radius: 26px; background: #ffffff12; font-size: 14px; font-weight: 800; line-height: 1.2; transition: transform 0.15s, background 0.2s; }
+.chairs button:not(:disabled):active { transform: scale(0.95); }
+.chairs i { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #ffffff1f; overflow: hidden; }
+.chairs img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.chairs span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chairs [data-who='person'] i { box-shadow: 0 0 0 3px var(--glow); }
+.chairs [data-who='bot'] i { background: var(--also); }
+.chairs button[data-who='nobody'] { background: none; box-shadow: inset 0 0 0 2px #ffffff30; }
+.chairs button[data-who='nobody'] span { color: var(--soft); }
+
+/* A mood, with its picture. */
+.moods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.moods button { display: grid; align-content: start; justify-items: start; gap: 2px; padding: 12px 14px 14px; border-radius: 26px; background: #ffffff12; text-align: left; transition: transform 0.15s, background 0.2s, color 0.2s; }
+.moods button:active { transform: scale(0.97); }
+.moods [data-art] { width: 60px; height: 60px; margin: -2px 0 4px -6px; font-size: 40px; }
+.moods b { font-size: 15px; font-weight: 800; line-height: 1.2; }
+.moods small { font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--soft); }
+.moods button[aria-pressed='true'] { background: var(--glow); color: #10131f; }
+.moods button[aria-pressed='true'] small { color: #10131fd9; }
+
+/* Writing one of your own. */
+.write { display: flex; gap: 8px; margin-top: 10px; }
+.write button { flex: none; min-width: 78px; min-height: 56px; }
+.mine { display: grid; gap: 2px; margin-top: 10px; }
+.mine li { display: flex; align-items: center; gap: 12px; padding-left: 4px; font-size: 15px; font-weight: 600; }
+.mine li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mine b { color: var(--glow); font-weight: 800; }
+.count { margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--soft); }

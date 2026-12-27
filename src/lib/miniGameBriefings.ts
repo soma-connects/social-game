@@ -6,6 +6,8 @@ export type BriefingId =
   | 'truth_or_dare'
   | 'chess'
   | 'ludo'
+  | 'whot'
+  | 'words'
   | 'team_battle'
   // The board game's own steps, which first-timers met with no explanation:
   | 'board'
@@ -46,13 +48,13 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
     ],
     scoring: 'Faster and clearer scores higher. The room can react to your attempt for bonus points.',
     usesMic: true,
-    tip: 'Speak up and finish the whole word — trailing off is what usually fails.',
+    tip: 'Speak up and finish the whole word. Trailing off is what usually fails.',
   },
 
   pitch_bird: {
     goal: 'Fly the bird through the gaps by changing the pitch of your voice.',
     steps: [
-      'Hum or sing — higher pitch flies the bird up.',
+      'Hum or sing. A higher pitch flies the bird up.',
       'Lower pitch drops it back down.',
       'Silence makes it fall, so keep making sound.',
     ],
@@ -65,7 +67,7 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
     goal: 'Sing back the note you are asked for.',
     steps: [
       'Listen to the reference note ("Do") first.',
-      'You are given a note to sing — Re, Mi, Fa and so on.',
+      'You are given a note to sing, like Re, Mi, Fa and so on.',
       'Sing it and hold it steady for a few seconds.',
     ],
     scoring: 'Closer to the true pitch scores more, across five rounds.',
@@ -77,7 +79,7 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
     goal: 'Spell the word you hear, out loud, letter by letter.',
     steps: [
       'The word is read to you.',
-      'Say each letter separately — "C, A, T".',
+      'Say each letter separately: "C, A, T".',
       'Finish before the timer expires.',
     ],
     scoring: 'Correct spellings score; speed adds to it.',
@@ -86,7 +88,7 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
   },
 
   truth_or_bluff: {
-    goal: 'Speak two statements out loud — one truth and one bluff. Fool the room without getting caught!',
+    goal: 'Speak two statements out loud, one truth and one bluff. Fool the room without getting caught!',
     steps: [
       'Privately choose which statement will be your bluff.',
       'Tap to speak Statement 1, then Statement 2 into your microphone.',
@@ -112,7 +114,7 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
   debate: {
     goal: 'Argue your side of a deliberately silly topic and win the room over.',
     steps: [
-      'You are given a topic and a side — you do not get to choose.',
+      'You are given a topic and a side. You do not get to choose.',
       'Make your case when it is your turn.',
       'Everyone not debating votes for a winner.',
     ],
@@ -137,7 +139,7 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
     goal: 'Answer the question out loud before the timer ends.',
     steps: [
       'The question is read out.',
-      'Say your answer — the whole sentence is fine.',
+      'Say your answer. The whole sentence is fine.',
       'You do not need to phrase it exactly.',
     ],
     scoring: 'A correct answer scores full marks. There is no penalty for guessing.',
@@ -195,15 +197,39 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
   },
 
   ludo: {
-    goal: 'Navigate all 4 of your tokens around the board and into home!',
+    goal: 'Run all four of your horses round the board and home before anybody else.',
     steps: [
-      'Roll the dice when it is your turn.',
-      'Roll a 6 to bring a new token out of your yard.',
-      'Land on opponents to send them back to start!',
+      'Tap the die when it is your turn.',
+      'A six brings a horse out of your yard.',
+      'Land on somebody and their horse goes back to its yard.',
     ],
-    scoring: 'First player to get all four tokens home wins.',
+    scoring: 'You roll again after a six, after sending a horse back, and after bringing one home.',
     usesMic: false,
-    tip: 'Star squares are safe zones where you cannot be captured.',
+    tip: 'Nobody can be sent back from a square with a star.',
+  },
+
+  whot: {
+    goal: 'Be the first to play all your cards.',
+    steps: [
+      'Match the shape or the number on the pile. If nothing fits, go to the market for a card.',
+      'A Whot card goes on anything, and you ask for the next shape.',
+      '1 lets you play again, 2 makes the next player pick two, 8 skips them and 14 sends everybody else to the market.',
+    ],
+    scoring: 'If the market runs out, the lowest count wins the hand. Stars count double.',
+    usesMic: false,
+    tip: 'A two can be answered with another two, and the next player takes them all.',
+  },
+
+  words: {
+    goal: 'Make words on the board and finish with the most points.',
+    steps: [
+      'Drag your tiles onto the board, or tap a square and then your tiles in order.',
+      'The first word covers the star. Every word after it has to join one that is there.',
+      'Tap Play when the line under the board says it is a word.',
+    ],
+    scoring: '2L and 3L multiply a letter, 2W and 3W the whole word. All seven tiles in one go add 40.',
+    usesMic: false,
+    tip: 'Nothing fits? Swap some tiles instead of passing.',
   },
 
   team_battle: {
@@ -215,7 +241,7 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
     ],
     scoring: 'The crew with the highest combined score at the end of the series wins.',
     usesMic: true,
-    tip: 'Cheer on your teammates — every single point counts toward victory!',
+    tip: 'Cheer on your teammates. Every single point counts.',
   },
 
   board: {
@@ -269,6 +295,8 @@ export const PHASE_TO_BRIEFING: Partial<Record<GamePhase, BriefingId>> = {
   truth_or_dare_round: 'truth_or_dare',
   chess_match: 'chess',
   ludo_match: 'ludo',
+  whot_match: 'whot',
+  words_match: 'words',
   team_battle_intro: 'team_battle',
 
   // The board game's own steps:

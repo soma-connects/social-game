@@ -1,6 +1,9 @@
 // What stands on each pad. Everything is drawn in code, so there are no models to download.
 import * as THREE from 'three';
 import type { ArtId } from '../games';
+import { CARD_H, CARD_W, paintBack, paintCard } from '../../whot/art';
+import { TILE, paintTile, paintTileBack } from '../../words/art';
+import { CARDS, WILD } from '@/lib/whot/whotRules';
 
 const { PI, sin, cos, max, abs, random, exp } = Math;
 const soft = (x) => x * x * (3 - 2 * x);
@@ -283,6 +286,66 @@ export const MAKE: Record<ArtId, () => THREE.Group> = {
       tokens.forEach((o, i) => (o.position.y = 0.08 + abs(sin(tap * TAU + i * 0.8)) * sin(tap * PI) * 0.28));
     };
     return group(lay(board, 0, 0.3, 0, 0.34, PI / 5, 0), die);
+  },
+
+  whot() {
+    const [w, h] = [0.74, 1.11];
+    // One rounded card, cut once and painted on both sides.
+    const edge = block(w, h, 0.034, 0.07, shiny('#f8efd9', 0, 0.4), 0.008).geometry;
+    const front = new THREE.PlaneGeometry(w - 0.05, h - 0.05);
+    const paper = (draw: (c: CanvasRenderingContext2D) => void) => new THREE.MeshPhysicalMaterial({ map: paint(CARD_W, CARD_H, draw), roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 });
+    const back = paper(paintBack), rim = [shiny('#f8efd9', 0, 0.4), shiny('#ffc64a', 0.75, 0.3)];
+    const card = (id: number) => {
+      const face = mesh(front, paper((c) => paintCard(c, id)), 0, 0, 0.0185, false), rear = mesh(front, back, 0, 0, -0.0185, false);
+      rear.rotation.y = PI;
+      return group(mesh(edge, rim[CARDS[id].shape === WILD ? 1 : 0]), face, rear);
+    };
+    const pick = (shape: number, n: number) => CARDS.findIndex((c) => c.shape === shape && c.n === n);
+    // Five in a fan, held from below, and the wild one flying over them.
+    const fan = [pick(0, 1), pick(1, 7), pick(4, 8), pick(2, 5), pick(3, 14)].map((id, i) => {
+      const hold = group(lay(card(id), 0, 1.02, 0));
+      return group(lay(hold, 0, 0, (i - 2) * -0.045));
+    });
+    const wild = card(CARDS.findIndex((c) => c.shape === WILD));
+    const pack = melt(group(...Array.from({ length: 7 }, (_, i) => lay(mesh(edge, i % 2 ? M.ink : rim[0]), 0, 0.02 + i * 0.036, 0, PI / 2, 0, (i % 3) * 0.05 - 0.05))));
+    move.whot = (t, level, dt, tap) => {
+      const open = 0.27 + sin(t * 0.9) * 0.012 + sin(tap * PI) * 0.12;
+      fan.forEach((o, i) => {
+        o.children[0].rotation.z = (2 - i) * open;
+        o.children[0].position.y = 0.2 + sin(t * 1.3 + i * 0.7) * 0.012;
+      });
+      wild.position.set(0.5, 1.72 + sin(t * 1.5) * 0.06 + sin(tap * PI) * 0.34, 0.42);
+      wild.rotation.set(-0.12, sin(t * 0.8) * 0.35 - 0.2 + soft(tap) * TAU, -0.2 + sin(t * 1.1) * 0.05);
+    };
+    move.whot(0, 0, 0, 0);
+    wild.scale.setScalar(0.78);
+    return group(pack, ...fan, wild);
+  },
+
+  words() {
+    const size = 0.41, body = block(size, size, 0.17, 0.05, shiny('#efc572', 0.35, 0.3), 0.022).geometry, gold = shiny('#d9a748', 0.45, 0.3);
+    const front = new THREE.PlaneGeometry(size - 0.05, size - 0.05), faces = new Map<string, THREE.Material>();
+    const tile = (letter: string) => {
+      for (const x of [letter, 'back']) {
+        if (!faces.has(x)) faces.set(x, new THREE.MeshPhysicalMaterial({ map: paint(TILE, TILE, (c) => (x === 'back' ? paintTileBack(c) : paintTile(c, x))), roughness: 0.38, clearcoat: 0.6, metalness: 0.1 }));
+      }
+      const rear = mesh(front, faces.get('back'), 0, 0, -0.0865, false);
+      rear.rotation.y = PI;
+      return group(mesh(body, gold), mesh(front, faces.get(letter), 0, 0, 0.0865, false), rear);
+    };
+    // VOICE going down, WORD going across, sharing the O.
+    const gap = size + 0.03, at: [string, number, number][] = [...'voice'].map((x, i): [string, number, number] => [x, 1, i]);
+    [...'word'].forEach((x, i) => i !== 1 && at.push([x, i, 1]));
+    const tiles = at.map(([x, col, row]) => ({ o: tile(x), x: (col - 1.4) * gap, y: 2.06 - row * gap, wait: (col + row) * 0.09 }));
+    move.words = (t, level, dt, tap) => {
+      tiles.forEach(({ o, x, y, wait }, i) => {
+        const k = max(0, Math.min(1, tap * 1.6 - wait));
+        o.position.set(x, y + sin(t * 1.4 + i * 0.8) * 0.022, sin(k * PI) * 0.35);
+        o.rotation.set(0, soft(k) * TAU, 0);
+      });
+    };
+    move.words(0, 0, 0, 0);
+    return lay(group(...tiles.map(({ o }) => o)), 0.06, 0, 0, -0.06, -0.22, 0);
   },
 
   ai() {

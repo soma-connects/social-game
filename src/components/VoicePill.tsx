@@ -5,6 +5,8 @@ import { Loader2, Mic, MicOff, PhoneCall, Volume2 } from 'lucide-react';
 import { Player } from '@/lib/types';
 import { voiceChat } from '@/lib/voiceChat';
 import { joinVoiceCall, toggleVoiceMute, useVoiceState } from '@/lib/voiceCallActions';
+import s from './room/room.module.css';
+import { words } from './worlds/fonts';
 
 interface VoicePillProps {
   roomId: string;
@@ -32,13 +34,12 @@ export default function VoicePill({ roomId, players, myPlayer, micLive, isStrang
   const [joining, setJoining] = useState(false);
   const alone = players.length < 2;
 
-  const base =
-    'flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11px] font-black shadow-xl backdrop-blur active:scale-95 transition';
+  const base = `${s.pill} ${words.className}`;
 
   if (state.status === 'connecting' || joining) {
     return (
-      <span className={`${base} border-white/20 bg-slate-950/85 text-gray-200`}>
-        <Loader2 className="h-3.5 w-3.5 animate-spin" /> CONNECTING
+      <span className={base}>
+        <Loader2 className="animate-spin" /> Connecting
       </span>
     );
   }
@@ -57,10 +58,11 @@ export default function VoicePill({ roomId, players, myPlayer, micLive, isStrang
           }
         }}
         title={alone ? 'Opens once someone else is in the room' : 'Talk and hear everyone'}
-        className={`${base} border-emerald-300 bg-emerald-500 text-partyDark disabled:opacity-50`}
+        data-tone="join"
+        className={base}
       >
-        <PhoneCall className="h-3.5 w-3.5" />
-        {state.status === 'error' ? 'RETRY CALL' : 'JOIN CALL'}
+        <PhoneCall />
+        {state.status === 'error' ? 'Try again' : 'Join call'}
       </button>
     );
   }
@@ -72,9 +74,10 @@ export default function VoicePill({ roomId, players, myPlayer, micLive, isStrang
       <button
         type="button"
         onClick={() => voiceChat.resumeAudio()}
-        className={`${base} border-amber-300 bg-amber-400 text-partyDark`}
+        data-tone="tap"
+        className={base}
       >
-        <Volume2 className="h-3.5 w-3.5" /> TAP TO HEAR
+        <Volume2 /> Tap to hear
       </button>
     );
   }
@@ -86,13 +89,11 @@ export default function VoicePill({ roomId, players, myPlayer, micLive, isStrang
         type="button"
         onClick={() => toggleVoiceMute({ isStranger, micLive, onMicOptIn })}
         aria-label={state.muted ? 'On the call, muted. Tap to unmute' : 'On the call. Tap to mute'}
-        className={`flex h-11 w-11 items-center justify-center rounded-full border active:scale-95 transition ${
-          state.muted
-            ? 'border-red-400/60 bg-red-500/80 text-white'
-            : 'border-emerald-400/70 bg-emerald-500/20 text-emerald-300'
-        }`}
+        data-tone={state.muted ? 'muted' : 'live'}
+        data-round="true"
+        className={base}
       >
-        {state.muted ? <MicOff className="h-5 w-5" /> : <PhoneCall className="h-5 w-5" />}
+        {state.muted ? <MicOff /> : <PhoneCall />}
       </button>
     );
   }
@@ -102,14 +103,11 @@ export default function VoicePill({ roomId, players, myPlayer, micLive, isStrang
       type="button"
       onClick={() => toggleVoiceMute({ isStranger, micLive, onMicOptIn })}
       aria-label={state.muted ? 'Unmute your mic on the call' : 'Mute your mic on the call'}
-      className={`${base} ${
-        state.muted
-          ? 'border-red-400/60 bg-red-500/80 text-white'
-          : 'border-emerald-400/60 bg-slate-950/85 text-emerald-300'
-      }`}
+      data-tone={state.muted ? 'muted' : 'live'}
+      className={base}
     >
-      {state.muted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-      {state.muted ? 'MUTED' : 'ON CALL'}
+      {state.muted ? <MicOff /> : <Mic />}
+      {state.muted ? 'Muted' : 'On call'}
     </button>
   );
 }

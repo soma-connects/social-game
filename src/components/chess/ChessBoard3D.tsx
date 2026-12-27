@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Chess, Square } from 'chess.js';
-import { RotateCcw } from 'lucide-react';
+import React, { useMemo, useRef } from 'react';
+import { Chess } from 'chess.js';
 import type { ChessPieceColor } from '@/lib/chess/chessTypes';
 import { audioSFX } from '@/lib/audioFeedback';
+import CourtView, { GiveUp } from '../court/CourtView';
+import type { Person } from '../court/people';
 import type { ChessBoardProps } from './ChessBoard';
 import { BoardScene, BoardView } from './three/BoardScene';
 
@@ -13,19 +14,17 @@ interface ChessBoard3DProps extends ChessBoardProps {
   fallen: ChessPieceColor | null;
   /** Shorter motion for short clocks. */
   fast: boolean;
+  /** Who stands across the board, and who watches. */
+  people: Person[];
   /** Called when this device cannot show the board, so the flat one can take over. */
-  onGiveUp: (reason: 'slow' | 'lost' | 'unsupported') => void;
+  onGiveUp: GiveUp;
 }
 
-/** The chess board in 3D. Takes what the flat board takes, so either can be shown. */
+/** The chess board in space. Takes what the flat board takes, so either can be shown. */
 export default function ChessBoard3D(props: ChessBoard3DProps) {
-  const { fen, selectedSquare, validDestinations, proposal, lastMove, flipBoard = false, voice = null, fallen, fast } = props;
-  const frame = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const scene = useRef<BoardScene | null>(null);
+  const { fen, myColor, isMyTurn, selectedSquare, validDestinations, proposal, lastMove, flipBoard = false, voice = null, fallen, fast, people } = props;
   const latest = useRef(props);
   latest.current = props;
-  const [turned, setTurned] = useState(false);
 
   const view = useMemo<BoardView>(() => {
     const chess = new Chess(fen);
@@ -43,6 +42,7 @@ export default function ChessBoard3D(props: ChessBoard3DProps) {
     return {
       fen,
       flipped: flipBoard,
+      mine: isMyTurn ? myColor : null,
       lastMove: lastMove ?? null,
       selected: selectedSquare,
       destinations: validDestinations,
@@ -50,64 +50,32 @@ export default function ChessBoard3D(props: ChessBoard3DProps) {
       fallen,
       names,
       numbers,
-      proposal: proposal ?? null,
+      proposal: proposal ? { from: proposal.from, to: proposal.to } : null,
       fast,
+      people,
     };
-  }, [fen, flipBoard, lastMove, selectedSquare, validDestinations, voice, proposal, fallen, fast]);
-
-  useEffect(() => {
-    let board: BoardScene;
-    try {
-      board = new BoardScene(
-        canvas.current!,
-        {
-          onSquare: (square: Square) => latest.current.onSquareClick(square),
-          onLand: (tookPiece) => {
-            audioSFX.playPieceLand(tookPiece);
-            navigator.vibrate?.(tookPiece ? 35 : 12);
-          },
-          onTurned: setTurned,
-          onGiveUp: (reason) => latest.current.onGiveUp(reason),
-        },
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      );
-    } catch {
-      latest.current.onGiveUp('unsupported');
-      return;
-    }
-    scene.current = board;
-    const fit = () => board.resize(frame.current?.clientWidth ?? 0, frame.current?.clientHeight ?? 0);
-    const watcher = new ResizeObserver(fit);
-    watcher.observe(frame.current!);
-    fit();
-    return () => {
-      watcher.disconnect();
-      board.dispose();
-      scene.current = null;
-    };
-  }, []);
-
-  // Compared by content: the game page re-renders often, for things not on the board.
-  const shown = JSON.stringify(view);
-  useEffect(() => scene.current?.update(JSON.parse(shown)), [shown]);
+  }, [fen, flipBoard, isMyTurn, myColor, lastMove, selectedSquare, validDestinations, voice, proposal, fallen, fast, people]);
 
   return (
-    <div ref={frame} className="relative w-full max-w-[480px] aspect-[10/9] mx-auto select-none">
-      <canvas
-        ref={canvas}
-        role="img"
-        aria-label={`3D chess board, ${view.fen.split(' ')[1] === 'w' ? 'White' : 'Black'} to move`}
-        className="block w-full h-full cursor-pointer rounded-2xl"
-        style={{ touchAction: 'pan-y' }}
-      />
-      {turned && (
-        <button
-          onClick={() => scene.current?.resetView()}
-          className="absolute top-1 right-1 flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/85 px-3 py-1.5 text-[11px] font-black text-white active:scale-95"
-        >
-          <RotateCcw className="h-3.5 w-3.5" /> RESET VIEW
-        </button>
-      )}
-    </div>
+    <CourtView
+      make={(canvas, events, calm) =>
+        new BoardScene(
+          canvas,
+          {
+            ...events,
+            onSquare: (square) => latest.current.onSquareClick(square),
+            onLand: (tookPiece) => {
+              audioSFX.playPieceLand(tookPiece);
+              navigator.vibrate?.(tookPiece ? 35 : 12);
+            },
+          },
+          calm
+        )
+      }
+      view={view}
+      show={(scene, next) => scene.update(next)}
+      label={`3D chess board, ${fen.split(' ')[1] === 'w' ? 'White' : 'Black'} to move`}
+      onGiveUp={(reason) => latest.current.onGiveUp(reason)}
+    />
   );
 }

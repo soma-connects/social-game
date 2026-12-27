@@ -7,6 +7,9 @@ import { signInWithGoogle, signOutOfGoogle } from '@/lib/firebase/auth';
 import { insideAnotherApp } from '@/lib/googleSignIn';
 import { MAX_PLAYER_NAME } from '@/lib/playerNames';
 import { tournamentApi } from '@/lib/tournament/client';
+import ui from '../ui/ui.module.css';
+import { title } from '../worlds/fonts';
+import c from './cup.module.css';
 
 /** Google's own mark, in the colours its sign-in rules ask for. */
 const GoogleMark = () => (
@@ -83,12 +86,17 @@ export default function AccountCard({ children }: { children: (name: string) => 
 
   if (uid && saved && !editing) {
     return (
-      <div className="space-y-4">
+      <div className="grid gap-7">
         {children(saved)}
-        <p className="text-center text-xs text-slate-300">
-          Playing as <b className="text-white">{saved}</b> ({account?.kind === 'google' ? account.email : ''}).{' '}
-          <button onClick={() => setEditing(true)} className="font-bold text-cyan-200 underline">Change name</button>{' '}
-          <button onClick={() => void signOutOfGoogle()} className="font-bold text-cyan-200 underline">Sign out</button>
+        <p className={c.me}>
+          Playing as <b>{saved}</b> ({account?.kind === 'google' ? account.email : ''}).
+          <br />
+          <button type="button" onClick={() => setEditing(true)} className={ui.link}>
+            Change name
+          </button>{' '}
+          <button type="button" onClick={() => void signOutOfGoogle()} className={ui.link}>
+            Sign out
+          </button>
         </p>
       </div>
     );
@@ -97,67 +105,56 @@ export default function AccountCard({ children }: { children: (name: string) => 
   const waiting = !account || (uid && saved === undefined && !problem);
 
   return (
-    <div className="space-y-4">
-      <section className="space-y-4 rounded-3xl border border-white/15 bg-slate-900/90 p-5" aria-live="polite">
-        {waiting ? (
-          <p className="flex items-center justify-center gap-2 py-6 text-sm font-bold text-slate-200">
-            <Loader2 className="h-4 w-4 animate-spin" /> One moment...
-          </p>
-        ) : !uid ? (
-          <>
-            <div className="space-y-1 text-center">
-              <h2 className="text-lg font-black">Sign in to play</h2>
-              <p className="text-sm text-slate-300">It keeps things fair: one person, one place in the tournament.</p>
-            </div>
-            {trapped ? (
-              <p className="rounded-xl border border-amber-400/50 bg-amber-400/10 p-3 text-center text-sm font-bold text-amber-100">
-                Google does not allow signing in from inside this app. Open this page in Chrome or Safari, then try again.
-              </p>
-            ) : (
-              <button
-                onClick={() => void signIn()}
-                // Never disabled: Firebase takes about ten seconds to notice a
-                // closed window, which is a long time to stare at a dead button.
-                className="flex w-full items-center justify-center gap-3 rounded-full border border-[#747775] bg-white px-5 py-3 text-base font-bold text-[#1f1f1f] active:scale-95"
-              >
-                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <GoogleMark />} Continue with Google
-              </button>
-            )}
-            <p className="text-center text-xs leading-relaxed text-slate-300">
-              Other players only see the name you choose, never your email. You do not need this to play with friends in a normal room.
-            </p>
-          </>
-        ) : saved === undefined ? (
-          <button onClick={() => void load()} className="w-full rounded-xl bg-emerald-400 py-3 text-base font-black text-slate-950 active:scale-95">
-            TRY AGAIN
-          </button>
-        ) : (
-          <form onSubmit={(e) => void save(e)} className="space-y-3">
-            <label htmlFor="tournament-name" className="block text-center text-lg font-black">
-              What name should we show?
-            </label>
-            <input
-              id="tournament-name"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              maxLength={MAX_PLAYER_NAME}
-              autoComplete="nickname"
-              className="w-full rounded-xl border border-white/20 bg-slate-950 px-4 py-3 text-center text-lg font-bold text-white outline-none focus:border-cyan-300"
-            />
-            <p className="text-center text-xs text-slate-300">Everyone in the tournament will see it.</p>
-            <button type="submit" disabled={busy} className="w-full rounded-xl bg-emerald-400 py-3 text-base font-black text-slate-950 active:scale-95 disabled:opacity-60">
-              {busy ? 'SAVING...' : 'SAVE MY NAME'}
+    <section className={c.door} aria-live="polite">
+      {waiting ? (
+        <p className="flex items-center justify-center gap-3 py-6">
+          <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> One moment
+        </p>
+      ) : !uid ? (
+        <>
+          <h2 className={title.className}>Sign in to play</h2>
+          <p>It keeps things fair: one person, one place in the tournament.</p>
+          {trapped ? (
+            <p className={ui.alert}>Google does not allow signing in from inside this app. Open this page in Chrome or Safari, then try again.</p>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void signIn()}
+              // Never disabled: Firebase takes about ten seconds to notice a
+              // closed window, which is a long time to stare at a dead button.
+              className={c.google}
+            >
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <GoogleMark />} Continue with Google
             </button>
-            {editing && (
-              <button type="button" onClick={() => { setEditing(false); setDraft(saved ?? ''); setProblem(null); }} className="w-full text-sm font-bold text-slate-300 underline">
-                Keep {saved}
-              </button>
-            )}
-          </form>
-        )}
-        {problem && <p role="alert" className="text-center text-sm font-bold text-amber-200">{problem}</p>}
-      </section>
-
-    </div>
+          )}
+          <p data-small="true">Other players only see the name you choose, never your email. You do not need this to play with friends in a normal room.</p>
+        </>
+      ) : saved === undefined ? (
+        <button type="button" onClick={() => void load()} className={`${ui.go} ${title.className}`}>
+          Try again
+        </button>
+      ) : (
+        <form onSubmit={(e) => void save(e)} className="grid gap-3">
+          <h2 className={title.className}>
+            <label htmlFor="tournament-name">What name should we show?</label>
+          </h2>
+          <input id="tournament-name" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={MAX_PLAYER_NAME} autoComplete="nickname" className={`${ui.field} text-center`} />
+          <p>Everyone in the tournament will see it.</p>
+          <button type="submit" disabled={busy} className={`${ui.go} ${title.className}`}>
+            {busy ? 'Saving' : 'Save my name'}
+          </button>
+          {editing && (
+            <button type="button" onClick={() => { setEditing(false); setDraft(saved ?? ''); setProblem(null); }} className={ui.link}>
+              Keep {saved}
+            </button>
+          )}
+        </form>
+      )}
+      {problem && (
+        <p role="alert" className={ui.alert}>
+          {problem}
+        </p>
+      )}
+    </section>
   );
 }

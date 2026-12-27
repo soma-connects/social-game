@@ -3,9 +3,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { Loader2, Share2, Trophy } from 'lucide-react';
+import { ChevronDown, Loader2, Send } from 'lucide-react';
 import AccountCard from '@/components/tournament/AccountCard';
 import Bracket from '@/components/tournament/Bracket';
+import CupPage from '@/components/tournament/CupPage';
+import Disc from '@/components/tournament/Disc';
+import css from '@/components/tournament/cup.module.css';
+import ui from '@/components/ui/ui.module.css';
+import { title } from '@/components/worlds/fonts';
 import { audioSFX } from '@/lib/audioFeedback';
 import { roomStore } from '@/lib/roomStore';
 import { shareLink } from '@/lib/watchLink';
@@ -15,8 +20,8 @@ import { roundName, TournamentView } from '@/lib/tournament/bracket';
 
 type Reply = { tournament: TournamentView; seat?: { roomId: string; playerId: string; token: string } | null };
 
-const CARD = 'space-y-4 rounded-3xl border border-white/15 bg-slate-900/90 p-5 text-center';
-const BIG = 'w-full rounded-xl py-3.5 text-base font-black text-slate-950 active:scale-95 disabled:opacity-60';
+const BIG = `${ui.go} ${title.className}`;
+const ALL = { href: '/tournament', label: 'All tournaments' };
 const LOOK_MS = 4_000;
 /** Remembers which games this browser has been taken into, so coming back does not bounce it in again. */
 const ENTERED = 'voice_party_tournament_entered';
@@ -101,142 +106,174 @@ export default function TournamentPage() {
 
   if (missing || !t) {
     return (
-      <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-4 px-4 text-center text-white">
-        {missing ? (
-          <>
-            <h1 className="text-2xl font-black">There is no tournament called {id}</h1>
-            <p className="text-sm text-slate-300">Check the code, or ask for the link again.</p>
-            <Link href="/tournament" className="font-bold text-cyan-200 underline">Tournaments</Link>
-          </>
-        ) : (
-          <p className="flex items-center justify-center gap-2 font-bold"><Loader2 className="h-5 w-5 animate-spin" /> Finding the tournament...</p>
-        )}
-      </main>
+      <CupPage front back={ALL}>
+        <header className={css.hello} role="status">
+          <h1 className={title.className}>{missing ? `There is no tournament called ${id}` : 'Finding the tournament'}</h1>
+          {missing && <p>Check the code, or ask for the link again.</p>}
+        </header>
+      </CupPage>
     );
   }
 
   const nameOf = (pid: string | null) => t.players.find((p) => p.pid === pid)?.name ?? 'your opponent';
+  const seatOf = (pid: string | null) => Math.max(0, t.players.findIndex((p) => p.pid === pid));
   const share = () => shareLink(`/tournament/${id}`, t.status === 'open' ? `Join ${t.name} on Voice Party. Free to enter:` : `Watch ${t.name} live on Voice Party:`);
-  const alert = problem && <p role="alert" className="text-sm font-bold text-amber-200">{problem}</p>;
+  const alert = problem && (
+    <p role="alert" className={ui.alert}>
+      {problem}
+    </p>
+  );
+  const them = match && (match.a === t.me ? match.b : match.a);
+  const free = Math.max(0, t.size - t.players.length);
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-md space-y-5 px-4 py-6 text-white md:max-w-4xl">
-      <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-black">{t.name}</h1>
-          <p className="text-sm text-slate-300">
-            Code <b className="font-mono tracking-widest text-partyYellow">{t.id}</b> · {t.clock === 'rapid_10m' ? '10' : '5'} minutes each
+    <CupPage back={ALL}>
+      <header className={css.name}>
+        <div>
+          <h1 className={title.className}>{t.name}</h1>
+          <p>
+            Code <b>{t.id}</b>, {t.clock === 'rapid_10m' ? '10' : '5'} minutes each
           </p>
         </div>
-        <button onClick={() => void share()} className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/20 bg-slate-900 px-3 text-xs font-black active:scale-95">
-          <Share2 className="h-4 w-4" /> SHARE
+        <button type="button" onClick={() => void share()} className={ui.soft}>
+          <Send className="h-5 w-5" aria-hidden="true" /> Share
         </button>
       </header>
 
       {t.status === 'finished' ? (
-        <section className={`${CARD} border-amber-400/50`}>
-          <Trophy className="mx-auto h-14 w-14 text-partyYellow" />
-          <h2 className="text-2xl font-black">{t.winner === t.me ? 'You are the champion!' : `${nameOf(t.winner)} is the champion!`}</h2>
-          <Link href="/tournament" className="inline-block font-bold text-cyan-200 underline">Play another one</Link>
+        <section className={css.now}>
+          <Disc name={nameOf(t.winner)} seat={seatOf(t.winner)} size={104} />
+          <h2 className={title.className}>{t.winner === t.me ? 'You are the champion!' : `${nameOf(t.winner)} is the champion!`}</h2>
+          <Link href="/tournament" data-go className={BIG}>
+            Play another one
+          </Link>
         </section>
       ) : t.status === 'open' ? (
         <>
-          <section className={CARD}>
-            <h2 className="text-lg font-black">{t.players.length} of {t.size} players</h2>
-            <ul className="flex flex-wrap justify-center gap-2">
-              {t.players.map((p) => (
-                <li key={p.pid} className="rounded-full border border-white/20 bg-slate-950/60 px-3 py-1.5 text-sm font-bold">
-                  {p.name}{p.pid === t.me ? ' (you)' : ''}
+          <section className={css.now}>
+            <h2 className={title.className}>
+              {t.players.length} of {t.size} are in
+            </h2>
+            {/* Every seat, so an empty one asks to be filled. */}
+            <ul className={css.seats}>
+              {t.players.map((p, i) => (
+                <li key={p.pid}>
+                  <Disc name={p.name} seat={i} size={56} />
+                  <b>{p.pid === t.me ? 'You' : p.name}</b>
+                </li>
+              ))}
+              {Array.from({ length: free }, (_, i) => (
+                <li key={`free-${i}`} data-free="true">
+                  <Disc size={56} />
+                  Free
                 </li>
               ))}
             </ul>
             {t.organiser && (
               <>
-                <button onClick={() => void act('start')} disabled={busy || t.players.length < 2} className={`${BIG} bg-partyYellow`}>
-                  START THE TOURNAMENT
+                <button type="button" onClick={() => void act('start')} disabled={busy || t.players.length < 2} className={BIG}>
+                  Start the tournament
                 </button>
-                <p className="text-xs text-slate-300">
-                  {t.players.length < 2 ? 'Share the link first. You need at least 2 players.' : 'Nobody can join after you start.'}
-                </p>
+                <p>{t.players.length < 2 ? 'Share the link first. You need at least 2 players.' : 'Nobody can join after you start.'}</p>
               </>
             )}
             {t.me && !t.organiser && (
               <>
-                <p className="text-sm text-slate-200">You are in. Keep this page open: it starts when the organiser is ready.</p>
-                <button onClick={() => void act('leave')} disabled={busy} className="text-sm font-bold text-slate-300 underline">I cannot make it</button>
+                <p>You are in. Keep this page open: it starts when the organiser is ready.</p>
+                <button type="button" onClick={() => void act('leave')} disabled={busy} className={ui.link}>
+                  I cannot make it
+                </button>
               </>
             )}
             {(t.me || t.organiser) && alert}
           </section>
           {!t.me && (
-            <AccountCard>
-              {() => (
-                <section className={CARD}>
-                  {t.players.length >= t.size ? (
-                    <p className="text-sm font-bold">This tournament is full. You can still watch: keep this link.</p>
-                  ) : (
-                    <button onClick={() => void act('join')} disabled={busy} className={`${BIG} bg-emerald-400`}>JOIN THE TOURNAMENT</button>
-                  )}
-                  {alert}
-                </section>
-              )}
-            </AccountCard>
+            <div className={css.stack}>
+              <AccountCard>
+                {() => (
+                  <div className={css.door}>
+                    {free === 0 ? (
+                      <p>This tournament is full. You can still watch: keep this link.</p>
+                    ) : (
+                      <button type="button" onClick={() => void act('join')} disabled={busy} data-tone="call" className={BIG}>
+                        Join the tournament
+                      </button>
+                    )}
+                    {alert}
+                  </div>
+                )}
+              </AccountCard>
+            </div>
           )}
         </>
       ) : match?.status === 'ready' ? (
-        <section className={`${CARD} border-cyan-300/70`} aria-live="polite">
-          <p className="text-sm font-black uppercase tracking-wider text-partyYellow">{roundName(match.round, Math.max(...t.matches.map((m) => m.round)))}</p>
-          <h2 className="text-xl font-black">
-            {match.gamesPlayed > 0 ? `A draw! Play ${nameOf(match.a === t.me ? match.b : match.a)} again` : `You play ${nameOf(match.a === t.me ? match.b : match.a)}`}
-          </h2>
+        <section className={css.now} aria-live="polite">
+          <small>{roundName(match.round, Math.max(...t.matches.map((m) => m.round)))}</small>
+          <div className={css.versus}>
+            <span>
+              <Disc name={nameOf(t.me)} seat={seatOf(t.me)} size={72} />
+              <b>You</b>
+            </span>
+            <i className={title.className}>v</i>
+            <span>
+              <Disc name={nameOf(them)} seat={seatOf(them)} size={72} />
+              <b>{nameOf(them)}</b>
+            </span>
+          </div>
+          <h2 className={title.className}>{match.gamesPlayed > 0 ? `A draw! Play ${nameOf(them)} again` : `You play ${nameOf(them)}`}</h2>
           {match.gamesPlayed > 0 && (
-            <p className="text-sm text-slate-200">
+            <p>
               This game is faster, and you swap colours.{match.gamesPlayed === 2 ? ' It is the last one: if it is a draw, Black goes through.' : ''}
             </p>
           )}
           {match.arrived.includes(t.me!) ? (
-            <p className="flex items-center justify-center gap-2 font-bold">
-              <Loader2 className="h-5 w-5 animate-spin" /> Waiting for them. It starts by itself.
+            <p className="flex items-center justify-center gap-3">
+              <Loader2 className="h-6 w-6 shrink-0 animate-spin" aria-hidden="true" /> Waiting for them. It starts by itself.
             </p>
           ) : (
-            <button onClick={() => void act('enter')} disabled={busy} className={`${BIG} bg-emerald-400`}>I AM READY</button>
+            <button type="button" onClick={() => void act('enter')} disabled={busy} data-tone="call" className={BIG}>
+              I am ready
+            </button>
           )}
           <Countdown until={match.deadline} skew={skew.current} here={match.arrived.includes(t.me!)} />
           {alert}
         </section>
       ) : match?.status === 'playing' ? (
-        <section className={`${CARD} border-cyan-300/70`}>
-          <h2 className="text-xl font-black">Your game is on!</h2>
-          <button onClick={() => void act('enter')} disabled={busy} className={`${BIG} bg-emerald-400`}>GO TO MY GAME</button>
-          <p className="text-sm text-slate-300">Just finished? The result shows here in a moment.</p>
+        <section className={css.now}>
+          <h2 className={title.className}>Your game is on!</h2>
+          <button type="button" onClick={() => void act('enter')} disabled={busy} data-tone="call" className={BIG}>
+            Go to my game
+          </button>
+          <p>Just finished? The result shows here in a moment.</p>
           {alert}
         </section>
       ) : match ? (
-        <section className={CARD}>
-          <h2 className="text-xl font-black">You are through!</h2>
-          <p className="text-sm text-slate-200">Your next opponent is still playing. Keep this page open, or watch them below.</p>
+        <section className={css.now}>
+          <h2 className={title.className}>You are through!</h2>
+          <p>Your next opponent is still playing. Keep this page open, or watch them below.</p>
         </section>
       ) : t.me ? (
-        <section className={CARD}>
-          <h2 className="text-xl font-black">You are out. Well played!</h2>
-          <p className="text-sm text-slate-200">Stay and watch the others below.</p>
+        <section className={css.now}>
+          <h2 className={title.className}>You are out. Well played!</h2>
+          <p>Stay and watch the others below.</p>
         </section>
       ) : null}
 
       {t.matches.length > 0 && <Bracket t={t} />}
 
-      <details className="rounded-2xl border border-white/15 bg-slate-900/70 p-4 text-sm text-slate-200">
-        <summary className="cursor-pointer font-bold text-white">The rules</summary>
-        <ul className="mt-3 list-disc space-y-1.5 pl-5">
+      <details className={css.rules}>
+        <summary>
+          The rules <ChevronDown aria-hidden="true" />
+        </summary>
+        <ul>
           <li>Lose a match and you are out. The last one standing wins.</li>
-          <li>When your match is called you have 5 minutes to press I AM READY. After that, a player who is ready goes through.</li>
+          <li>When your match is called you have 5 minutes to press “I am ready”. After that, a player who is ready goes through.</li>
           <li>A draw is played again, faster, with colours swapped. If the third game is a draw, Black goes through.</li>
           <li>Leaving the game does not stop your clock.</li>
           <li>No help from chess programs or other people.</li>
         </ul>
       </details>
-      <Link href="/tournament" className="block text-center text-sm font-bold text-cyan-200 underline">All tournaments</Link>
-    </main>
+    </CupPage>
   );
 }
 
@@ -249,9 +286,11 @@ function Countdown({ until, skew, here }: { until: number | null; skew: number; 
   if (until === null) return null;
   const left = Math.max(0, Math.ceil((until - Date.now() - skew) / 1000));
   return (
-    <p className="text-sm text-slate-200">
+    <p>
       {here ? 'They have ' : 'You have '}
-      <b className={`font-mono ${left < 60 ? 'text-amber-300' : 'text-white'}`}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b>
+      <b className={css.timer} data-hurry={left < 60}>
+        {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+      </b>
       {here ? ' to arrive, or you go through.' : ' to press it.'}
     </p>
   );

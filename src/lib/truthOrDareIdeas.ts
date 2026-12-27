@@ -69,7 +69,7 @@ export function addIdea(
   if (text.length < TRUTH_OR_DARE_IDEA_MIN_CHARS) {
     return {
       status: 'refused',
-      error: text.length === 0 ? 'Write something first.' : 'That is a bit short — give it a few more words.',
+      error: text.length === 0 ? 'Write something first.' : 'That is a bit short. Give it a few more words.',
     };
   }
 
@@ -81,7 +81,7 @@ export function addIdea(
   if (mine.length >= TRUTH_OR_DARE_IDEAS_PER_TYPE) {
     return {
       status: 'refused',
-      error: `That is ${TRUTH_OR_DARE_IDEAS_PER_TYPE} ${type}s already — remove one to make room.`,
+      error: `That is ${TRUTH_OR_DARE_IDEAS_PER_TYPE} ${type}s already. Remove one to make room.`,
     };
   }
 

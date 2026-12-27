@@ -1,12 +1,10 @@
 import { LudoColor, LudoRoomState, LudoToken } from './ludoTypes';
+import { HOME, START, positionAt, stepOf } from './ludoSteps';
 
-// Main 52-tile track starting coordinates for each color
-export const COLOR_START_POSITIONS: Record<LudoColor, number> = {
-  red: 0,
-  green: 13,
-  yellow: 26,
-  blue: 39,
-};
+export const COLOR_START_POSITIONS = START;
+
+/** What people call each colour. The yellow pieces are made of gold. */
+export const COLOR_NAMES: Record<LudoColor, string> = { red: 'Red', green: 'Green', yellow: 'Gold', blue: 'Blue' };
 
 // Safe tiles on 52-tile board (Starts + Star tiles)
 export const SAFE_POSITIONS = new Set<number>([
@@ -82,127 +80,113 @@ export const TRACK_GRID_COORDS: { col: number; row: number }[] = [
   { col: 0, row: 6 }, // 51
 ];
 
-// Home column coordinates (steps 100..104 for each color)
-export const HOME_COL_GRID_COORDS: Record<LudoColor, { col: number; row: number }[]> = {
-  red: [
-    { col: 1, row: 7 },
-    { col: 2, row: 7 },
-    { col: 3, row: 7 },
-    { col: 4, row: 7 },
-    { col: 5, row: 7 },
-  ],
-  green: [
-    { col: 7, row: 1 },
-    { col: 7, row: 2 },
-    { col: 7, row: 3 },
-    { col: 7, row: 4 },
-    { col: 7, row: 5 },
-  ],
-  yellow: [
-    { col: 13, row: 7 },
-    { col: 12, row: 7 },
-    { col: 11, row: 7 },
-    { col: 10, row: 7 },
-    { col: 9, row: 7 },
-  ],
-  blue: [
-    { col: 7, row: 13 },
-    { col: 7, row: 12 },
-    { col: 7, row: 11 },
-    { col: 7, row: 10 },
-    { col: 7, row: 9 },
-  ],
-};
-
-// Yard spawn slot coordinates (4 per color)
-export const YARD_GRID_COORDS: Record<LudoColor, { col: number; row: number }[]> = {
-  red: [
-    { col: 2, row: 2 },
-    { col: 3, row: 2 },
-    { col: 2, row: 3 },
-    { col: 3, row: 3 },
-  ],
-  green: [
-    { col: 11, row: 2 },
-    { col: 12, row: 2 },
-    { col: 11, row: 3 },
-    { col: 12, row: 3 },
-  ],
-  yellow: [
-    { col: 11, row: 11 },
-    { col: 12, row: 11 },
-    { col: 11, row: 12 },
-    { col: 12, row: 12 },
-  ],
-  blue: [
-    { col: 2, row: 11 },
-    { col: 3, row: 11 },
-    { col: 2, row: 12 },
-    { col: 3, row: 12 },
-  ],
-};
-
-// Home triangle central point for winning tokens (999)
-export const HOME_TRIANGLE_COORDS: Record<LudoColor, { col: number; row: number }> = {
-  red: { col: 6.5, row: 7 },
-  green: { col: 7, row: 6.5 },
-  yellow: { col: 7.5, row: 7 },
-  blue: { col: 7, row: 7.5 },
-};
-
 /**
  * Checks if a specific token can legally move given the dice roll.
  */
 export function canMoveLudoToken(token: LudoToken, roll: number): boolean {
-  if (token.position === 999) return false; // Already finished
-
-  if (token.position === -1) {
-    return roll === 6; // Needs a 6 to exit yard
-  }
-
-  if (token.position >= 100) {
-    // Inside home column (100..104, 105 is home)
-    const currentStep = token.position - 100;
-    return currentStep + roll <= 5; // Must land <= 5 (5 is exact home finish 999)
-  }
-
-  // On main track: check if advancing would overshoot home column
-  const startPos = COLOR_START_POSITIONS[token.color];
-  const distFromStart = (token.position - startPos + 52) % 52;
-
-  if (distFromStart + roll > 51) {
-    const homeStep = distFromStart + roll - 52;
-    return homeStep <= 5;
-  }
-
-  return true;
+  const step = stepOf(token.color, token.position);
+  // A six brings a piece out, and home needs the exact number.
+  return step < 0 ? roll === 6 : step < HOME && step + roll <= HOME;
 }
 
 /**
  * Calculates the new position for a token after applying the roll.
  */
 export function getLudoNextPosition(token: LudoToken, roll: number): number {
-  if (token.position === -1) {
-    return COLOR_START_POSITIONS[token.color];
+  const step = stepOf(token.color, token.position);
+  return positionAt(token.color, step < 0 ? 0 : step + roll);
+}
+
+/**
+ * Puts a rolled number on the table for whoever is up.
+ *
+ * Passes the turn on when nothing can move, or on a third six in a row. Returns
+ * the piece to move when there is no choice to make, so nobody waits on a tap
+ * that could only mean one thing.
+ */
+export function rollLudo(ls: LudoRoomState, roll: number, isAbsent: (playerId: string) => boolean): LudoToken | null {
+  const color = ls.activeColor;
+  ls.seq = (ls.seq ?? 0) + 1;
+  ls.rollSeq = ls.seq;
+  ls.roller = color;
+  ls.lastRoll = roll;
+  ls.diceValue = roll;
+  ls.hasRolled = true;
+  ls.consecutiveSixes = roll === 6 ? ls.consecutiveSixes + 1 : 0;
+
+  const pass = (why: string) => {
+    ls.lastActionText = `${ludoName(ls, color)} rolled ${why}`;
+    ls.consecutiveSixes = 0;
+    ls.hasRolled = false;
+    ls.diceValue = null;
+    ls.activeColor = nextLudoColor(ls, color, isAbsent);
+    return null;
+  };
+  if (ls.consecutiveSixes >= 3) return pass('a third six, which loses the turn.');
+  const canMove = ls.tokens[color].filter((t) => canMoveLudoToken(t, roll));
+  if (!canMove.length) return pass(`${roll}. Nothing could move.`);
+  // Horses on the same square are the same choice.
+  return canMove.every((t) => t.position === canMove[0].position) ? canMove[0] : null;
+}
+
+/**
+ * Plays one piece with the number on the die, and passes the turn on or keeps it.
+ * A six, sending a piece back, or getting one home all earn another roll.
+ */
+export function playLudoToken(
+  ls: LudoRoomState,
+  token: LudoToken,
+  roll: number,
+  isAbsent: (playerId: string) => boolean
+): { sentHome: LudoColor[]; won: boolean } {
+  const { color } = token;
+  const from = token.position;
+  const to = getLudoNextPosition(token, roll);
+  token.position = to;
+
+  const sentHome: LudoColor[] = [];
+  if (to >= 0 && to < 52 && !SAFE_POSITIONS.has(to)) {
+    for (const other of LUDO_COLOR_ORDER) {
+      if (other === color) continue;
+      for (const enemy of ls.tokens[other]) {
+        if (enemy.position !== to) continue;
+        enemy.position = -1;
+        sentHome.push(other);
+      }
+    }
   }
 
-  if (token.position >= 100) {
-    const currentStep = token.position - 100;
-    const nextStep = currentStep + roll;
-    if (nextStep === 5) return 999; // Reached home!
-    return 100 + nextStep;
+  const won = !ls.winner && ls.tokens[color].every((t) => t.position === 999);
+  if (won) {
+    ls.winner = color;
+    ls.rankings.push(color);
   }
 
-  const startPos = COLOR_START_POSITIONS[token.color];
-  const distFromStart = (token.position - startPos + 52) % 52;
-
-  if (distFromStart + roll > 51) {
-    const homeStep = distFromStart + roll - 52;
-    if (homeStep === 5) return 999; // Finished!
-    return 100 + homeStep;
+  const again = !won && (roll === 6 || sentHome.length > 0 || to === 999);
+  const did = won
+    ? 'brought the last horse home'
+    : sentHome.length
+      ? `sent a ${COLOR_NAMES[sentHome[0]].toLowerCase()} horse back`
+      : to === 999
+        ? 'brought a horse home'
+        : from < 0
+          ? 'brought a horse out'
+          : `moved ${roll}`;
+  ls.lastActionText = `${ludoName(ls, color)} ${did}${again ? ' and rolls again' : ''}.`;
+  ls.lastMove = { color, id: token.id, from, to, hit: sentHome.length > 0, seq: ls.seq ?? 0 };
+  ls.hasRolled = false;
+  ls.diceValue = null;
+  if (!again) {
+    ls.consecutiveSixes = 0;
+    if (!won) ls.activeColor = nextLudoColor(ls, color, isAbsent);
   }
+  return { sentHome, won };
+}
 
-  return (token.position + roll) % 52;
+/** Whoever sits at a colour: their name, or "Red bot". */
+export function ludoName(ls: LudoRoomState, color: LudoColor): string {
+  const seat = ls.players.find((p) => p.color === color);
+  return seat && !seat.isAi ? seat.name : `${COLOR_NAMES[color]} bot`;
 }
 
 /**
@@ -240,9 +224,8 @@ export function chooseBestLudoMove(
     if (yardToken) return yardToken;
   }
 
-  // 4. Advance the most advanced token that is on the track
-  validTokens.sort((a, b) => b.position - a.position);
-  return validTokens[0];
+  // 4. Advance the one that has come furthest from its own start
+  return [...validTokens].sort((a, b) => stepOf(b.color, b.position) - stepOf(a.color, a.position))[0];
 }
 
 /** What the bot in the active seat has to do next, if it is a bot's turn at all. */

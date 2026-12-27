@@ -5,12 +5,16 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronRight, Trophy } from 'lucide-react';
 import AccountCard from '@/components/tournament/AccountCard';
+import CupPage from '@/components/tournament/CupPage';
+import Disc from '@/components/tournament/Disc';
+import css from '@/components/tournament/cup.module.css';
+import ui from '@/components/ui/ui.module.css';
+import { title } from '@/components/worlds/fonts';
 import { tournamentApi } from '@/lib/tournament/client';
 import type { StartingClock, TournamentView } from '@/lib/tournament/bracket';
 
 type Home = { mine: Pick<TournamentView, 'id' | 'name' | 'status'>[]; champions: { name: string; trophies: number }[] };
 
-const CARD = 'space-y-4 rounded-3xl border border-white/15 bg-slate-900/90 p-5';
 const STATUS = { open: 'Open to join', running: 'Playing now', finished: 'Finished' };
 
 export default function TournamentHome() {
@@ -19,34 +23,33 @@ export default function TournamentHome() {
   useEffect(() => void refresh(), [refresh]);
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-md space-y-5 px-4 py-8 text-white">
-      <header className="space-y-2 text-center">
-        <Trophy className="mx-auto h-12 w-12 text-partyYellow" />
-        <h1 className="text-3xl font-black">Chess Tournament</h1>
-        <p className="text-sm text-slate-300">Free to enter. Win your matches, reach the final, take the trophy.</p>
+    <CupPage front back={{ href: '/', label: 'Voice Party' }}>
+      <header className={css.hello}>
+        <h1 className={title.className}>Chess tournament</h1>
+        <p>Free to enter. Win your matches, reach the final, take the cup.</p>
       </header>
 
-      <AccountCard>{() => <Play mine={home.mine} onShown={refresh} />}</AccountCard>
+      <div className={css.stack}>
+        <AccountCard>{() => <Play mine={home.mine} onShown={refresh} />}</AccountCard>
 
-      {(home.champions ?? []).length > 0 && (
-        <section className={CARD}>
-          <h2 className="text-lg font-black">Champions</h2>
-          <ol className="space-y-2">
-            {home.champions!.map((c, i) => (
-              <li key={`${c.name}${i}`} className="flex items-center justify-between text-sm">
-                <span className="truncate font-bold">{i + 1}. {c.name}</span>
-                <span className="flex shrink-0 items-center gap-1 font-mono font-black text-partyYellow">
-                  {c.trophies} <Trophy className="h-4 w-4" aria-label={c.trophies === 1 ? 'trophy' : 'trophies'} />
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      <Link href="/" className="block text-center text-sm font-bold text-cyan-200 underline">
-        Back to Voice Party
-      </Link>
-    </main>
+        {(home.champions ?? []).length > 0 && (
+          <section>
+            <h2 className={title.className}>Champions so far</h2>
+            <ol className={css.champs}>
+              {home.champions!.map((c, i) => (
+                <li key={`${c.name}${i}`}>
+                  <Disc name={c.name} seat={i} />
+                  <span>{c.name}</span>
+                  <b>
+                    {c.trophies} <Trophy aria-label={c.trophies === 1 ? 'trophy' : 'trophies'} />
+                  </b>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
+    </CupPage>
   );
 }
 
@@ -75,67 +78,83 @@ function Play({ mine, onShown }: { mine?: Home['mine']; onShown: () => void }) {
       type="button"
       aria-pressed={value === current}
       onClick={() => choose(value)}
-      className={`flex-1 rounded-xl border px-3 py-2.5 text-sm font-bold active:scale-95 ${value === current ? 'border-partyYellow bg-partyYellow text-slate-950' : 'border-white/20 text-white'}`}
+      className={ui.choice}
     >
       {label}
     </button>
   );
 
   return (
-    <>
+    <div className="grid gap-8">
       {(mine ?? []).length > 0 && (
-        <section className={CARD}>
-          <h2 className="text-lg font-black">Your tournaments</h2>
-          {mine!.map((t) => (
-            <Link key={t.id} href={`/tournament/${t.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/60 px-4 py-3">
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-bold">{t.name}</span>
-                <span className="text-xs text-slate-300">{STATUS[t.status]}</span>
-              </span>
-              <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />
-            </Link>
-          ))}
+        <section>
+          <h2 className={title.className}>Your tournaments</h2>
+          <div className={css.rows}>
+            {mine!.map((t, i) => (
+              <Link key={t.id} href={`/tournament/${t.id}`}>
+                <Disc name={t.name} seat={i} size={48} />
+                <span>
+                  <b>{t.name}</b>
+                  <small data-live={t.status === 'running'}>{STATUS[t.status]}</small>
+                </span>
+                <ChevronRight className="h-6 w-6 shrink-0" aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
         </section>
       )}
 
       <form
-        className={CARD}
         onSubmit={(e) => {
           e.preventDefault();
           if (code.length === 6) router.push(`/tournament/${code}`);
-          else setProblem('A tournament code has 6 letters and numbers');
+          else setProblem('A tournament code has 6 letters and numbers.');
         }}
       >
-        <label htmlFor="tournament-code" className="block text-lg font-black">Join with a code</label>
-        <div className="flex gap-2">
+        <h2 className={title.className}>
+          <label htmlFor="tournament-code">Join with a code</label>
+        </h2>
+        <div className={css.code}>
           <input
             id="tournament-code"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
             autoComplete="off"
             autoCapitalize="characters"
-            placeholder="ABC234"
-            className="min-w-0 flex-1 rounded-xl border border-white/20 bg-slate-950 px-4 py-3 text-center font-mono text-lg font-bold tracking-widest text-white outline-none placeholder:text-slate-500 focus:border-cyan-300"
+            placeholder="Six letters or numbers"
+            className={ui.field}
           />
-          <button type="submit" className="rounded-xl bg-emerald-400 px-5 text-base font-black text-slate-950 active:scale-95">GO</button>
+          <button type="submit" data-tone="call" className={`${ui.go} ${title.className}`}>
+            Go
+          </button>
         </div>
       </form>
 
-      <section className={CARD}>
-        <h2 className="text-lg font-black">Start your own</h2>
-        <fieldset className="space-y-2">
-          <legend className="mb-2 text-sm font-bold text-slate-200">Up to how many players?</legend>
-          <div className="flex gap-2">{pick(4, size, setSize, '4 players')}{pick(8, size, setSize, '8 players')}</div>
+      <section>
+        <h2 className={title.className}>Start your own</h2>
+        <fieldset>
+          <legend className={ui.label}>Up to how many players?</legend>
+          <div className={css.pair}>
+            {pick(4, size, setSize, '4 players')}
+            {pick(8, size, setSize, '8 players')}
+          </div>
         </fieldset>
-        <fieldset className="space-y-2">
-          <legend className="mb-2 text-sm font-bold text-slate-200">Time for each player</legend>
-          <div className="flex gap-2">{pick<StartingClock>('blitz_5m', clock, setClock, '5 minutes')}{pick<StartingClock>('rapid_10m', clock, setClock, '10 minutes')}</div>
+        <fieldset>
+          <legend className={ui.label}>Time for each player</legend>
+          <div className={css.pair}>
+            {pick<StartingClock>('blitz_5m', clock, setClock, '5 minutes')}
+            {pick<StartingClock>('rapid_10m', clock, setClock, '10 minutes')}
+          </div>
         </fieldset>
-        <button onClick={() => void create()} disabled={busy} className="w-full rounded-xl bg-partyYellow py-3 text-base font-black text-slate-950 active:scale-95 disabled:opacity-60">
-          {busy ? 'OPENING...' : 'OPEN A TOURNAMENT'}
+        <button type="button" onClick={() => void create()} disabled={busy} className={`${ui.go} ${ui.wide} ${title.className}`}>
+          {busy ? 'Opening it' : 'Open a tournament'}
         </button>
       </section>
-      {problem && <p role="alert" className="text-center text-sm font-bold text-amber-200">{problem}</p>}
-    </>
+      {problem && (
+        <p role="alert" className={ui.alert}>
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }

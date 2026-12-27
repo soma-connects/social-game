@@ -77,10 +77,8 @@ export default function BackgroundMusic({ screen, showToggle = true }: Backgroun
           onClick={toggleMusic}
           aria-label={muted ? 'Turn music on' : 'Turn music off'}
           title={muted ? 'Music off' : 'Music on'}
-          className={`hidden lg:flex fixed bottom-6 left-4 z-40 w-11 h-11 rounded-full border shadow-xl backdrop-blur-md transition active:scale-95 items-center justify-center ${
-            muted
-              ? 'bg-slate-900/90 border-white/15 text-gray-500'
-              : 'bg-slate-900/90 border-partyCyan/50 text-partyCyan'
+          className={`hidden lg:flex fixed bottom-6 left-4 z-40 h-11 w-11 items-center justify-center rounded-full transition active:scale-95 ${
+            muted ? 'bg-[#22263a] text-white' : 'bg-[#ffd166] text-[#10131f]'
           }`}
         >
           {muted ? <VolumeX className="w-5 h-5" /> : <Music className="w-5 h-5" />}

@@ -2,15 +2,18 @@
 
 import React, { useState } from 'react';
 import { RoomState, MiniGameId } from '@/lib/types';
-import { Swords, CheckCircle2, Circle } from 'lucide-react';
 import { roomStore } from '@/lib/roomStore';
 import { MINI_GAMES } from '@/lib/gameRules';
+import Stage, { Hud, stage, titleFont } from './stage/Stage';
+import { Waiting } from './stage/parts';
+import w from './stage/shows.module.css';
+import Coin from './ui/Coin';
+import ui from './ui/ui.module.css';
 
 interface TeamBattleGameSelectProps {
   room: RoomState;
   myPlayerId: string;
 }
-
 
 export default function TeamBattleGameSelect({ room, myPlayerId }: TeamBattleGameSelectProps) {
   const isHost = room.hostId === myPlayerId;
@@ -29,67 +32,47 @@ export default function TeamBattleGameSelect({ room, myPlayerId }: TeamBattleGam
     roomStore.teamBattleStartSeries(room.roomId, selectedGames);
   };
 
-  return (
-    <div className="w-full max-w-4xl mx-auto space-y-8 animate-fadeIn">
-      <div className="text-center space-y-2">
-        <h2 className="text-3xl sm:text-4xl font-black text-white drop-shadow-md uppercase tracking-wider">
-          Draft Your Battle
-        </h2>
-        <p className="text-gray-300">
-          {isHost ? 'Select the mini-games for this series.' : 'Waiting for the host to select games...'}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {MINI_GAMES.map((gameInfo) => {
-          const isSelected = selectedGames.includes(gameInfo.id);
-          
-          return (
-            <button
-              key={gameInfo.id}
-              onClick={() => isHost && toggleGame(gameInfo.id)}
-              disabled={!isHost}
-              className={`text-left p-4 rounded-2xl border transition-all ${
-                isSelected 
-                  ? 'bg-white/10 border-partyYellow shadow-[0_0_15px_rgba(255,236,72,0.3)]' 
-                  : 'bg-black/40 border-white/10 opacity-70 hover:opacity-100 hover:border-white/30'
-              }`}
-            >
-              <div className="flex items-start justify-between">
-                <div className="text-3xl mb-3">{gameInfo.icon}</div>
-                {isHost && (
-                  <div className={isSelected ? 'text-partyYellow' : 'text-gray-500'}>
-                    {isSelected ? <CheckCircle2 className="w-6 h-6" /> : <Circle className="w-6 h-6" />}
-                  </div>
-                )}
-              </div>
-              <h3 className="text-lg font-bold text-white mb-1">{gameInfo.label}</h3>
-              <p className="text-xs text-gray-400 line-clamp-2">{gameInfo.blurb}</p>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-col items-center justify-center pt-8 border-t border-white/10">
-        <div className="text-sm font-bold text-gray-300 mb-4 uppercase tracking-widest">
-          Series Length: <span className="text-partyYellow">{selectedGames.length} Rounds</span>
+  // The picks live on the host's phone until the battle starts, so nobody else is shown a list that is not theirs.
+  if (!isHost) {
+    const host = room.players.find((p) => p.id === room.hostId);
+    return (
+      <Stage game="team_battle">
+        <Hud heading="Team Battle" sub="Picking the games" />
+        <div className={stage.middle}>
+          <Waiting player={host} talking={false}>
+            {host?.name ?? 'The host'} is picking the games
+          </Waiting>
         </div>
-        
-        {isHost ? (
-          <button
-            onClick={handleStartBattle}
-            disabled={selectedGames.length === 0}
-            className="px-10 py-4 bg-partyYellow text-partyDark font-black text-lg sm:text-xl rounded-full hover:bg-yellow-400 hover:scale-105 active:scale-95 transition-all shadow-xl disabled:opacity-50 flex items-center gap-3"
-          >
-            <Swords className="w-6 h-6" />
-            START TEAM BATTLE
-          </button>
-        ) : (
-          <div className="glass-pill px-6 py-3 animate-pulse text-gray-300">
-            Host is choosing games...
-          </div>
-        )}
+      </Stage>
+    );
+  }
+
+  const count = selectedGames.length;
+  return (
+    <Stage game="team_battle">
+      <div className={w.gap} style={{ height: 214 }} />
+      <div className={stage.middle}>
+        <h2 className={`${stage.ask} ${titleFont.className}`}>Pick the games</h2>
+        <p className={stage.say}>They are played in the order you tap them.</p>
+        <div className={w.lineup}>
+          {MINI_GAMES.map((game) => {
+            const place = selectedGames.indexOf(game.id) + 1;
+            return (
+              <button key={game.id} type="button" onClick={() => toggleGame(game.id)} aria-pressed={place > 0}>
+                <Coin game={game.id} size={58} />
+                <b>{game.label}</b>
+                <small>{game.blurb}</small>
+                {place > 0 && <em>{place}</em>}
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
+      <div className={stage.till}>
+        <button type="button" onClick={handleStartBattle} disabled={count === 0} className={`${ui.go} ${titleFont.className}`}>
+          {count === 0 ? 'Pick at least one game' : `Start the battle, ${count} ${count === 1 ? 'game' : 'games'}`}
+        </button>
+      </div>
+    </Stage>
   );
 }

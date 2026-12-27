@@ -161,7 +161,7 @@ export function scoreRound(samples: number[]): {
 /** Pidgin-flavoured verdicts, matching the tone of the rest of the game. */
 export function verdictFor(quality: HitQuality, cents: number): string {
   if (quality === 'perfect') return 'Dead on! Your ear correct!';
-  if (quality === 'close') return cents > 0 ? 'Small sharp — but e near!' : 'Small flat — but e near!';
+  if (quality === 'close') return cents > 0 ? 'Small sharp, but e near!' : 'Small flat, but e near!';
   if (!Number.isFinite(cents)) return 'Nothing heard o! Open mouth!';
   return cents > 0 ? 'Way too high! Come down!' : 'Way too low! Climb up!';
 }

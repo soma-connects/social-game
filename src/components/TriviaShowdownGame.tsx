@@ -176,7 +176,7 @@ export default function TriviaShowdownGame({
           retriedRef.current = true;
           timeLeftRef.current = RETRY_SECONDS;
           setTimeLeft(RETRY_SECONDS);
-          setNotice("We didn't catch that — say it again, or type it below.");
+          setNotice("We didn't catch that. Say it again, or type it below.");
           return;
         }
         void evaluateRef.current(answerRef.current);
@@ -210,7 +210,7 @@ export default function TriviaShowdownGame({
     const total = status === 'asking' ? READING_SECONDS : ANSWER_SECONDS;
     roomStore.pushLiveState(room.roomId, activePlayer.id, {
       prompt: triviaState.question,
-      detail: status === 'asking' ? 'Reading the question…' : 'Buzzed in — answering',
+      detail: status === 'asking' ? 'Reading the question…' : 'Buzzed in, answering',
       progress: 1 - Math.max(0, timeLeft) / total,
       status:
         status === 'correct'

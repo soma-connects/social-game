@@ -1,18 +1,18 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Globe, RefreshCw, Users } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { roomStore } from '@/lib/roomStore';
 import { ROOM_VIBES } from '@/lib/roomVibes';
 import type { PublicRoomSummary } from '@/app/api/rooms/public/route';
+import { ArtId, GAMES } from './lobby/games';
+import { dress } from './ui/looks';
+import ui from './ui/ui.module.css';
+import s from './home/home.module.css';
+import { title } from './worlds/fonts';
 
-const MODE_LABELS: Record<string, string> = {
-  board_game: 'Roadmap board',
-  team_battle: 'Team battle',
-  chess: 'Chess',
-  ludo: 'Ludo',
-  ai_master: 'AI Master',
-};
+/** Which of the arcade's games a room is on. */
+const ART: Record<string, ArtId> = { board_game: 'board', team_battle: 'team', chess: 'chess', ludo: 'ludo', whot: 'whot', words: 'words', ai_master: 'ai', truth_or_dare: 'dare' };
 
 /** How often the list refreshes itself while somebody is looking at it. */
 const POLL_MS = 6000;
@@ -51,71 +51,52 @@ export default function PublicRoomBrowser({
   }, [load]);
 
   return (
-    <section className="glass-card rounded-3xl p-5 border border-white/10 space-y-3 max-w-xl mx-auto text-left">
-      <header className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-black text-white flex items-center gap-2">
-          <Globe className="w-4 h-4 text-partyCyan" /> PUBLIC ROOMS
-        </h2>
-        <button
-          onClick={() => void load()}
-          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 transition-colors"
-          aria-label="Refresh the room list"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
+    <section>
+      <div className={s.roomsHead}>
+        <h2 className={title.className}>Rooms anyone can join</h2>
+        <button type="button" onClick={() => void load()} className={ui.round} aria-label="Refresh the room list">
+          <RefreshCw className="h-5 w-5" />
         </button>
-      </header>
+      </div>
+      <p>Your mic starts off in these and dares are disabled. You can mute, block or report anyone.</p>
 
-      {loading && <p className="text-xs text-gray-400 py-4 text-center">Looking for games…</p>}
-
-      {!loading && error && <p className="text-xs text-red-300 py-3 text-center">{error}</p>}
-
-      {!loading && !error && rooms.length === 0 && (
-        <p className="text-xs text-gray-400 py-4 text-center leading-relaxed">
-          No public games right now. Create a room and switch on{' '}
-          <span className="text-partyCyan font-bold">Make public</span> in the lobby — yours will
-          show up here for everyone else.
+      {loading ? (
+        <p className={s.empty}>Looking for rooms...</p>
+      ) : error ? (
+        <p className={s.empty} role="alert">
+          {error}
         </p>
+      ) : rooms.length === 0 ? (
+        <p className={s.empty}>Nobody has a room open right now. Start one, open it to anyone from the room panel, and it shows up here.</p>
+      ) : (
+        <ul className={s.rooms}>
+          {rooms.map((room) => {
+            const vibe = room.vibe ? ROOM_VIBES[room.vibe as keyof typeof ROOM_VIBES] : null;
+            const full = room.playerCount >= room.maxPlayers;
+            const game = GAMES.find((g) => g.id === ART[room.mode]) ?? GAMES[0];
+
+            return (
+              <li key={room.roomId} style={dress(game)}>
+                <button type="button" onClick={() => onJoin(room.roomId)} disabled={busy || full}>
+                  <i style={{ backgroundImage: `url(/posters/${game.id}.webp)` }} />
+                  <span>
+                    <b>{room.hostName}&apos;s room</b>
+                    <small>
+                      {game.name}
+                      {vibe ? `, ${vibe.label}` : ''}
+                    </small>
+                  </span>
+                  <span className={s.seats} role="img" aria-label={full ? 'Full' : `${room.playerCount} of ${room.maxPlayers} here`}>
+                    {Array.from({ length: room.maxPlayers }, (_, i) => (
+                      <em key={i} data-taken={i < room.playerCount} />
+                    ))}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
-
-      <ul className="space-y-2">
-        {rooms.map((room) => {
-          const vibe = room.vibe ? ROOM_VIBES[room.vibe as keyof typeof ROOM_VIBES] : null;
-          const full = room.playerCount >= room.maxPlayers;
-
-          return (
-            <li key={room.roomId}>
-              <button
-                onClick={() => onJoin(room.roomId)}
-                disabled={busy || full}
-                className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-partyCyan/50 transition-all disabled:opacity-40 disabled:cursor-not-allowed text-left"
-              >
-                <span className="min-w-0">
-                  <span className="block text-xs font-black text-white truncate">
-                    {room.hostName}&apos;s room
-                  </span>
-                  <span className="block text-[10px] text-gray-400 truncate">
-                    {MODE_LABELS[room.mode] ?? room.mode}
-                    {vibe ? ` · ${vibe.emoji} ${vibe.label}` : ''}
-                  </span>
-                </span>
-
-                <span className="flex items-center gap-2 shrink-0">
-                  <span className="text-[10px] font-black text-partyCyan flex items-center gap-1">
-                    <Users className="w-3 h-3" />
-                    {room.playerCount}/{room.maxPlayers}
-                  </span>
-                  <span className="font-mono text-[10px] text-gray-500">{room.roomId}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-
-      <p className="text-[10px] text-gray-500 leading-relaxed pt-1">
-        In public rooms your mic starts muted and dares are disabled. You can mute, block or report
-        anyone from the player list.
-      </p>
     </section>
   );
 }

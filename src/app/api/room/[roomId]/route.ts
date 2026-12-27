@@ -16,12 +16,14 @@ import { currentGame, drawReason, endGame, firstHasWhite, flagIfOutOfTime, offer
 import { dealInFriends, isVoiceNameSet, moveVoiceNames, renamePiece, startingVoiceState } from '@/lib/chess/voiceChess';
 import { LudoRoomState, LudoColor, LudoPlayer, LudoToken } from '@/lib/ludo/ludoTypes';
 import {
+  COLOR_NAMES,
   canMoveLudoToken,
-  getLudoNextPosition,
-  chooseBestLudoMove,
-  SAFE_POSITIONS,
+  ludoName,
   nextLudoColor,
+  playLudoToken,
+  rollLudo,
 } from '@/lib/ludo/ludoRules';
+import { TABLE_ACTIONS, applyTableAction } from '@/lib/server/tableGames';
 import { AVATARS, DARES, DUEL_TOPICS } from '@/lib/gameContent';
 import {
   DEFAULT_TURN_SECONDS,
@@ -302,6 +304,15 @@ function ludoSeatAbsent(room: RoomState): (playerId: string) => boolean {
   };
 }
 
+/** Moves a Ludo piece and tells the room about anything worth cheering. */
+function moveLudoHorse(room: RoomState, token: LudoToken, roll: number): void {
+  const ls = room.ludoState!;
+  const name = ludoName(ls, token.color);
+  const { sentHome, won } = playLudoToken(ls, token, roll, ludoSeatAbsent(room));
+  for (const color of sentHome) pushEvent(room, `💥 ${name} sent a ${COLOR_NAMES[color].toLowerCase()} horse back`, 'debuff');
+  if (won) pushEvent(room, `🏆 ${name} won at Ludo`, 'system');
+}
+
 /**
  * Passes the Ludo turn on from a human who is not there.
  *
@@ -321,7 +332,7 @@ function skipAbsentLudoSeat(room: RoomState): void {
   ls.diceValue = null;
   ls.consecutiveSixes = 0;
   ls.activeColor = nextLudoColor(ls, from, ludoSeatAbsent(room));
-  ls.lastActionText = `${seat.name} is away — ${from.toUpperCase()} passes.`;
+  ls.lastActionText = `${seat.name} is away, so the turn moves on.`;
 }
 
 /**
@@ -687,6 +698,8 @@ const HOST_ONLY_ACTIONS = new Set([
   'kick_player',
   'chess_start_match',
   'ludo_start_match',
+  'whot_start_match',
+  'words_start_match',
 ]);
 
 /** Actions only the player whose turn it is may send. */
@@ -785,7 +798,7 @@ function authorize(
     });
     return {
       error: NextResponse.json(
-        { error: 'Rejoin the room — this browser is not signed in to it.', code: 'no_session' },
+        { error: 'Rejoin the room. This browser is not signed in to it.', code: 'no_session' },
         { status: 401 }
       ),
     };
@@ -1468,7 +1481,7 @@ async function expireStalledAiMaster(room: RoomState, now: number): Promise<void
     // life for a dropped connection.
     state.response = '';
     state.phase = 'voting';
-    hostSays(state, `${target?.name ?? 'They'} said nothing at all. Room — your call.`);
+    hostSays(state, `${target?.name ?? 'They'} said nothing at all. Room, your call.`);
     pushEvent(room, `⏳ ${target?.name ?? 'The target'} ran out of time to answer`, 'system');
     return;
   }
@@ -2208,7 +2221,7 @@ export async function POST(request: Request, { params }: { params: { roomId: str
 
     try {
       const hadClip = !!room.guessTheVoiceState?.clipAt;
-      const response = await applyAction(room, action, body);
+      const response = TABLE_ACTIONS.has(action) ? await applyTableAction(room, action, body, secrets?.tokens ?? {}) : await applyAction(room, action, body);
       if (response.status >= 400) return refusal(roomId, action, response);
       await dropFinishedClip(room, hadClip);
 
@@ -2233,7 +2246,7 @@ export async function POST(request: Request, { params }: { params: { roomId: str
       if (action === 'push_live_state') return NextResponse.json({ ok: true });
       if (attempt >= MAX_WRITE_ATTEMPTS) {
         return NextResponse.json(
-          { error: 'The room is busy right now — try that again.' },
+          { error: 'The room is busy right now. Try that again.' },
           { status: 409 }
         );
       }
@@ -2544,7 +2557,7 @@ async function applyAction(
       // the point of having one.
       if (room.roomType === 'team_battle' && voter.teamId && voter.teamId === target.teamId) {
         return NextResponse.json(
-          { error: 'Your own crew cannot judge you — the other side decides' },
+          { error: 'Your own crew cannot judge you. The other side decides' },
           { status: 400 }
         );
       }
@@ -2766,7 +2779,7 @@ async function applyAction(
       }
       // The two debaters do not get to vote for themselves.
       if (voter.id === state.player1Id || voter.id === state.player2Id) {
-        return NextResponse.json({ error: 'Debaters do not vote — the room decides' }, { status: 400 });
+        return NextResponse.json({ error: 'Debaters do not vote. The room decides' }, { status: 400 });
       }
 
       state.votes ??= {};
@@ -2824,7 +2837,7 @@ async function applyAction(
         // anyone in a room could fill. A party prompt is a few seconds.
         if (clip.length > MAX_CLIP_CHARS) {
           return NextResponse.json(
-            { error: 'That take is too long — keep it under about 10 seconds' },
+            { error: 'That take is too long. Keep it under about 10 seconds' },
             { status: 413 }
           );
         }
@@ -2835,7 +2848,7 @@ async function applyAction(
         } catch (error) {
           logCallStateFailure('saving a voice clip', error);
           return NextResponse.json(
-            { error: 'That recording could not be sent — try again' },
+            { error: 'That recording could not be sent. Try again' },
             { status: 503 }
           );
         }
@@ -3425,7 +3438,7 @@ async function applyAction(
           );
           pushBoardEvent(room, 'asteroid', target, {
             banner: '💥 DARE FAILED!',
-            message: `${target.name} could not pull it off — dragged back and benched for a turn.`,
+            message: `${target.name} could not pull it off. Dragged back and benched for a turn.`,
             fromNode: from,
             toNode: target.boardPosition,
           });
@@ -3481,7 +3494,7 @@ async function applyAction(
         }
         if (isSittingOut(room, target)) {
           return NextResponse.json(
-            { error: `${target.name} is only watching this round — pick someone who is playing` },
+            { error: `${target.name} is only watching this round. Pick someone who is playing` },
             { status: 409 }
           );
         }
@@ -3766,7 +3779,7 @@ async function applyAction(
       if (activePlayers(room).length < 2) {
         return NextResponse.json(
           {
-            error: `Everyone has to be connected to start — ${away.map((p) => p.name).join(', ')} ${
+            error: `Everyone has to be connected to start. ${away.map((p) => p.name).join(', ')} ${
               away.length === 1 ? 'is' : 'are'
             } away right now. Give it a few seconds.`,
           },
@@ -4182,7 +4195,7 @@ async function applyAction(
       }
       const isHostCaller = body.callerId === room.hostId;
       if (body.callerId !== state.targetId && !isHostCaller) {
-        return NextResponse.json({ error: 'Only they — or the host — can close this out' }, { status: 403 });
+        return NextResponse.json({ error: 'Only they or the host can close this out' }, { status: 403 });
       }
       const target = room.players.find((p) => p.id === state.targetId);
       if (!target) return NextResponse.json({ error: 'Player not found' }, { status: 404 });
@@ -4396,6 +4409,8 @@ async function applyAction(
       room.guessTheVoiceState = null;
       room.aiMasterState = null;
       room.truthOrDareState = null;
+      room.whotState = null;
+      room.wordsState = null;
 
       pushEvent(room, `🏁 ${room.players.find((p) => p.id === body.callerId)?.name ?? 'The host'} ended the match — back to the lobby`, 'system');
       return NextResponse.json({ room: await writeRoom(room) });
@@ -4556,7 +4571,7 @@ async function applyAction(
       const seatsNeeded = mode === '2v2' ? 4 : mode === '1v1' ? 2 : 1;
       if (room.players.length < seatsNeeded) {
         return NextResponse.json(
-          { error: `${mode} needs ${seatsNeeded} players — this room has ${room.players.length}` },
+          { error: `${mode} needs ${seatsNeeded} players. This room has ${room.players.length}` },
           { status: 409 }
         );
       }
@@ -4904,7 +4919,7 @@ async function applyAction(
         } else {
           players.push({
             playerId: `bot_${color}`,
-            name: `Bot ${color.toUpperCase()}`,
+            name: `${COLOR_NAMES[color]} bot`,
             avatar: '/avatars/robot_face.jpg',
             color,
             isAi: true,
@@ -4931,12 +4946,12 @@ async function applyAction(
         tokens,
         winner: null,
         rankings: [],
-        lastActionText: 'Game started! Red rolls first.',
+        lastActionText: `${players[0].name} rolls first.`,
         lastRoll: null,
         seq: 0,
       };
 
-      pushEvent(room, `🎲 Ludo Match started! 4 Players ready.`, 'system');
+      pushEvent(room, '🎲 Ludo has started', 'system');
       return NextResponse.json({ room: await writeRoom(room) });
     }
 
@@ -4962,81 +4977,8 @@ async function applyAction(
       }
 
       const roll = Math.floor(Math.random() * 6) + 1;
-      ls.seq = (ls.seq ?? 0) + 1;
-      ls.diceValue = roll;
-      ls.lastRoll = roll;
-      ls.hasRolled = true;
-
-      const activeColor = ls.activeColor;
-      const myTokens = ls.tokens[activeColor];
-
-      if (roll === 6) {
-        ls.consecutiveSixes += 1;
-      } else {
-        ls.consecutiveSixes = 0;
-      }
-
-      // Three consecutive 6s penalty -> forfeit turn immediately
-      if (ls.consecutiveSixes >= 3) {
-        ls.consecutiveSixes = 0;
-        ls.hasRolled = false;
-        ls.diceValue = null;
-        ls.lastActionText = `3 consecutive 6s! ${activeColor.toUpperCase()} forfeits turn.`;
-        // Advance turn
-        ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
-        return NextResponse.json({ room: await writeRoom(room) });
-      }
-
-      const validMoves = myTokens.filter((t) => canMoveLudoToken(t, roll));
-
-      if (validMoves.length === 0) {
-        // No legal moves: pass turn to next color
-        ls.lastActionText = `${activeColor.toUpperCase()} rolled a ${roll} (no moves).`;
-        ls.hasRolled = false;
-        ls.diceValue = null;
-        ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
-      } else if (validMoves.length === 1) {
-        // Auto-move single option for speedy mobile play!
-        const token = validMoves[0];
-        const nextPos = getLudoNextPosition(token, roll);
-        token.position = nextPos;
-
-        // Check capture
-        let captured = false;
-        if (nextPos >= 0 && nextPos < 52 && !SAFE_POSITIONS.has(nextPos)) {
-          for (const [color, enemyTokens] of Object.entries(ls.tokens)) {
-            if (color === activeColor) continue;
-            for (const enemy of enemyTokens) {
-              if (enemy.position === nextPos) {
-                enemy.position = -1; // Sent home!
-                captured = true;
-                pushEvent(room, `💥 ${activeColor.toUpperCase()} captured ${color.toUpperCase()}!`, 'debuff');
-              }
-            }
-          }
-        }
-
-        // Check victory
-        const isFinished = myTokens.every((t) => t.position === 999);
-        if (isFinished && !ls.winner) {
-          ls.winner = activeColor;
-          ls.rankings.push(activeColor);
-          pushEvent(room, `🏆 ${activeColor.toUpperCase()} won the Ludo Match!`, 'system');
-        }
-
-        ls.lastActionText = `${activeColor.toUpperCase()} moved token ${token.id + 1} with a ${roll}!`;
-
-        // Grant bonus turn on 6 or capture
-        if (roll === 6 || captured) {
-          ls.hasRolled = false;
-          ls.diceValue = null;
-          ls.lastActionText += ' (Bonus Roll!)';
-        } else {
-          ls.hasRolled = false;
-          ls.diceValue = null;
-          ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
-        }
-      }
+      const only = rollLudo(ls, roll, ludoSeatAbsent(room));
+      if (only) moveLudoHorse(room, only, roll);
 
       return NextResponse.json({ room: await writeRoom(room) });
     }
@@ -5067,51 +5009,12 @@ async function applyAction(
         }
       }
 
-      ls.seq = (ls.seq ?? 0) + 1;
-      const activeColor = ls.activeColor;
-      const token = ls.tokens[activeColor].find((t) => t.id === tokenId);
+      const token = ls.tokens[ls.activeColor].find((t) => t.id === tokenId);
       if (!token || !canMoveLudoToken(token, roll)) {
         return NextResponse.json({ error: 'Invalid token move' }, { status: 400 });
       }
-
-      const nextPos = getLudoNextPosition(token, roll);
-      token.position = nextPos;
-
-      // Check capture
-      let captured = false;
-      if (nextPos >= 0 && nextPos < 52 && !SAFE_POSITIONS.has(nextPos)) {
-        for (const [color, enemyTokens] of Object.entries(ls.tokens)) {
-          if (color === activeColor) continue;
-          for (const enemy of enemyTokens) {
-            if (enemy.position === nextPos) {
-              enemy.position = -1;
-              captured = true;
-              pushEvent(room, `💥 ${activeColor.toUpperCase()} captured ${color.toUpperCase()}!`, 'debuff');
-            }
-          }
-        }
-      }
-
-      // Check victory
-      const isFinished = ls.tokens[activeColor].every((t) => t.position === 999);
-      if (isFinished && !ls.winner) {
-        ls.winner = activeColor;
-        ls.rankings.push(activeColor);
-        pushEvent(room, `🏆 ${activeColor.toUpperCase()} won the Ludo Match!`, 'system');
-      }
-
-      ls.lastActionText = `${activeColor.toUpperCase()} moved token ${token.id + 1} with a ${roll}!`;
-
-      // Bonus roll if 6 or capture
-      if (roll === 6 || captured) {
-        ls.hasRolled = false;
-        ls.diceValue = null;
-        ls.lastActionText += ' (Bonus Roll!)';
-      } else {
-        ls.hasRolled = false;
-        ls.diceValue = null;
-        ls.activeColor = nextLudoColor(ls, activeColor, ludoSeatAbsent(room));
-      }
+      ls.seq = (ls.seq ?? 0) + 1;
+      moveLudoHorse(room, token, roll);
 
       return NextResponse.json({ room: await writeRoom(room) });
     }

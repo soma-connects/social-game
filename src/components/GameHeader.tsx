@@ -1,12 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Volume2, VolumeX, Mic, MicOff, Share2, Home, LogOut, MoreVertical, HelpCircle } from 'lucide-react';
+import { HelpCircle, Home, LogOut, Mic, MicOff, MoreVertical, Send, Volume2, VolumeX } from 'lucide-react';
 import { audioSFX } from '@/lib/audioFeedback';
 import { speechEngine } from '@/lib/speechService';
 import { micStream } from '@/lib/micStream';
 import { MapTheme } from '@/lib/types';
 import ThemeSelector from './ThemeSelector';
+import s from './room/room.module.css';
+import Sheet from './ui/Sheet';
+import ui from './ui/ui.module.css';
+import { title, words } from './worlds/fonts';
 
 interface GameHeaderProps {
   roomId: string;
@@ -21,7 +25,7 @@ interface GameHeaderProps {
   /** Marks the menu when this player is holding items they could use. */
   menuBadge?: boolean;
   showThemeSelector?: boolean;
-  /** Opens the "How it works" walkthrough. */
+  /** Opens the rules of the game being played, or the whole walkthrough between games. */
   onOpenGuide?: () => void;
 }
 
@@ -66,138 +70,85 @@ export default function GameHeader({
   };
 
   return (
-    <header className="w-full glass-card border-b border-white/10 px-3 sm:px-4 py-2 sm:py-2.5 sticky top-0 z-40 backdrop-blur-xl bg-slate-900/80">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-        {/* Brand & Room Info */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-          <button
-            onClick={onGoHome}
-            title="Back to home"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-partyYellow via-terracotta to-partyPink flex items-center justify-center text-lg sm:text-xl shadow-lg glow-yellow hover:scale-105 transition-transform active:scale-95 shrink-0"
-          >
-            <Mic className="w-4 h-4 sm:w-5 sm:h-5 text-partyDark" />
-          </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-extrabold text-xs text-white flex items-center gap-1.5 overflow-hidden whitespace-nowrap">
-              <span className="truncate">VOICE PARTY</span>
-              <span className="bg-emerald-500 text-partyDark text-[8px] sm:text-[9px] px-1.5 sm:px-2 py-0.5 rounded-full font-black shrink-0">ARCADE</span>
-            </h1>
-            <p className="text-[10px] text-partyYellow font-mono truncate">
-              ROOM: <span className="font-bold tracking-wider">{roomId}</span>
-            </p>
-          </div>
-        </div>
+    <header className={`${ui.kit} ${s.top} ${words.className}`}>
+      <button type="button" onClick={onGoHome} title="Back to home" className={s.home}>
+        <span>
+          <Home className="h-5 w-5" />
+        </span>
+        <span>
+          <b>Voice Party</b>
+          <small>{roomId}</small>
+        </span>
+      </button>
 
-        {/* Right Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Mic Toggle — always visible */}
-          <button
-            onClick={toggleMic}
-            className={`font-black text-[10px] sm:text-xs px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl flex items-center gap-1 transition-all shadow-md active:scale-95 ${
-              isMicMuted
-                ? 'bg-red-500/30 text-red-400 border border-red-500/50'
-                : 'bg-emerald-500/30 text-emerald-400 border border-emerald-500/50'
-            }`}
-            title={isMicMuted ? 'Unmute Microphone' : 'Mute Microphone'}
-          >
-            {isMicMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{isMicMuted ? 'MUTED' : 'MIC ON'}</span>
-          </button>
+      {/* The mic is always in reach: the one switch nobody should have to hunt for. */}
+      <button
+        type="button"
+        onClick={toggleMic}
+        aria-pressed={!isMicMuted}
+        data-off={isMicMuted}
+        className={`${ui.round} ${s.tool}`}
+        title={isMicMuted ? 'Turn your mic on' : 'Mute your mic'}
+        aria-label={isMicMuted ? 'Your mic is muted. Turn it on' : 'Mute your mic'}
+      >
+        {isMicMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+      </button>
+      <button
+        type="button"
+        onClick={toggleSound}
+        data-off={isAudioMuted}
+        className={`${ui.round} ${s.tool} ${s.wide}`}
+        title={isAudioMuted ? 'Turn the sound on' : 'Mute the sound'}
+        aria-label={isAudioMuted ? 'Turn the sound on' : 'Mute the sound'}
+      >
+        {isAudioMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+      </button>
+      {/* The whole-game walkthrough, from anywhere: the one thing a lost player
+          needs is a way back to the instructions. */}
+      {onOpenGuide && (
+        <button type="button" onClick={onOpenGuide} className={`${ui.round} ${s.tool}`} title="How it works" aria-label="How it works">
+          <HelpCircle className="h-5 w-5" />
+        </button>
+      )}
+      {showThemeSelector && <ThemeSelector currentTheme={currentTheme} onSelectTheme={onSelectTheme} />}
+      <button type="button" onClick={shareToWhatsApp} data-words className={`${ui.soft} ${s.wide}`} style={{ background: '#fff', color: '#10131f' }} aria-label="Invite friends on WhatsApp">
+        <Send className="h-4 w-4" /> Invite
+      </button>
+      <button type="button" onClick={() => setConfirmLeave(true)} data-words className={`${ui.soft} ${s.wide}`}>
+        <LogOut className="h-4 w-4" /> Leave
+      </button>
 
-          {/* Sound Toggle — always visible */}
-          <button
-            onClick={toggleSound}
-            className="glass-pill hover:bg-white/20 text-white p-1.5 sm:p-2 rounded-lg sm:rounded-xl transition-all"
-            title={isAudioMuted ? 'Unmute Sound SFX' : 'Mute Sound SFX'}
-          >
-            {isAudioMuted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-partyYellow" />}
-          </button>
-
-          {/* The whole-game walkthrough, from anywhere. Always visible: the one
-              thing a lost player needs is a way back to the instructions. */}
-          {onOpenGuide && (
-            <button
-              onClick={onOpenGuide}
-              className="glass-pill hover:bg-white/20 text-white px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg sm:rounded-xl transition-all flex items-center gap-1 font-black text-[10px] sm:text-xs"
-              title="How it works"
-              aria-label="How it works"
-            >
-              <HelpCircle className="w-4 h-4 text-partyCyan" />
-              <span className="hidden sm:inline">GUIDE</span>
-            </button>
-          )}
-
-          {/* Desktop-only inline buttons */}
-          <div className="hidden sm:flex items-center gap-2">
-            {showThemeSelector && (
-              <ThemeSelector currentTheme={currentTheme} onSelectTheme={onSelectTheme} />
-            )}
-
-            <button
-              onClick={shareToWhatsApp}
-              className="bg-emerald-500 hover:bg-emerald-400 text-partyDark font-black text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-md"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">WHATSAPP</span>
-            </button>
-
-            <button
-              onClick={onGoHome}
-              className="glass-pill hover:bg-white/20 text-white p-2 rounded-xl transition-all"
-              title="Home"
-            >
-              <Home className="w-4 h-4 text-partyCyan" />
-            </button>
-
-            <button
-              onClick={() => setConfirmLeave(true)}
-              className="bg-red-500/25 hover:bg-red-500/40 text-red-300 border border-red-500/40 font-black text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
-              title="Leave this game"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">LEAVE</span>
-            </button>
-          </div>
-
-          {/* Players, feed, items and the rest. One menu for every screen below
-              desktop, where the sidebars that show them do not render. */}
-          <button
-            onClick={onOpenMenu}
-            className="relative lg:hidden glass-pill hover:bg-white/20 text-white p-1.5 rounded-lg transition-all"
-            title="Menu"
-            aria-label={menuBadge ? 'Open menu, you have items' : 'Open menu'}
-          >
-            <MoreVertical className="w-4 h-4" />
-            {menuBadge && <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-partyPink animate-pulse" />}
-          </button>
-        </div>
-      </div>
+      {/* Players, feed, items and the rest. One menu for every screen below
+          desktop, where the sidebars that show them do not render. */}
+      <button
+        type="button"
+        onClick={onOpenMenu}
+        data-dot={menuBadge}
+        className={`${ui.round} ${s.tool} ${s.narrow}`}
+        title="Menu"
+        aria-label={menuBadge ? 'Open menu, you have items' : 'Open menu'}
+      >
+        <MoreVertical className="h-5 w-5" />
+      </button>
 
       {/* Leaving drops you out of the turn order, so make it deliberate. */}
       {confirmLeave && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-          <div className="glass-card max-w-sm w-full rounded-3xl p-6 border border-red-500/40 space-y-4 text-center bg-slate-900/95">
-            <LogOut className="w-10 h-10 text-red-400 mx-auto" />
-            <h3 className="text-xl font-black text-white">LEAVE THIS GAME?</h3>
-            <p className="text-xs text-gray-300">
-              You will be removed from the player list and the round will carry on without you.
-            </p>
-            <div className="flex gap-3 pt-1">
-              <button
-                onClick={() => setConfirmLeave(false)}
-                className="flex-1 glass-pill hover:bg-white/20 text-white font-bold text-sm py-3 rounded-2xl border border-white/20"
-              >
-                STAY
+        <Sheet
+          title="Leave this game?"
+          sub="You drop out of the game and the others carry on without you."
+          onClose={() => setConfirmLeave(false)}
+          layer={70}
+          foot={
+            <div className="grid grid-cols-2 gap-2.5">
+              <button type="button" onClick={() => setConfirmLeave(false)} className={ui.soft} style={{ minHeight: 56, borderRadius: 28 }}>
+                Stay
               </button>
-              <button
-                onClick={onLeaveGame}
-                className="flex-1 bg-red-500 hover:bg-red-400 text-white font-black text-sm py-3 rounded-2xl transition-all"
-              >
-                LEAVE
+              <button type="button" onClick={onLeaveGame} data-tone="stop" className={`${ui.go} ${title.className}`}>
+                Leave
               </button>
             </div>
-          </div>
-        </div>
+          }
+        />
       )}
     </header>
   );

@@ -1,17 +1,7 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  Mic,
-  MicOff,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  PlayCircle,
-  Loader2,
-  ArrowRight,
-} from 'lucide-react';
+import { Mic, MicOff, Volume2 } from 'lucide-react';
 import { ChallengeWord, Player, RoomState } from '@/lib/types';
 import { micStream } from '@/lib/micStream';
 import MicContentionNotice from './MicContentionNotice';
@@ -26,7 +16,9 @@ import {
   MicCapabilities,
 } from '@/lib/speechService';
 import { roomStore } from '@/lib/roomStore';
-import AvatarIllustration from './AvatarIllustration';
+import Stage, { Hud, MicButton, stage, titleFont } from './stage/Stage';
+import g from './stage/games.module.css';
+import ui from './ui/ui.module.css';
 
 type ArenaStatus = 'idle' | 'reading' | 'listening' | 'matched' | 'failed';
 
@@ -36,10 +28,6 @@ interface SpellingBeeGameProps {
   onCompleteTurn: (pointsEarned: number) => void;
 }
 
-function formatTime(seconds: number): string {
-  return `00:${String(Math.max(0, seconds)).padStart(2, '0')}`;
-}
-
 export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: SpellingBeeGameProps) {
   const [challenge, setChallenge] = useState<ChallengeWord | null>(null);
   const [timeLeft, setTimeLeft] = useState<number>(room.turnTimeLimit + 5); // extra 5s for reading
@@ -47,7 +35,6 @@ export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: 
   const [transcript, setTranscript] = useState<string>('');
   const [micVolume, setMicVolume] = useState<number>(0);
   const [scoreEarned, setScoreEarned] = useState<number>(0);
-  const [reactionMsg, setReactionMsg] = useState<string>('');
   const [error, setError] = useState<SpeechError | null>(null);
   const [isMicMuted, setIsMicMuted] = useState(false);
   const [caps, setCaps] = useState<MicCapabilities | null>(null);
@@ -87,7 +74,6 @@ export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: 
     setTranscript('');
     setError(null);
     setScoreEarned(0);
-    setReactionMsg('');
     const time = room.turnTimeLimit + 5;
     setTimeLeft(time);
     timeLeftRef.current = time;
@@ -114,11 +100,9 @@ export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: 
       if (outcome === 'matched') {
         setScoreEarned(Math.round(200 * confidence + Math.max(0, timeLeftRef.current) * 20));
         audioSFX.playChoiSuccess();
-        setReactionMsg('Correct Spelling! Beautiful!');
       } else {
         setScoreEarned(0);
         audioSFX.playWhaalaFailure();
-        setReactionMsg('Incorrect! Better luck next time.');
       }
     },
     [teardown]
@@ -275,138 +259,93 @@ export default function SpellingBeeGame({ room, activePlayer, onCompleteTurn }: 
     });
   }, [challenge, transcript, status, timeLeft, room.roomId, room.turnTimeLimit, activePlayer.id]);
 
-  const timerPercentage = Math.round((Math.max(0, timeLeft) / (room.turnTimeLimit + 5)) * 100);
   const sttUnavailable = caps !== null && (!caps.hasSpeechRecognition || !caps.secureContext);
+  const listening = status === 'listening';
+  const over = status === 'matched' || status === 'failed';
+  // Letters come back as "C A T" or run together; either way each one gets a cell.
+  const heard = transcript.replace(/[^a-z]/gi, '').slice(-24);
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 space-y-6 relative">
-      <div className="glass-card rounded-3xl p-6 sm:p-8 border border-partyYellow/40 text-center relative overflow-hidden space-y-6 backdrop-blur-xl bg-slate-900/70 z-10">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5">
-            <AvatarIllustration
-              avatar={activePlayer.avatar}
-              size="lg"
-              isSpeaking={status === 'listening' && !isMicMuted}
-            />
-            <div className="text-left">
-              <span className="text-[10px] text-partyYellow font-black uppercase tracking-wider block">
-                SPELLING BEE TURN
-              </span>
-              <h3 className="font-extrabold text-xl text-white">{activePlayer.name}</h3>
-              <p className="text-xs text-gray-300">{activePlayer.avatar.outfit}</p>
-            </div>
-          </div>
+    <Stage game="spelling_bee" loud={listening ? micVolume / 100 : 0}>
+      <Hud player={activePlayer} sub="Spelling Bee" talking={listening && !isMicMuted} time={Math.max(0, timeLeft)} hurry={listening ? 3 : 0}>
+        <button
+          type="button"
+          onClick={toggleMic}
+          className={ui.round}
+          style={isMicMuted ? { background: '#ff6b5e', color: '#10131f' } : undefined}
+          aria-label={isMicMuted ? 'Your mic is muted. Turn it on' : 'Mute your mic'}
+          title={isMicMuted ? 'Turn your mic on' : 'Mute your mic'}
+        >
+          {isMicMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+        </button>
+      </Hud>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={toggleMic}
-              className={`p-2.5 rounded-2xl border font-bold text-xs flex items-center gap-1.5 transition-all shadow ${
-                isMicMuted
-                  ? 'bg-red-500/30 text-red-400 border-red-500/50'
-                  : 'bg-emerald-500/30 text-emerald-400 border-emerald-500/50'
-              }`}
-            >
-              {isMicMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              <span className="hidden sm:inline">{isMicMuted ? 'MUTED' : 'MIC ON'}</span>
-            </button>
-
-            <div
-              className={`px-4 py-2 rounded-2xl border font-mono font-black text-lg transition-all flex items-center gap-2 ${
-                timeLeft <= 3 && status === 'listening'
-                  ? 'bg-red-500/30 border-red-500 text-red-400 animate-pulse glow-terracotta'
-                  : 'bg-partyDark border-partyYellow/40 text-partyYellow'
-              }`}
-            >
-              <Clock className="w-5 h-5" />
-              <span>{formatTime(timeLeft)}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="w-full bg-partyDark h-2.5 rounded-full overflow-hidden border border-white/10">
-          <div
-            className={`h-full transition-all duration-1000 ${
-              timeLeft <= 3 ? 'bg-red-500' : 'bg-gradient-to-r from-emerald-400 via-partyYellow to-terracotta'
-            }`}
-            style={{ width: `${timerPercentage}%` }}
-          />
-        </div>
-
-        <MicContentionNotice active={status === 'listening'} onClaimPriority={restartWithMicPriority} />
-
+      <div className={stage.middle}>
         {(error || sttUnavailable) && (
-          <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/60 text-left flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-amber-300">
-                {error ? 'Microphone problem' : 'Speech recognition unavailable'}
-              </p>
-              <p className="text-xs text-amber-400/80">
-                {error?.message || 'Your browser does not support the Web Speech API.'}
-              </p>
-            </div>
-          </div>
+          <p role="alert" className={ui.alert}>
+            {error?.message || 'This browser cannot listen for letters. Chrome, Edge and Safari can.'}
+          </p>
         )}
 
-        <div className="py-6 min-h-[160px] flex flex-col justify-center relative">
-          {status === 'idle' && !error && !sttUnavailable ? (
-            <div className="space-y-4 animate-fadeIn">
-              <p className="text-sm text-gray-300">
-                The Game Master will read a word. You must spell it out loud.
-              </p>
-              <button
-                onClick={readWordAndListen}
-                className="mx-auto bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-sm px-6 py-3 rounded-2xl flex items-center justify-center gap-2 transition-transform active:scale-95 shadow-lg glow-yellow"
-              >
-                <PlayCircle className="w-5 h-5" />
-                <span>HEAR WORD & START SPELLING</span>
-              </button>
-            </div>
-          ) : status === 'reading' ? (
-             <div className="space-y-4 animate-pulse">
-                <Loader2 className="w-10 h-10 text-partyYellow mx-auto animate-spin" />
-                <h2 className="text-2xl font-black text-white">Listen carefully...</h2>
-             </div>
-          ) : status === 'matched' || status === 'failed' ? (
-            <div className="space-y-2 animate-bounce-in">
-              <div className="flex justify-center mb-4">
-                {status === 'matched' ? (
-                  <CheckCircle2 className="w-16 h-16 text-emerald-400" />
-                ) : (
-                  <XCircle className="w-16 h-16 text-red-500" />
-                )}
-              </div>
-              <h2 className={`text-2xl font-black uppercase tracking-widest ${status === 'matched' ? 'text-emerald-400' : 'text-red-400'}`}>
-                {status === 'matched' ? 'CORRECT SPELLING!' : 'TIME UP!'}
-              </h2>
-              <p className="text-gray-300 text-sm">
-                Word was: <span className="font-bold text-white">{challenge?.word}</span>
-              </p>
-              <p className="text-partyYellow font-bold">{reactionMsg}</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <h2 className="text-3xl sm:text-4xl font-black text-white leading-tight">
-                SPELL IT!
-              </h2>
-              <p className="text-sm text-gray-400">
-                Heard: <span className="text-partyCyan font-mono bg-partyCyan/10 px-2 py-0.5 rounded">{transcript || '...'}</span>
-              </p>
-            </div>
-          )}
-        </div>
-
-        {status === 'matched' || status === 'failed' ? (
-          <button
-            onClick={() => onCompleteTurn(scoreEarned)}
-            className="w-full bg-partyCyan hover:bg-cyan-400 text-partyDark font-black text-sm px-6 py-4 rounded-2xl flex items-center justify-center gap-2 transition-transform active:scale-95 shadow-xl glow-cyan"
-          >
-            <span>FINISH TURN</span>
-            <ArrowRight className="w-5 h-5" />
-          </button>
-        ) : null}
+        {status === 'idle' && (
+          <>
+            <h2 className={`${stage.ask} ${titleFont.className}`}>Ready to spell?</h2>
+            <p className={stage.say}>You hear a word. Say it back one letter at a time.</p>
+            <Comb word="abc" tone="empty" />
+          </>
+        )}
+        {status === 'reading' && (
+          <>
+            <Volume2 className="h-14 w-14 animate-pulse" />
+            <h2 className={`${stage.ask} ${titleFont.className}`}>Listen for your word</h2>
+          </>
+        )}
+        {listening && (
+          <>
+            <h2 className={`${stage.ask} ${titleFont.className}`}>Spell it</h2>
+            <Comb word={heard || '   '} tone={heard ? undefined : 'empty'} />
+          </>
+        )}
+        {over && (
+          <>
+            <h2 className={`${stage.ask} ${titleFont.className}`}>{status === 'matched' ? 'Perfect spelling' : 'Out of time'}</h2>
+            <Comb word={challenge?.word ?? ''} tone={status === 'matched' ? 'good' : 'bad'} />
+            <p className={stage.say}>{status === 'matched' ? `+${scoreEarned} coins` : 'That is how you spell it.'}</p>
+          </>
+        )}
       </div>
-    </div>
+
+      <div className={stage.bottom}>
+        {status === 'idle' && !sttUnavailable && (
+          <button type="button" onClick={readWordAndListen} className={`${ui.go} ${titleFont.className}`}>
+            Hear my word
+          </button>
+        )}
+        {listening && (
+          <>
+            <MicButton label="Listening" on loud={micVolume / 100} left={timeLeft / (room.turnTimeLimit + 5)} />
+            <MicContentionNotice active={listening} onClaimPriority={restartWithMicPriority} />
+          </>
+        )}
+        {(over || sttUnavailable) && (
+          <button type="button" onClick={() => onCompleteTurn(scoreEarned)} className={`${ui.go} ${titleFont.className}`}>
+            {over ? 'Carry on' : 'Skip this turn'}
+          </button>
+        )}
+      </div>
+    </Stage>
   );
 }
 
+/** A word in honeycomb, a cell to a letter. Long ones get smaller cells rather than a second screen. */
+function Comb({ word, tone }: { word: string; tone?: 'good' | 'bad' | 'empty' }) {
+  return (
+    <p className={`${g.comb} ${titleFont.className}`} aria-label={word.trim() || undefined} style={{ '--w': word.length > 9 ? '42px' : '58px' } as React.CSSProperties}>
+      {[...word].map((letter, i) => (
+        <i key={i} data-tone={tone} aria-hidden="true">
+          {letter}
+        </i>
+      ))}
+    </p>
+  );
+}

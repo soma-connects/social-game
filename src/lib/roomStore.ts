@@ -688,6 +688,47 @@ class RoomStoreManager {
   }
 
   /**
+   * Whot and Words. `bots` is how many seats the computer takes, and there is always one when nobody
+   * else is here. Every move says which table it was made for, so a second tap cannot play the next turn.
+   */
+  public startWhot(roomId: string, options: { bots: number; target: number; level: string }) {
+    return this.post(roomId, { action: 'whot_start_match', ...options });
+  }
+
+  public playWhotCard(roomId: string, seq: number, card: number, call: number | null) {
+    return this.post(roomId, { action: 'whot_play', seq, card, call });
+  }
+
+  public goToWhotMarket(roomId: string, seq: number) {
+    return this.post(roomId, { action: 'whot_market', seq });
+  }
+
+  public nextWhotHand(roomId: string, seq: number) {
+    return this.post(roomId, { action: 'whot_next_hand', seq });
+  }
+
+  public startWords(roomId: string, options: { bots: number; level: string }) {
+    return this.post(roomId, { action: 'words_start_match', ...options });
+  }
+
+  public playWord(roomId: string, seq: number, placed: { square: number; tile: number; letter?: string }[]) {
+    return this.post(roomId, { action: 'words_play', seq, placed });
+  }
+
+  public swapTiles(roomId: string, seq: number, ids: number[]) {
+    return this.post(roomId, { action: 'words_swap', seq, ids });
+  }
+
+  public passWords(roomId: string, seq: number) {
+    return this.post(roomId, { action: 'words_pass', seq });
+  }
+
+  /** Has the computer take the turn: its own, or that of somebody who has gone or is taking very long. */
+  public playForSeat(roomId: string, seq: number) {
+    return this.post(roomId, { action: 'table_bot', seq });
+  }
+
+  /**
    * Reports what the performer is doing so spectators can follow along.
    *
    * Throttled and fire-and-forget: this runs from inside game loops, and a

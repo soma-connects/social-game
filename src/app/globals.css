@@ -56,7 +56,7 @@ html { background: var(--background); }
 
 body {
   color: var(--foreground);
-  background: var(--background);
+  /* No colour of its own: it would cover the night sky, which lies behind the page. */
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   min-height: 100vh;
   overflow-x: hidden;
@@ -127,4 +127,21 @@ button:focus-visible, input:focus-visible {
    votes, mics and prices on them, which are not theirs to use. */
 .audience-only :is(button, input, textarea, select, [data-players-only]) {
   display: none !important;
+}
+
+/* The interface's paint, for the few parts that stand on the page itself rather than in a room of their own.
+   components/ui/ui.module.css mixes the same names again for each game. */
+:root {
+  --text: #fff;
+  --soft: #dfe3f3;
+  --well: #05060f8c;
+  --well-on: #05060fd9;
+  --faint: #ffffff38;
+  --press: #ffd166;
+  --press-ink: #10131f;
+  --edge: #8a6a22;
+  --on: #ffd166;
+  --on-ink: #10131f;
+  --yes: #2ee59d;
+  --stop: #ff6b5e;
 }

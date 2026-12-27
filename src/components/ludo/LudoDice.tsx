@@ -104,12 +104,12 @@ export default function LudoDice({ value, isRolling, disabled, onRoll, ready = f
       disabled={disabled || isRolling}
       aria-label={isRolling ? 'Rolling' : value ? `Rolled ${value}` : 'Roll the dice'}
       className={`relative select-none rounded-2xl transition-all ${
-        disabled && !isRolling ? 'cursor-default opacity-60' : 'cursor-pointer active:scale-95'
-      } ${ready && !disabled ? 'animate-pulse' : ''}`}
+        disabled && !isRolling ? 'cursor-default opacity-80' : 'cursor-pointer active:scale-95'
+      }`}
       style={{ width: size, height: size, perspective: size * 6 }}
     >
       {ready && !disabled && (
-        <span className="absolute -inset-2 rounded-3xl border-2 border-amber-300/80 shadow-[0_0_18px_rgba(252,211,77,0.6)] pointer-events-none" />
+        <span className="absolute -inset-2 rounded-3xl shadow-[0_0_0_4px_#fff] animate-pulse pointer-events-none" />
       )}
       <span
         className="absolute inset-0 block"
@@ -134,8 +134,8 @@ export default function LudoDice({ value, isRolling, disabled, onRoll, ready = f
               padding: size * 0.13,
               transform: `${FACE_PLACEMENT[face]} translateZ(${half}px)`,
               backfaceVisibility: 'hidden',
-              background: 'linear-gradient(145deg, #FBFAF6 0%, #E9E5DA 100%)',
-              boxShadow: 'inset 0 0 0 2px rgba(0,0,0,0.10), inset 0 -4px 8px rgba(0,0,0,0.12)',
+              background: '#FFFDF7',
+              boxShadow: 'inset 0 -6px 0 #DDD6C4',
             }}
           >
             {PIPS[face].map(([col, row], idx) => (
@@ -149,7 +149,6 @@ export default function LudoDice({ value, isRolling, disabled, onRoll, ready = f
                   height: '72%',
                   // The one is red, as on a real die; the rest are ink.
                   backgroundColor: face === 1 ? '#D6342C' : '#20242E',
-                  boxShadow: 'inset 0 2px 3px rgba(0,0,0,0.55)',
                 }}
               />
             ))}

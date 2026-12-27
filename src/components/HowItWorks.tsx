@@ -2,12 +2,18 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, PanInfo } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Play, X } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
+import Coin from './ui/Coin';
+import Sheet from './ui/Sheet';
+import { Paint, LOOKS } from './ui/looks';
+import ui from './ui/ui.module.css';
+import s from './home/popups.module.css';
+import { title } from './worlds/fonts';
 
 /** Set once a player has been through the walkthrough (or skipped it) in this browser. */
 const SEEN_KEY = 'voice_party_how_it_works_seen_v1';
 
-type Card = { emoji: string; kicker: string; title: string; body: string; points?: string[] };
+type Card = { title: string; body: string; points: string[]; look: Paint; scene: React.ReactNode };
 
 /**
  * The whole game in five cards.
@@ -15,53 +21,73 @@ type Card = { emoji: string; kicker: string; title: string; body: string; points
  * Playtest: people on the call did not know how to join the voice call, who
  * starts the game, or what to press. The rules were only ever explained one
  * mini-game at a time, after it had already started. This is the overview a
- * first-timer needs before any of that, in the words of the buttons they will
- * actually see.
+ * first-timer needs before any of that. Each card shows the button it is
+ * talking about, looking just as it will in the room.
  */
 const CARDS: Card[] = [
   {
-    emoji: '🎤',
-    kicker: 'Welcome',
-    title: "It's a voice party game",
+    title: 'It is a voice party game',
     body: 'You play by talking. On your turn you get a quick challenge, and your phone’s mic is the judge.',
     points: ['Say a tricky word fast', 'Answer trivia out loud', 'Hum to fly a bird, shout to blast asteroids'],
+    look: LOOKS.team_battle,
+    scene: <Poster art="team" />,
   },
   {
-    emoji: '📞',
-    kicker: 'Step 1',
-    title: 'Get on the call',
-    body: 'Inside a room, tap the green JOIN THE CALL button so everyone can hear each other.',
+    title: 'First, get on the call',
+    body: 'Inside a room, tap the green button so everyone can hear each other.',
     points: ['Allow the microphone when your browser asks', 'Tap Check my mic and say hello: the bar should jump'],
+    look: LOOKS.ludo,
+    scene: <Pressed tone="call" label="Join the call" />,
   },
   {
-    emoji: '👑',
-    kicker: 'Step 2',
     title: 'The host starts the game',
-    body: 'Whoever made the room is the host. They send the invite, turn to a game and press PLAY.',
+    body: 'Whoever made the room is the host. They send the invite, turn to a game and press Play.',
     points: ['Everyone else can look around while they wait', 'Your screen changes by itself when it starts'],
+    look: LOOKS.board,
+    scene: <Pressed label="Play" art="board" />,
   },
   {
-    emoji: '🎲',
-    kicker: 'Step 3',
     title: 'How a round goes',
     body: 'In the Board Game every round has three parts:',
     points: [
       'Everyone plays a mini-game, one at a time',
-      'Everyone spends their coins in the shop, then taps DONE',
+      'Everyone spends their coins in the shop, then taps Done',
       'Everyone rolls: the better you did, the further you move. First to the finish wins',
     ],
+    look: LOOKS.shop,
+    scene: (
+      <div className={s.steps}>
+        <Coin game="voice_arena" size={74} />
+        <Coin game="shop" size={74} />
+        <Coin game="ludo" size={74} />
+      </div>
+    ),
   },
   {
-    emoji: '👀',
-    kicker: 'Good to know',
     title: 'Not your turn?',
-    body: 'Watch and listen on the call. Before each new mini-game you get a short “How to play” card.',
-    points: [
-      'Joined late? You watch until the next round, then you are in',
-      'Lost? Tap the ? button any time to see these cards again',
-    ],
+    body: 'Watch and listen on the call. Before each new mini-game you get a short card with the rules.',
+    points: ['Joined late? You watch until the next round, then you are in', 'Lost? Tap the ? button any time to see the rules again'],
+    look: LOOKS.guess_the_voice,
+    scene: <span className={`${s.ask} ${title.className}`}>?</span>,
   },
 ];
+
+function Poster({ art }: { art: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- already the right size
+  return <img src={`/posters/${art}.webp`} alt="" className={s.poster} draggable={false} />;
+}
+
+/** The real button, over the game it belongs to. Only a picture of it here. */
+function Pressed({ label, tone, art }: { label: string; tone?: 'call'; art?: string }) {
+  return (
+    <>
+      {art ? <Poster art={art} /> : <i className={s.rings} />}
+      <span className={`${ui.go} ${s.shown} ${title.className}`} data-tone={tone}>
+        {label}
+      </span>
+    </>
+  );
+}
 
 /**
  * Opens the walkthrough on a player's first visit, and on demand after that.
@@ -126,7 +152,6 @@ export default function HowItWorks({ open, onClose }: { open: boolean; onClose: 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
       if (e.key === 'ArrowRight') go(index + 1);
       if (e.key === 'ArrowLeft') go(index - 1);
     };
@@ -139,95 +164,50 @@ export default function HowItWorks({ open, onClose }: { open: boolean; onClose: 
   const last = index === CARDS.length - 1;
 
   return (
-    <div
-      className="fixed inset-0 z-[96] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="how-it-works-title"
+    <Sheet
+      title={card.title}
+      onClose={onClose}
+      closeLabel="Skip"
+      look={card.look}
+      layer={96}
+      foot={
+        <div className={s.steer}>
+          <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Previous card" className={ui.round}>
+            <ChevronLeft className="h-6 w-6" strokeWidth={3} />
+          </button>
+          <button type="button" onClick={() => (last ? onClose() : go(index + 1))} className={`${ui.go} ${title.className}`}>
+            {last ? 'Let’s play' : 'Next'}
+          </button>
+          <p aria-label={`Card ${index + 1} of ${CARDS.length}`}>
+            {index + 1}/{CARDS.length}
+          </p>
+        </div>
+      }
     >
-      <div className="glass-card w-full max-w-md rounded-3xl border border-partyYellow/50 bg-slate-900/95 shadow-2xl my-auto overflow-hidden">
-        <div className="flex items-center justify-between px-5 pt-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.25em] text-partyYellow">How it works</p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-black text-gray-300 hover:text-white transition"
-          >
-            SKIP <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="relative min-h-[300px] px-5 py-4 touch-pan-y">
-          <AnimatePresence mode="wait" custom={direction} initial={false}>
-            <motion.div
-              key={index}
-              custom={direction}
-              initial={{ opacity: 0, x: direction * 40 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: direction * -40 }}
-              transition={{ duration: 0.18 }}
-              drag="x"
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={0.4}
-              onDragEnd={onDragEnd}
-              className="space-y-3 cursor-grab active:cursor-grabbing select-none"
-            >
-              <div className="text-5xl text-center" aria-hidden="true">{card.emoji}</div>
-              <p className="text-center text-[10px] font-black uppercase tracking-[0.2em] text-partyCyan">{card.kicker}</p>
-              <h2 id="how-it-works-title" className="text-center text-2xl font-black text-white leading-tight">
-                {card.title}
-              </h2>
-              <p className="text-sm text-gray-200 leading-snug text-center">{card.body}</p>
-              {card.points && (
-                <ul className="space-y-1.5 pt-1">
-                  {card.points.map((point) => (
-                    <li key={point} className="flex gap-2 rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-[13px] text-gray-100 leading-snug">
-                      <span className="text-partyYellow font-black shrink-0">•</span>
-                      <span>{point}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-
-        <div className="flex justify-center gap-1.5 pb-3" aria-hidden="true">
-          {CARDS.map((_, i) => (
-            <span
-              key={i}
-              className={`h-1.5 rounded-full transition-all ${i === index ? 'w-6 bg-partyYellow' : 'w-1.5 bg-white/25'}`}
-            />
-          ))}
-        </div>
-
-        <div className="flex gap-2 px-5 pb-5">
-          <button
-            type="button"
-            onClick={() => go(index - 1)}
-            disabled={index === 0}
-            aria-label="Previous card"
-            className="w-12 shrink-0 rounded-2xl border border-white/15 text-white flex items-center justify-center disabled:opacity-30 transition"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => (last ? onClose() : go(index + 1))}
-            className="flex-1 bg-partyYellow hover:bg-yellow-400 text-partyDark font-black text-base py-3 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-95"
-          >
-            {last ? (
-              <>
-                <Play className="w-5 h-5 fill-current" /> LET&apos;S PLAY
-              </>
-            ) : (
-              <>
-                NEXT <ChevronRight className="w-5 h-5" />
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
+      <AnimatePresence mode="wait" custom={direction} initial={false}>
+        <motion.div
+          key={index}
+          initial={{ opacity: 0, x: direction * 40 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: direction * -40 }}
+          transition={{ duration: 0.18 }}
+          drag="x"
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={0.4}
+          onDragEnd={onDragEnd}
+          className={s.card}
+        >
+          <div className={s.scene} aria-hidden="true">
+            {card.scene}
+          </div>
+          <p>{card.body}</p>
+          <ol data-numbered={index === 3}>
+            {card.points.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ol>
+        </motion.div>
+      </AnimatePresence>
+    </Sheet>
   );
 }

@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   const limit = consume(`report:${callerKey(request)}`, 5, 60_000);
   if (!limit.ok) {
     return NextResponse.json(
-      { error: 'You have filed several reports just now — give it a minute.' },
+      { error: 'You have filed several reports just now. Give it a minute.' },
       { status: 429, headers: { 'Retry-After': String(limit.retryAfter) } }
     );
   }

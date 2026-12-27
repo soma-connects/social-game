@@ -5,7 +5,9 @@ import { PowerupItem, EventLog, Player } from '@/lib/types';
 import { SHOP_ITEMS } from '@/lib/gameRules';
 import PowerupCard from './PowerupCard';
 import EventFeed from './EventFeed';
-import { Package } from 'lucide-react';
+import s from './room/room.module.css';
+import ui from './ui/ui.module.css';
+import { title, words } from './worlds/fonts';
 
 interface RightSidebarProps {
   /** Whose turn it is — powerups apply to this player. */
@@ -32,34 +34,31 @@ export default function RightSidebar({ activePlayer, myPlayer, events, onUsePowe
   })).filter((p) => p.count > 0);
 
   return (
-    <aside className="hidden lg:block w-80 glass-card rounded-3xl p-5 border border-white/15 space-y-6 backdrop-blur-xl bg-slate-900/70 shadow-2xl shrink-0">
-      <div className="space-y-3">
-        <div className="flex items-center justify-between pb-2 border-b border-white/10">
-          <h3 className="font-extrabold text-sm text-white flex items-center gap-2">
-            <Package className="w-4 h-4 text-partyYellow" /> INVENTORY & POWERUPS
-          </h3>
-          <span className="text-[10px] font-mono text-partyCyan font-bold">
-            {isMyTurn ? 'YOUR TURN' : activePlayer.name.toUpperCase()}
-          </span>
-        </div>
-
-        {ownedPowerups.length > 0 ? (
-          <div className="grid grid-cols-1 gap-2">
+    <aside className={`${ui.kit} ${s.panel} ${words.className} hidden w-80 shrink-0 self-start lg:block`}>
+      <section>
+        <h2 className={title.className}>Your power-ups</h2>
+        <p className={`${ui.small} px-1.5 pt-1`}>
+          {ownedPowerups.length === 0
+            ? 'You have none yet. Buy one in the shop after your turn.'
+            : isMyTurn
+              ? 'It is your turn. Tap one to use it.'
+              : `It is ${activePlayer.name}'s turn. Use them on yours.`}
+        </p>
+        {ownedPowerups.length > 0 && (
+          <div className={s.items}>
             {ownedPowerups.map((p) => (
               <PowerupCard key={p.id} powerup={p} disabled={!isMyTurn} onUse={() => onUsePowerup(p.id)} />
             ))}
           </div>
-        ) : (
-          <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-center space-y-1">
-            <p className="text-xs font-bold text-gray-300">Inventory Empty</p>
-            <p className="text-[10px] text-gray-400">Buy powerups in the shop after your turn!</p>
-          </div>
         )}
-      </div>
+      </section>
 
-      <div className="pt-2 border-t border-white/10">
-        <EventFeed events={events} />
-      </div>
+      <section>
+        <h2 className={title.className}>What happened</h2>
+        <div className="px-1.5">
+          <EventFeed events={events} />
+        </div>
+      </section>
     </aside>
   );
 }

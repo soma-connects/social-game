@@ -227,6 +227,8 @@ export type GamePhase =
   | 'asteroid_defense'
   | 'chess_match'
   | 'ludo_match'
+  | 'whot_match'
+  | 'words_match'
   | 'ai_master_round'
   | 'truth_or_dare_round'
   | 'game_over';
@@ -684,7 +686,7 @@ export type RoomState = {
   } | null;
   winner: Player | null;
   /** The high-level mode the room is running in. */
-  roomType?: 'board_game' | 'team_battle' | 'chess' | 'ludo' | 'ai_master' | 'truth_or_dare';
+  roomType?: 'board_game' | 'team_battle' | 'chess' | 'ludo' | 'whot' | 'words' | 'ai_master' | 'truth_or_dare';
   /** The social vibe the host picked, steering the AI Master's tone and mini-game mix. Undefined reads as classic_party. */
   roomVibe?: RoomVibeId;
   /**
@@ -834,6 +836,10 @@ export type RoomState = {
   tournament?: { id: string; name: string; matchId: string; game: number } | null;
   /** Ludo room state. */
   ludoState?: import('./ludo/ludoTypes').LudoRoomState | null;
+  /** What lies on the Whot table. The cards themselves are kept in the room's private `table` document. */
+  whotState?: import('./whot/whotRules').WhotState | null;
+  /** What lies on the Words board. The racks and the bag are kept in the same private document. */
+  wordsState?: import('./words/wordsRules').WordsState | null;
   /** AI Master game state. */
   aiMasterState?: AiMasterState | null;
   /** Host's chosen categories, spicy toggle and selection mechanics for Truth or Dare. Persists across matches in the room. */

@@ -1,0 +1,139 @@
+/* The front door: the lobby's own arcade, seen by somebody who has not come in yet. */
+.home {
+  --soft: #dfe3f3;
+  --deep: #070a1c;
+  position: relative;
+  min-height: 100dvh;
+  overflow-x: clip;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+@supports (color: color-mix(in srgb, red 45%, blue)) {
+  .home { --deep: color-mix(in srgb, var(--room) 24%, #05060f); }
+}
+
+.front { position: relative; display: flex; flex-direction: column; min-height: 100svh; isolation: isolate; background: var(--deep); transition: background 0.8s; }
+.edge { position: absolute; inset: 0; z-index: -2; pointer-events: none; background: radial-gradient(ellipse 95% 75% at 50% 34%, transparent 55%, #03040ca0); }
+.shade { position: absolute; inset: 0 auto 0 0; z-index: -2; width: 0; pointer-events: none; background: linear-gradient(to right, var(--deep) 24%, transparent); opacity: 0.85; }
+
+.top { flex: none; position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 16px 8px; background: linear-gradient(#05060f99, transparent); pointer-events: none; }
+.top > * { pointer-events: auto; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 17px; line-height: 1; }
+/* Its mark is the sound ring that stands behind every game in the arcade. */
+.brand i { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--glow); color: #10131f; transition: background 0.8s; }
+.brand i::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; background: repeating-conic-gradient(var(--glow) 0 5deg, transparent 5deg 15deg); -webkit-mask: radial-gradient(circle, transparent 19px, #000 19.5px); mask: radial-gradient(circle, transparent 19px, #000 19.5px); transition: background 0.8s; }
+.help { display: flex; align-items: center; gap: 7px; padding: 0 16px; border: 1.5px solid #ffffff40; border-radius: 22px; background: #05060f80; font-size: 14px; font-weight: 800; }
+
+/* The arcade needs this much of the screen, however small the screen. */
+.view { flex: 1 1 auto; min-height: clamp(150px, calc(54svh - 150px), 460px); }
+
+.info { position: relative; flex: none; padding: 0 16px 22px; text-align: center; }
+.info::before { content: ''; position: absolute; inset: -58px 0 0; z-index: -1; background: linear-gradient(to top, var(--deep) calc(100% - 68px), transparent); }
+.info h1 { font-size: clamp(27px, 8.4vw, 58px); line-height: 1.04; text-wrap: balance; text-shadow: 0 2px 18px var(--deep); }
+.lead { max-width: 36ch; margin: 8px auto 0; font-size: 16px; text-wrap: balance; color: var(--soft); }
+
+.enter { width: min(100%, 420px); margin: 16px auto 0; display: grid; gap: 10px; text-align: left; }
+.code { display: flex; gap: 8px; }
+.code input { flex: 1; min-width: 0; height: 52px; padding: 0 18px; border: 1.5px solid #ffffff66; border-radius: 26px; background: #05060f80; color: #fff; font-size: 16px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.code input::placeholder { color: #ffffffc0; font-weight: 700; letter-spacing: 0; text-transform: none; opacity: 1; }
+.code button { flex: none; min-width: 92px; min-height: 52px; border-radius: 26px; }
+
+/* ---- Further down: out in the open, with the page's own night sky behind it and a planet at the end ---- */
+.home:has(.more)::after { content: ''; display: block; height: clamp(150px, 34vw, 380px); margin-top: -40px; background: url(/space/homes/story.webp) 50% 100% / max(100%, 820px) auto no-repeat; -webkit-mask-image: linear-gradient(transparent, #000 26%); mask-image: linear-gradient(transparent, #000 26%); }
+.more { position: relative; width: min(100%, 1600px); margin: 0 auto; padding: 34px 16px 48px; display: grid; gap: 52px; }
+.more::before { content: ''; position: absolute; left: 50%; top: 0; width: 100vw; height: 220px; transform: translateX(-50%); background: linear-gradient(var(--deep), transparent); pointer-events: none; }
+.more > * { position: relative; }
+.more h2 { font-size: clamp(21px, 5.6vw, 32px); line-height: 1.12; text-wrap: balance; }
+.more section > p { margin-top: 6px; max-width: 58ch; color: var(--soft); }
+
+/* A wall of posters. The board game is the big one because it holds all the others. */
+.wall { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.poster { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 178px; padding: 14px 16px; overflow: hidden; border-radius: 26px; background: var(--room); color: #fff; text-align: left; isolation: isolate; transition: transform 0.2s; }
+.poster:active { transform: scale(0.98); }
+.poster img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; transform: scale(1.3); transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.poster:hover img { transform: scale(1.4); }
+.poster::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, var(--room) 8%, transparent 62%); }
+.poster[aria-current='true'] { box-shadow: 0 0 0 3px var(--glow); }
+.poster b { font-size: 16px; line-height: 1.12; }
+.poster span { display: none; margin-top: 4px; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.poster:nth-child(1) { grid-column: span 2; min-height: 230px; }
+.poster:nth-child(1) b { font-size: 21px; }
+.poster:nth-child(1) span { display: block; }
+.poster:nth-child(1) img { object-position: 50% 46%; transform: scale(1.02); }
+
+/* ---- Rooms anybody can walk into ---- */
+.roomsHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rooms { display: grid; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.rooms button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 10px 18px 10px 10px; border-radius: 38px; background: linear-gradient(100deg, var(--room), #ffffff12 75%); color: #fff; text-align: left; transition: transform 0.15s; }
+.rooms button:active { transform: scale(0.98); }
+.rooms button:disabled { opacity: 0.55; }
+.rooms i { flex: none; width: 56px; height: 56px; border-radius: 50%; background: center 47% / 172% var(--room); box-shadow: 0 0 0 2px var(--glow); }
+.rooms b { display: block; font-size: 17px; font-weight: 800; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rooms small { display: block; margin-top: 2px; font-size: 14px; font-weight: 600; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rooms button > span:first-of-type { min-width: 0; flex: 1; }
+/* One light for every seat: lit ones are taken. */
+.seats { flex: none; display: grid; grid-template-columns: repeat(3, 9px); gap: 4px; }
+.seats em { width: 9px; height: 9px; border-radius: 50%; background: #ffffff33; }
+.seats em[data-taken='true'] { background: var(--glow); box-shadow: 0 0 8px var(--glow); }
+.empty { margin-top: 16px; padding: 20px 22px; border-radius: 26px; background: #ffffff12; font-weight: 600; }
+
+@media (min-width: 760px) and (min-height: 480px) and (orientation: landscape) {
+  .top { padding: 20px clamp(24px, 4vw, 56px); }
+  .brand { font-size: 20px; }
+  .info { width: min(560px, 48vw); padding: 0 0 clamp(24px, 6vh, 60px) clamp(24px, 4vw, 56px); text-align: left; }
+  .info::before { display: none; }
+  .info h1 { font-size: clamp(34px, 4.8vw, 62px); }
+  .lead { margin-inline: 0; font-size: 18px; }
+  .enter { margin-inline: 0; }
+  .enter > button:last-child:not(:first-child) { justify-self: start; }
+  .shade { width: 60%; }
+  .view { min-height: 0; }
+  .front::after { content: ''; position: absolute; inset: auto 0 0; z-index: -2; height: 22%; background: linear-gradient(to top, var(--deep), transparent); pointer-events: none; }
+}
+@media (min-width: 860px) {
+  .more { gap: 72px; padding: 56px clamp(24px, 4vw, 56px) 72px; }
+  .wall { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 210px; gap: 16px; }
+  .poster { min-height: 0; padding: 18px 20px; }
+  .poster:nth-child(1) { grid-column: span 2; grid-row: span 2; min-height: 0; }
+  .poster:nth-child(1) b { font-size: 32px; }
+  .poster:nth-child(1) span { font-size: 16px; }
+  .poster:nth-child(1) img { transform: scale(1.12); }
+  .poster b { font-size: 19px; }
+  .rooms { grid-template-columns: 1fr 1fr; gap: 14px; }
+}
+@media (max-height: 699px) and (orientation: portrait) {
+  .info::before { inset: -26px 0 0; background: linear-gradient(to top, var(--deep) calc(100% - 28px), transparent); }
+}
+/* A phone on its side. */
+@media (max-height: 479px) and (orientation: landscape) {
+  .info { width: 56%; padding-left: max(16px, env(safe-area-inset-left)); text-align: left; }
+  .info::before { display: none; }
+  .lead { display: none; }
+  .enter { margin: 12px 0 0; }
+  .shade { width: 62%; }
+  .view { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home, .home * { transition: none !important; }
+}
+
+/* ---- One foot in the door ---- */
+.said { overflow-wrap: anywhere; }
+.info .said { font-size: clamp(25px, 7.4vw, 46px); }
+@media (orientation: portrait) { .info[data-searching='true'] { padding-bottom: 36svh; } .info[data-searching='true']::before { display: none; } }
+/* Nobody is home: the same arcade with its lights off. */
+.dark { position: absolute; inset: 0; z-index: -3; display: grid; justify-items: center; overflow: hidden; background: linear-gradient(transparent 40%, var(--deep) 88%), url(/space/night.webp) 62% 0 / cover; }
+.dark span { position: absolute; top: 0; width: min(100%, 78svh); aspect-ratio: 1; background: url(/posters/board.webp) center / cover; filter: grayscale(0.9) brightness(0.42); -webkit-mask-image: radial-gradient(closest-side, #000 58%, transparent); mask-image: radial-gradient(closest-side, #000 58%, transparent); }
+/* Looking for the room: the ring of light, going round. */
+.sweep { position: absolute; top: calc(35svh - 95px); width: 190px; height: 190px; border-radius: 50%; background: conic-gradient(transparent 20%, var(--glow)); -webkit-mask: repeating-conic-gradient(#000 0 2.4deg, transparent 2.4deg 7.5deg), radial-gradient(circle, transparent 76px, #000 77px); -webkit-mask-composite: source-in; mask: repeating-conic-gradient(#000 0 2.4deg, transparent 2.4deg 7.5deg) intersect, radial-gradient(circle, transparent 76px, #000 77px); animation: sweep 1.3s linear infinite; }
+@keyframes sweep { to { transform: rotate(1turn); } }
+@media (min-width: 760px) and (min-height: 480px) and (orientation: landscape) {
+  .dark { background: radial-gradient(circle at 68% 48%, #1c2350, #05060f 60%); }
+  .dark span { left: 34%; width: 66%; top: 50%; transform: translateY(-50%); }
+  .sweep { top: calc(50% - 95px); left: calc(68% - 95px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sweep { animation-duration: 6s; }
+}

@@ -1,0 +1,105 @@
+/* What is particular to one game: karaoke's staff, the comb, the claims, the storybook, the two corners. */
+
+/* ---- Karaoke: your voice is a note on the staff ---- */
+.staff { position: relative; width: calc(100% + 40px); max-width: none !important; height: clamp(210px, 34dvh, 320px); margin: 6px -20px; }
+@media (min-width: 1024px) { .staff { width: 100%; } }
+.staff::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(#ffffff5c 0 2px, transparent 2px calc((100% - 2px) / 4)); }
+.near, .true { position: absolute; left: 0; right: 0; }
+.near { background: linear-gradient(90deg, transparent, #ffffff1c 30% 70%, transparent); }
+.true { background: linear-gradient(90deg, transparent, #2ee59d6b 25% 75%, transparent); box-shadow: 0 0 0 1px #2ee59d00; }
+.staff b { position: absolute; left: 20px; padding: 2px 12px; border-radius: 14px; background: var(--deep); font-size: 14px; font-weight: 800; }
+.staff b:first-of-type { top: -13px; }
+.staff b:last-of-type { bottom: -13px; }
+.note { position: absolute; isolation: isolate; left: 50%; display: grid; place-items: center; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: var(--ink); color: #10131f; box-shadow: 0 0 0 6px color-mix(in srgb, var(--ink) 35%, transparent), 0 12px 30px -6px #000; transition: top 0.15s ease-out, background 0.2s; }
+.note::before { content: ''; position: absolute; right: 34px; top: 50%; width: 46vw; max-width: 340px; height: 12px; margin-top: -6px; border-radius: 6px; background: linear-gradient(270deg, var(--ink), transparent); opacity: 0.55; z-index: -1; }
+.note svg { width: 32px; height: 32px; }
+.advice { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; font-size: clamp(25px, 7.4vw, 38px); line-height: 1.1; }
+.advice svg { width: 38px; height: 38px; stroke-width: 3; }
+.advice[data-say='higher'] svg { animation: up 0.7s ease-in-out infinite; }
+.advice[data-say='lower'] svg { animation: down 0.7s ease-in-out infinite; }
+@keyframes up { 50% { transform: translateY(-7px); } }
+@keyframes down { 50% { transform: translateY(7px); } }
+.solfa { display: flex; justify-content: center; align-items: flex-end; gap: 5px; }
+.solfa i { display: grid; place-items: end center; width: 40px; height: calc(40px + var(--n) * 9px); padding-bottom: 9px; border-radius: 13px; background: #ffffff1f; font-size: 14px; font-style: normal; font-weight: 800; transition: background 0.2s, transform 0.2s; }
+.solfa [data-on='true'] { background: var(--glow); color: #10131f; transform: translateY(-6px); }
+@media (max-width: 380px) { .solfa i { width: 36px; } }
+
+/* ---- Spelling Bee: a cell for every letter ---- */
+.comb { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; min-height: 76px; }
+.comb i { display: grid; place-items: center; width: var(--w, 58px); aspect-ratio: 0.88; margin-bottom: calc(var(--w, 58px) * -0.17); background: linear-gradient(#ffe48a, #ffb52e); color: #3a1f00; font-size: calc(var(--w, 58px) * 0.5); font-style: normal; line-height: 1; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); text-transform: uppercase; animation: pop 0.25s cubic-bezier(0.2, 1.8, 0.4, 1); }
+.comb i:nth-child(even) { transform: translateY(26%); }
+.comb [data-tone='good'] { background: linear-gradient(#8dffc9, #1fc97f); color: #04261a; }
+.comb [data-tone='bad'] { background: linear-gradient(#ffb0a5, #f0604f); color: #35060a; }
+.comb [data-tone='empty'] { background: #ffffff38; color: #fff; }
+@keyframes pop { from { scale: 0.4; opacity: 0; } }
+
+/* ---- Truth or Bluff: two claims, one a lie ---- */
+.claims { display: grid; gap: 14px; width: 100%; max-width: 760px !important; }
+@media (min-width: 720px) { .claims { grid-template-columns: 1fr 1fr; align-items: stretch; } }
+.claim { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 16px; border-radius: 30px; background: #fff; color: #10131f; text-align: left; box-shadow: 0 16px 34px -18px #000; transition: transform 0.2s, box-shadow 0.2s; }
+.claim:nth-child(odd) { transform: rotate(-0.9deg); }
+.claim:nth-child(even) { transform: rotate(0.8deg); }
+button.claim:not(:disabled):hover { transform: translateY(-4px); }
+button.claim:not(:disabled):active { transform: scale(0.98); }
+.claim[aria-pressed='true'] { box-shadow: 0 0 0 6px var(--glow), 0 16px 34px -18px #000; }
+.claim[data-dim='true'] { opacity: 0.6; }
+.claim > small { font-size: 15px; font-weight: 800; color: #4d556b; }
+.claim > p { flex: 1; font-size: 19px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.claim > p[data-empty='true'] { color: #5d667c; font-weight: 600; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.tools button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 1 1 auto; min-height: 48px; padding: 0 18px; border-radius: 24px; background: #e8ebf3; color: #10131f; font-size: 15px; font-weight: 800; transition: transform 0.15s, background 0.2s; }
+.tools button:active { transform: scale(0.96); }
+.tools [data-tone='mic'] { background: #10131f; color: #fff; }
+.tools [data-tone='stop'] { background: #ff6b5e; }
+.tools [aria-pressed='true'] { background: #ff5d7c; color: #2b0410; }
+.stamp { position: absolute; right: 16px; top: -16px; padding: 7px 18px; border-radius: 14px; background: var(--ink); color: #10131f; font-size: 21px; transform: rotate(6deg); box-shadow: 0 8px 18px -8px #000; }
+.sorted { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; padding: 12px 8px 14px; border-radius: 26px; background: #07061dc4; }
+.sorted > div > b { display: block; font-size: 15px; font-weight: 800; }
+.sorted > div > small { font-size: 14px; font-weight: 600; color: var(--soft); }
+.row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.row span[data-who] { display: grid; justify-items: center; gap: 5px; max-width: 76px; font-size: 13px; font-weight: 700; line-height: 1.2; }
+
+/* ---- Choosing a person ---- */
+.pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px; width: 100%; }
+.pick button { position: relative; display: grid; justify-items: center; gap: 9px; min-width: 0; padding: 14px 6px 12px; border-radius: 28px; background: linear-gradient(#ffffff17, #ffffff17), #07061d99; font-size: 15px; font-weight: 800; line-height: 1.2; transition: transform 0.15s, background 0.2s, color 0.2s, opacity 0.2s; }
+.pick button:not(:disabled):hover { background: linear-gradient(#ffffff2b, #ffffff2b), #07061d99; }
+.pick button:not(:disabled):active { transform: scale(0.95); }
+.pick button:disabled { opacity: 0.45; }
+.pick button[aria-pressed='true'] { background: var(--glow); color: #10131f; opacity: 1; }
+.pick button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick small { display: block; font-size: 13px; font-weight: 600; }
+
+/* ---- Saying a line ---- */
+.said { display: grid; place-items: center; min-height: 62px; padding: 12px 20px; border-radius: 28px; background: #05060f8c; font-size: 18px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.said[data-empty='true'] { color: var(--soft); font-weight: 600; font-size: 16px; }
+
+/* ---- Story Builder: a page of the book ---- */
+.book { position: relative; width: 100%; max-width: 620px; margin: 6px 0 14px; padding: 26px 24px 30px; border-radius: 10px 22px 22px 10px; background: linear-gradient(90deg, #d9c69a, #fff5de 7%, #fffaf0); color: #2a2036; text-align: left; box-shadow: 0 5px 0 #e9dcbc, 0 10px 0 #cdbb91, 0 30px 50px -22px #000; }
+.book h3 { font-size: clamp(18px, 5vw, 23px); line-height: 1.25; }
+.book > div { max-height: 38dvh; margin-top: 16px; overflow-y: auto; font-size: 18px; font-weight: 600; line-height: 1.62; }
+.book span { box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 1px 0; background: linear-gradient(transparent 84%, var(--ink) 84%); }
+.book sup { margin-right: 4px; font-size: 13px; font-weight: 800; color: #6a5b80; vertical-align: 3px; }
+.book em { color: #6a5b80; }
+
+/* ---- Debate: two corners ---- */
+.duel { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 720px !important; }
+.corner { display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; padding: 8px 10px; border-radius: 34px; color: #fff; transition: opacity 0.3s, transform 0.3s, background 0.2s; }
+.corner[data-quiet='true'] { opacity: 0.74; transform: scale(0.88); }
+.corner b { max-width: 100%; margin-top: 4px; overflow: hidden; font-size: clamp(20px, 5.8vw, 28px); line-height: 1.15; text-overflow: ellipsis; }
+.corner small { font-size: 16px; font-weight: 800; }
+button.corner { padding: 20px 10px; background: #05060f5c; }
+button.corner:nth-of-type(2) { margin-left: 8px; }
+button.corner:not(:disabled):active { transform: scale(0.96); }
+button.corner[aria-pressed='true'] { background: #fff; color: #10131f; }
+.tally { font-size: 54px; line-height: 1; }
+
+/* ---- Guess the Voice ---- */
+.secret { position: relative; display: grid; place-items: center; width: 148px; height: 148px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, var(--also), var(--room) 70%); box-shadow: 0 0 0 8px #ffffff1f, 0 22px 50px -16px #000; color: #fff; }
+.secret svg { width: 74px; height: 74px; }
+.hold { touch-action: none; -webkit-user-select: none; user-select: none; }
+.guesses { display: grid; gap: 4px; width: 100%; max-width: 400px !important; }
+.guesses li { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px 0 8px; border-radius: 23px; background: #05060f73; font-size: 15px; font-weight: 700; text-align: left; }
+.guesses li > span:nth-child(2) { flex: 1; min-width: 0; }
+.guesses svg { width: 22px; height: 22px; }
+
+@media (prefers-reduced-motion: reduce) { .advice svg, .comb i { animation: none !important; } }

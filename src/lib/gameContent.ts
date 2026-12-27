@@ -192,7 +192,7 @@ export const LANGUAGE_DECKS: Record<string, ChallengeWord[]> = {
     { id: 'es3', word: 'Me gusta la música', phonetic: 'meh GOOS-tah lah MOO-see-kah', translation: 'I like music', language: 'spanish', type: 'language', difficulty: 'medium' },
     { id: 'es4', word: 'El perro corre rápido', phonetic: 'el PEH-rroh KOH-rreh RAH-pee-doh', translation: 'The dog runs fast', language: 'spanish', type: 'language', difficulty: 'medium' },
     { id: 'es5', word: '¿Dónde está la playa?', phonetic: 'DOHN-deh es-TAH lah PLAH-yah', translation: 'Where is the beach?', language: 'spanish', type: 'language', difficulty: 'medium' },
-    { id: 'es6', word: 'Tres tristes tigres', phonetic: 'trehs TREES-tehs TEE-grehs', translation: 'Three sad tigers — the classic Spanish tongue twister', language: 'spanish', type: 'language', difficulty: 'hard' },
+    { id: 'es6', word: 'Tres tristes tigres', phonetic: 'trehs TREES-tehs TEE-grehs', translation: 'Three sad tigers, the classic Spanish tongue twister', language: 'spanish', type: 'language', difficulty: 'hard' },
   ],
 
   french: [
@@ -201,7 +201,7 @@ export const LANGUAGE_DECKS: Record<string, ChallengeWord[]> = {
     { id: 'fr3', word: 'Un chat gris', phonetic: 'uhn shah GREE', translation: 'A grey cat', language: 'french', type: 'language', difficulty: 'medium' },
     { id: 'fr4', word: 'Je voudrais un café', phonetic: 'zhuh voo-DREH uhn kah-FEH', translation: 'I would like a coffee', language: 'french', type: 'language', difficulty: 'medium' },
     { id: 'fr5', word: 'À demain, bonne nuit', phonetic: 'ah duh-MAN, bun NWEE', translation: 'See you tomorrow, good night', language: 'french', type: 'language', difficulty: 'medium' },
-    { id: 'fr6', word: 'Les chaussettes de l\'archiduchesse', phonetic: 'lay shoh-SET duh lar-shee-doo-SHESS', translation: 'The archduchess\'s socks — a French tongue twister', language: 'french', type: 'language', difficulty: 'hard' },
+    { id: 'fr6', word: 'Les chaussettes de l\'archiduchesse', phonetic: 'lay shoh-SET duh lar-shee-doo-SHESS', translation: 'The archduchess\'s socks, a French tongue twister', language: 'french', type: 'language', difficulty: 'hard' },
   ],
 
   japanese: [

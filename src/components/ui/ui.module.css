@@ -1,0 +1,169 @@
+/* The arcade's everyday parts: buttons, fields, choices and the sheet they sit on.
+   --room floods a surface, --glow lights what to press. looks.ts hands both out. */
+.kit {
+  --text: #fff;
+  --soft: #dfe3f3;
+  --ink: #10131f;
+  --deep: #090b1c;
+  --well: #05060f8c;
+  --well-on: #05060fd9;
+  --faint: #ffffff38;
+  --press: var(--glow, #ffd166);
+  --press-ink: #10131f;
+  --edge: #0007;
+  --on: var(--glow, #ffd166);
+  --on-ink: #10131f;
+  --yes: #2ee59d;
+  --stop: #ff6b5e;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+@supports (color: color-mix(in srgb, red 45%, blue)) {
+  .kit {
+    --deep: color-mix(in srgb, var(--room, #1a2280) 20%, #05060f);
+    --edge: color-mix(in srgb, var(--press) 52%, #05060f);
+  }
+}
+.kit :is(button, a) { -webkit-tap-highlight-color: transparent; }
+.kit :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* ---- Things to press ---- */
+.go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 28px;
+  border-radius: 28px;
+  background: var(--press);
+  color: var(--press-ink);
+  font-size: 16px;
+  line-height: 1.15;
+  text-align: center;
+  /* A key with a side to it: it goes down when it is pressed. */
+  box-shadow: 0 4px 0 var(--edge);
+  margin-bottom: 4px;
+  transition: transform 0.1s, box-shadow 0.1s, background 0.6s, opacity 0.2s;
+}
+.go:not(:disabled):active { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+.soft:active, .round:active, .choice:active { transform: scale(0.96); }
+.go:disabled { background: #ffffff1a; color: var(--soft); box-shadow: none; }
+.go[data-tone='call'] { --press: var(--yes); --edge: #12774f; }
+.go[data-tone='stop'] { --press: var(--stop); --edge: #9c2c22; }
+.soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 20px;
+  border-radius: 24px;
+  background: #ffffff1f;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  transition: transform 0.15s, background 0.2s;
+}
+.soft:hover, .round:hover { background: #ffffff33; }
+.soft:disabled { opacity: 0.45; }
+.wide { width: 100%; }
+.link { min-height: 44px; padding: 0 6px; color: #fff; font-size: 15px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #ffffff80; }
+.link:hover { text-decoration-color: #fff; }
+.round { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: #ffffff1f; color: #fff; transition: transform 0.15s, background 0.2s; }
+
+/* ---- Things to fill in ---- */
+.label { display: block; font-size: 15px; font-weight: 700; color: var(--soft); }
+.field { width: 100%; min-width: 0; height: 56px; padding: 0 22px; border: 0; border-radius: 28px; background: #fff; color: var(--ink); font-size: 17px; font-weight: 700; }
+.field::placeholder { color: #667085; font-weight: 600; opacity: 1; }
+.kit .field:focus-visible, .field:focus { outline: 3px solid var(--glow, #ffd166); outline-offset: 2px; }
+.alert { padding: 10px 16px; border-radius: 18px; background: #fff; color: #7a1d12; font-size: 15px; font-weight: 800; line-height: 1.35; }
+.small { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--soft); }
+
+/* ---- Things to choose. Chosen ones light up, so nobody has to read a border. ---- */
+.choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 10px 16px;
+  border-radius: 24px;
+  background: #ffffff14;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: left;
+  transition: transform 0.15s, background 0.2s, color 0.2s;
+}
+.choice:hover { background: #ffffff24; }
+.choice small { display: block; margin-top: 3px; font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--soft); }
+.choice[aria-pressed='true'] { background: var(--glow); color: var(--ink); }
+.choice[aria-pressed='true'] small { color: #10131fd9; }
+.choice:disabled { opacity: 0.4; }
+
+/* ---- The sheet: up from the bottom on a phone, in the middle on anything wider ---- */
+.over { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: #03040cc7; animation: dim 0.2s ease-out; }
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100dvh - max(14px, env(safe-area-inset-top)));
+  overflow: hidden;
+  border-radius: 28px 28px 0 0;
+  background: #080a18;
+  box-shadow: 0 -20px 60px #000a;
+  text-align: left;
+  animation: up 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+/* A window on the night, with a thin light rim and a little of the game's own colour. */
+.sheet::before { content: ''; position: absolute; inset: 0 0 auto; height: min(420px, 100%); background: radial-gradient(110% 70% at 50% 0, color-mix(in srgb, var(--room, #1a2280) 55%, transparent), transparent), url(/space/night.webp) 74% 22% / 900px; -webkit-mask-image: linear-gradient(#000 30%, transparent); mask-image: linear-gradient(#000 30%, transparent); pointer-events: none; }
+.sheet::after { content: ''; position: absolute !important; inset: 0; z-index: 2; border: 1.5px solid #ffffff2e; border-radius: inherit; pointer-events: none; }
+.sheet > * { position: relative; }
+.head { flex: none; display: flex; align-items: flex-start; gap: 14px; padding: 18px 18px 12px 22px; }
+.head > div { flex: 1; min-width: 0; padding-top: 6px; }
+.head h2 { font-size: 21px; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+.head p { margin-top: 5px; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--soft); }
+.body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 22px max(22px, env(safe-area-inset-bottom)); }
+.foot { flex: none; display: grid; gap: 6px; padding: 12px 22px max(18px, env(safe-area-inset-bottom)); background: #080a18; box-shadow: 0 -18px 18px -2px #080a18; }
+@media (min-width: 640px) {
+  .over { align-items: center; padding: 24px; }
+  .sheet { max-width: 470px; max-height: calc(100dvh - 48px); border-radius: 28px; animation-name: pop; }
+  .sheet[data-wide='true'] { max-width: 680px; }
+  .head h2 { font-size: 23px; }
+  .over[data-side='true'] { align-items: stretch; justify-content: flex-end; padding: 0; }
+  .over[data-side='true'] .sheet { max-width: 420px; max-height: none; border-radius: 28px 0 0 28px; animation-name: slide; }
+}
+@keyframes dim { from { opacity: 0; } }
+@keyframes up { from { transform: translateY(48px); opacity: 0; } }
+@keyframes pop { from { transform: scale(0.95) translateY(10px); opacity: 0; } }
+@keyframes slide { from { transform: translateX(48px); opacity: 0; } }
+
+/* ---- A game's badge: a lit coin in its own colours ---- */
+.coin { display: grid; place-items: center; flex: none; width: var(--size, 44px); height: var(--size, 44px); border-radius: 50%; background: radial-gradient(circle at 34% 26%, var(--also), var(--room) 72%); box-shadow: inset 0 0 0 2px #ffffff38, inset 0 -3px 0 #0003; color: #fff; }
+.coin svg { width: 52%; height: 52%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .over, .sheet { animation: none; }
+}
+
+/* ---- A face in a ring of its own colour, with sound coming off it when it speaks ---- */
+.face { position: relative; display: grid; place-items: center; flex: none; width: var(--size); height: var(--size); border-radius: 50%; background: var(--ink); color: #10131f; font-size: calc(var(--size) * 0.42); font-weight: 800; line-height: 1; transition: transform 0.2s; }
+.face img { width: 100%; height: 100%; border: max(2px, calc(var(--size) * 0.06)) solid var(--ink); border-radius: 50%; object-fit: cover; object-position: top; }
+.face[data-talking='true'] { transform: scale(1.06); }
+.face[data-talking='true']::before, .face[data-talking='true']::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--ink); border-radius: 50%; animation: ring 1.5s ease-out infinite; pointer-events: none; }
+.face[data-talking='true']::after { animation-delay: 0.75s; }
+@keyframes ring { from { opacity: 0.9; } to { transform: scale(1.55); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .face[data-talking='true']::before { animation: none; inset: -5px; }
+  .face[data-talking='true']::after { display: none; }
+}

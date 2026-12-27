@@ -271,6 +271,33 @@ class AudioFeedbackEngine {
     osc.stop(now + 0.3);
   }
 
+  /** A card brushing over the cloth, with a small slap at the end when it is played. */
+  public playCard(played: boolean) {
+    if (this.isMuted) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const seconds = played ? 0.12 : 0.09;
+    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.8;
+    filter.frequency.setValueAtTime(played ? 2600 : 1500, now);
+    filter.frequency.exponentialRampToValueAtTime(played ? 480 : 2700, now + seconds);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(played ? 0.42 : 0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + seconds);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    if (played) this.playPieceLand(false);
+  }
+
   // ── PitchBird Mini-Game SFX ───────────────────────────────────────────
 
   // 9. Tire Scrape — low rumble when avatar drags along the ground

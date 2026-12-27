@@ -1,19 +1,35 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
-import Link from 'next/link';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Mic, Play, Users, Sparkles, MessageCircle, Share2, Globe, Zap, Trophy, ChevronRight } from 'lucide-react';
+import { Mic } from 'lucide-react';
 import { roomStore } from '@/lib/roomStore';
 import { audioSFX } from '@/lib/audioFeedback';
 import { AVATARS } from '@/lib/gameContent';
-import AvatarIllustration from '@/components/AvatarIllustration';
 import PublicRoomBrowser from '@/components/PublicRoomBrowser';
 import PublicRoomGate, { hasAcknowledged } from '@/components/PublicRoomGate';
 import BlankNamePrompt from '@/components/BlankNamePrompt';
 import { MAX_PLAYER_NAME } from '@/lib/playerNames';
 import HowItWorks, { useHowItWorks } from '@/components/HowItWorks';
+import ArcadeStage from '@/components/lobby/ArcadeStage';
+import { GAMES, onRing } from '@/components/lobby/games';
+import GameWall from '@/components/home/GameWall';
+import { useSpace } from '@/components/home/useSpace';
+import { dress } from '@/components/ui/looks';
+import { title, words } from '@/components/worlds/fonts';
+import ui from '@/components/ui/ui.module.css';
+import s from '@/components/home/home.module.css';
 
+/** How long each game stays in front while nobody has touched anything. */
+const TURN_MS = 6_500;
+
+/**
+ * The front door.
+ *
+ * It is the lobby's own arcade, so walking into a room feels like stepping
+ * closer rather than changing pages. Whoever is typing a name is already
+ * floating in it, under that name.
+ */
 export default function HomePage() {
   const router = useRouter();
   // Opens by itself the first time this browser visits; the button reopens it.
@@ -28,6 +44,14 @@ export default function HomePage() {
   /** What they were doing when we noticed there was no name, to carry on with. */
   const [needsName, setNeedsName] = useState<((name: string) => void) | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
+
+  // On a slow phone people type before the page is awake. What they typed is
+  // in the box but React never heard about it, so it told them it was blank.
+  useEffect(() => {
+    if (nameInput.current?.value) setHostName(nameInput.current.value);
+    if (codeInput.current?.value) setJoinCode(codeInput.current.value);
+  }, []);
 
   /** Nobody gets into a room nameless: runs `next` once there is a name. */
   const withName = (next: (name: string) => void) => {
@@ -87,171 +111,168 @@ export default function HomePage() {
     withName((name) => void joinRoomById(cleanCode, name));
   };
 
+  // ── The arcade ────────────────────────────────────────────────────────────
+
+  const [here, setHere] = useState(0);
+  /** Turns by itself until somebody turns it, or starts typing. */
+  const [touched, setTouched] = useState(false);
+  const [inView, setInView] = useState(true);
+  const popup = guide.open || !!needsName || !!pendingPublicRoom;
+  const game = GAMES[here];
+
+  const turnTo = useCallback((pad: number) => {
+    setTouched(true);
+    setHere(onRing(pad));
+    audioSFX.playTap();
+  }, []);
+
+  useEffect(() => {
+    if (touched || popup || !inView || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => !document.hidden && setHere((pad) => onRing(pad + 1)), TURN_MS);
+    return () => clearInterval(timer);
+  }, [touched, popup, inView]);
+
+  const { front, header, info, space } = useSpace();
+  // It rests once it is scrolled away.
+  useEffect(() => {
+    const seen = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.12 });
+    seen.observe(front.current!);
+    return () => seen.disconnect();
+  }, [front]);
+
+  // The visitor, and four of the characters they could be. Waits for a pause in
+  // the typing, because the 3D paints every new name onto a coin.
+  const [tag, setTag] = useState('');
+  useEffect(() => {
+    const wait = setTimeout(() => setTag(hostName.trim()), 250);
+    return () => clearTimeout(wait);
+  }, [hostName]);
+  const cast = [0, 1, 2, 3].map((i) => AVATARS[(here * 4 + i) % AVATARS.length]);
+  const crew = [
+    ...cast.slice(0, 2).map((a) => ({ id: a.id, name: a.name, color: a.color, face: a.faceUrl, team: null, away: false })),
+    { id: 'visitor', name: tag || 'You', color: '#ffffff', team: null, away: false },
+    ...cast.slice(2).map((a) => ({ id: a.id, name: a.name, color: a.color, face: a.faceUrl, team: null, away: false })),
+  ];
+
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden bg-partyDark">
-      {/* Ambient Outer Space Cosmic Blobs */}
-      <div className="absolute top-1/4 left-1/10 w-80 h-80 bg-cyan-500/20 blur-3xl rounded-full pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/10 w-96 h-96 bg-partyYellow/15 blur-3xl rounded-full pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-emerald-500/15 blur-3xl rounded-full pointer-events-none" />
+    <main className={`${s.home} ${ui.kit} ${words.className}`} style={dress(game)}>
+      <section ref={front} className={s.front}>
+        <ArcadeStage
+          here={here}
+          onTurn={turnTo}
+          friends={crew}
+          talking={tag ? ['visitor'] : []}
+          top={space.top}
+          floor={space.floor}
+          dive={busy ? 1 : 0}
+          covered={(popup || !inView) && !busy}
+          font={title.style.fontFamily}
+        />
+        <div className={s.edge} />
+        <div className={s.shade} />
 
-      {/* Main Container */}
-      <div className="max-w-4xl w-full space-y-6 text-center z-10 animate-fadeIn relative">
-        {/* Hero Section Flanked with Speech Bubbles & Characters */}
-        <div className="relative flex flex-col items-center justify-center space-y-3">
-          {/* Left Flanking Speech Bubble & Character */}
-          <div className="hidden lg:flex items-center gap-2 absolute -left-12 top-6 animate-bounce-slow">
-            <AvatarIllustration avatar={AVATARS[0]} size="lg" />
-            <div className="p-3 rounded-2xl glass-pill border border-partyYellow/50 text-xs font-black text-partyYellow max-w-[140px] text-left shadow-xl">
-              🗣️ &quot;Whaala for who no fit speak fast!&quot;
-            </div>
-          </div>
-
-          {/* Right Flanking Speech Bubble & Character */}
-          <div className="hidden lg:flex items-center gap-2 absolute -right-12 top-6 animate-bounce-slow">
-            <div className="p-3 rounded-2xl glass-pill border border-partyPink/50 text-xs font-black text-partyPink max-w-[140px] text-right shadow-xl">
-              🔥 &quot;Oya clear your throat sharp sharp!&quot;
-            </div>
-            <AvatarIllustration avatar={AVATARS[1]} size="lg" />
-          </div>
-
-          <div className="inline-flex items-center gap-2 glass-pill px-4 py-1.5 rounded-full text-xs font-black tracking-widest text-partyYellow border border-partyYellow/40 shadow-lg">
-            <Sparkles className="w-4 h-4 text-partyYellow" /> NAIJA MULTIPLAYER VOICE ROADMAP
-          </div>
-
-          <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-white leading-none drop-shadow-xl">
-            VOICE PARTY <br />
-            <span className="bg-gradient-to-r from-partyYellow via-terracotta to-partyPink bg-clip-text text-transparent">
-              ROADMAP GAME
-            </span>
-          </h1>
-
-          <p className="text-gray-300 text-sm sm:text-base max-w-lg mx-auto px-4 sm:px-0">
-            High-speed voice challenges in <span className="text-partyYellow font-extrabold">English</span> and other languages! Win mini-games, drop traps & roll 3D dice to victory!
-          </p>
-
-          <button
-            type="button"
-            onClick={guide.show}
-            className="inline-flex items-center gap-2 glass-pill px-4 py-2 rounded-full text-xs font-black text-partyCyan border border-partyCyan/40 hover:text-white hover:border-white/40 transition"
-          >
-            ❓ NEW HERE? SEE HOW IT WORKS (30 SEC)
+        <header ref={header} className={s.top}>
+          <span className={`${s.brand} ${title.className}`}>
+            <i>
+              <Mic className="h-[18px] w-[18px]" strokeWidth={2.8} />
+            </i>
+            Voice Party
+          </span>
+          <button type="button" onClick={guide.show} className={s.help}>
+            How it works
           </button>
-        </div>
+        </header>
 
-        {/* 2D Vector Caricatures Lineup */}
-        <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-4 py-1">
-          {AVATARS.map((av) => (
-            <div key={av.id} className="flex flex-col items-center">
-              <AvatarIllustration avatar={av} size="md" />
-              <span className="text-[10px] font-extrabold text-gray-300 mt-1">{av.name}</span>
-            </div>
-          ))}
-        </div>
+        <div className={s.view} />
 
-        {/* Home Glassmorphic Action Card (Tight Spacing to Title) */}
-        <div className="glass-card rounded-3xl p-6 sm:p-8 border border-white/10 space-y-6 text-left shadow-2xl relative overflow-hidden max-w-xl mx-auto">
-          {/* Ambient Inner Card Glow */}
-          <div className="absolute -top-24 -right-24 w-48 h-48 bg-partyYellow/20 blur-2xl rounded-full pointer-events-none" />
+        <div ref={info} className={s.info}>
+          <h1 className={title.className}>Your voice is the controller</h1>
+          <p className={s.lead}>Shout, sing and talk your way to the win. For 2 to 6 friends, with nothing to install.</p>
 
-          <div className="space-y-2">
-            <label htmlFor="player-name" className="text-xs font-extrabold text-gray-300 uppercase tracking-wider block">
-              ENTER YOUR PLAYER NAME:
+          <div className={s.enter} onFocus={() => setTouched(true)}>
+            <label htmlFor="player-name" className={ui.label}>
+              What do your friends call you?
             </label>
             <input
               ref={nameInput}
               id="player-name"
               type="text"
               maxLength={MAX_PLAYER_NAME}
-              placeholder="e.g. Chief Agbada, Sisi Vibe..."
+              placeholder="Chief Agbada, Sisi Vibe..."
+              autoComplete="nickname"
               value={hostName}
               onChange={(e) => setHostName(e.target.value)}
-              className="w-full bg-partyDark/90 border border-white/25 rounded-2xl px-5 py-3.5 text-base text-white placeholder-gray-500 focus:outline-none focus:border-partyYellow shadow-inner font-bold"
+              className={ui.field}
             />
-          </div>
-
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             <button
+              type="button"
               onClick={() => withName((name) => void createRoom(name))}
               disabled={busy}
-              className="w-full bg-gradient-to-r from-partyYellow via-terracotta to-partyPink text-partyDark font-black text-base py-4 rounded-2xl flex items-center justify-center gap-2 transition-all transform hover:scale-[1.03] active:scale-95 disabled:opacity-50 disabled:hover:scale-100 shadow-2xl glow-yellow"
+              className={`${ui.go} ${title.className}`}
             >
-              <Play className="w-5 h-5 fill-current" />
-              <span>{busy ? 'WORKING…' : 'CREATE NEW ROOM'}</span>
+              {busy ? 'One moment' : 'Start a room'}
             </button>
-
-            <form onSubmit={handleJoinRoom} className="flex gap-2">
+            <form onSubmit={handleJoinRoom} className={s.code}>
               <input
+                ref={codeInput}
                 type="text"
-                placeholder="ROOM CODE"
+                aria-label="Room code"
+                placeholder="Got a room code?"
+                autoComplete="off"
+                autoCapitalize="characters"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value)}
-                className="w-2/3 bg-partyDark/90 border border-white/25 rounded-2xl px-3 py-3.5 text-xs text-white uppercase text-center font-mono placeholder-gray-500 focus:outline-none focus:border-partyCyan"
               />
-              <button
-                type="submit"
-                disabled={busy || !joinCode.trim()}
-                className="w-1/3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-partyDark font-black text-xs py-3.5 rounded-2xl transition-all shadow-md"
-              >
-                JOIN
+              <button type="submit" disabled={busy || !joinCode.trim()} className={ui.soft}>
+                Join
               </button>
             </form>
+            {error && (
+              <p role="alert" className={ui.alert}>
+                {error}
+              </p>
+            )}
           </div>
-
-          {error && (
-            <p className="text-xs text-red-300 bg-red-500/15 border border-red-500/40 rounded-xl px-3 py-2">
-              {error}
-            </p>
-          )}
         </div>
+      </section>
 
-        <Link
-          href="/tournament"
-          className="mx-auto flex w-full max-w-xl items-center gap-4 rounded-3xl border border-partyYellow/50 bg-slate-900/90 p-5 text-left shadow-2xl transition active:scale-[0.98] hover:border-partyYellow"
-        >
-          <Trophy className="h-10 w-10 shrink-0 text-partyYellow" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-lg font-black text-white">Chess Tournament</span>
-            <span className="block text-sm text-gray-300">Free to enter, for up to 8 players. Win the trophy.</span>
-          </span>
-          <ChevronRight className="h-6 w-6 shrink-0 text-partyYellow" />
-        </Link>
-
+      <div className={s.more}>
         <PublicRoomBrowser onJoin={handleJoinPublicRoom} busy={busy} />
-
-        <HowItWorks open={guide.open} onClose={guide.close} />
-
-        {needsName && (
-          <BlankNamePrompt
-            onUse={(name) => {
-              setHostName(name);
-              setNeedsName(null);
-              needsName(name);
-            }}
-            onCancel={() => {
-              setNeedsName(null);
-              nameInput.current?.focus();
-            }}
-          />
-        )}
-
-        {pendingPublicRoom && (
-          <PublicRoomGate
-            onAccept={() => {
-              const roomId = pendingPublicRoom;
-              setPendingPublicRoom(null);
-              withName((name) => void joinRoomById(roomId, name));
-            }}
-            onCancel={() => setPendingPublicRoom(null)}
-          />
-        )}
-
-        <div className="flex items-center justify-center gap-6 text-xs text-gray-400 font-medium pt-2">
-          <span className="flex items-center gap-1.5"><Mic className="w-3.5 h-3.5" /> Web Speech STT</span>
-          <span className="flex items-center gap-1.5"><MessageCircle className="w-3.5 h-3.5" /> WhatsApp Invite</span>
-          <span className="flex items-center gap-1.5"><Zap className="w-3.5 h-3.5" /> Opponent Traps</span>
-        </div>
+        <GameWall
+          here={here}
+          onPick={(pad) => {
+            turnTo(pad);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
       </div>
+
+      <HowItWorks open={guide.open} onClose={guide.close} />
+
+      {needsName && (
+        <BlankNamePrompt
+          onUse={(name) => {
+            setHostName(name);
+            setNeedsName(null);
+            needsName(name);
+          }}
+          onCancel={() => {
+            setNeedsName(null);
+            nameInput.current?.focus();
+          }}
+        />
+      )}
+
+      {pendingPublicRoom && (
+        <PublicRoomGate
+          onAccept={() => {
+            const roomId = pendingPublicRoom;
+            setPendingPublicRoom(null);
+            withName((name) => void joinRoomById(roomId, name));
+          }}
+          onCancel={() => setPendingPublicRoom(null)}
+        />
+      )}
     </main>
   );
 }

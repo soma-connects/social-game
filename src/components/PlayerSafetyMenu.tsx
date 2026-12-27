@@ -1,10 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Ban, Flag, ShieldOff, Volume2, VolumeX, X } from 'lucide-react';
+import { Ban, Flag, ShieldOff, UserMinus, Volume2, VolumeX } from 'lucide-react';
 import type { Player } from '@/lib/types';
 import { roomStore } from '@/lib/roomStore';
 import { blockUid, isBlocked, isMuted, setMuted, unblockUid } from '@/lib/safety';
+import s from './room/room.module.css';
+import Face from './ui/Face';
+import Sheet from './ui/Sheet';
+import ui from './ui/ui.module.css';
+import { title } from './worlds/fonts';
 
 const REASONS: { id: string; label: string }[] = [
   { id: 'harassment', label: 'Harassment or bullying' },
@@ -30,10 +35,13 @@ export default function PlayerSafetyMenu({
   player,
   roomId,
   onClose,
+  onRemove,
 }: {
   player: Player;
   roomId: string;
   onClose: () => void;
+  /** Puts them out of the room. The host's alone. */
+  onRemove?: () => void;
 }) {
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
@@ -69,148 +77,124 @@ export default function PlayerSafetyMenu({
     setSent(true);
   };
 
-  return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4">
-      <div className="glass-card rounded-t-3xl sm:rounded-3xl p-5 border border-white/15 w-full sm:max-w-sm space-y-4 bg-slate-900/95 pb-8 sm:pb-5">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="text-base font-black text-white truncate">{player.name}</h3>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-gray-300 shrink-0"
-          >
-            <X className="w-4 h-4" />
+  const face = <Face avatar={player.avatar} size={52} />;
+
+  if (sent) {
+    return (
+      <Sheet
+        title="Report sent"
+        lead={face}
+        onClose={onClose}
+        layer={80}
+        foot={
+          <button type="button" onClick={onClose} className={`${ui.go} ${ui.wide} ${title.className}`}>
+            Done
           </button>
+        }
+      >
+        <p>{player.name} is now muted for you.</p>
+        <p className={`${ui.small} mt-2`}>A person reviews every report. Nothing happens to them automatically, and they are not told who reported them.</p>
+      </Sheet>
+    );
+  }
+
+  if (reporting) {
+    return (
+      <Sheet
+        title={`Report ${player.name}`}
+        sub="What happened?"
+        lead={face}
+        onClose={onClose}
+        layer={80}
+        foot={
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setReporting(false)} className={ui.soft} style={{ minHeight: 56, borderRadius: 28 }}>
+              Back
+            </button>
+            <button type="button" onClick={submitReport} disabled={!reason || busy} data-tone="stop" className={`${ui.go} ${title.className} flex-1`}>
+              {busy ? 'Sending' : 'Send report'}
+            </button>
+          </div>
+        }
+      >
+        <div className={s.reasons}>
+          {REASONS.map((option) => (
+            <button key={option.id} type="button" onClick={() => setReason(option.id)} aria-pressed={reason === option.id}>
+              {option.label}
+            </button>
+          ))}
         </div>
+        <textarea
+          value={note}
+          onChange={(event) => setNote(event.target.value.slice(0, 500))}
+          placeholder="Anything else worth knowing? (optional)"
+          aria-label="Anything else worth knowing"
+          rows={2}
+          className={s.words}
+        />
+        {error && (
+          <p role="alert" className={`${ui.alert} mt-2`}>
+            {error}
+          </p>
+        )}
+      </Sheet>
+    );
+  }
 
-        {sent ? (
-          <div className="space-y-3">
-            <p className="text-xs text-emerald-300 font-bold">
-              Report sent, and {player.name} is now muted for you.
-            </p>
-            <p className="text-[11px] text-gray-400 leading-relaxed">
-              A person reviews reports — nothing happens to them automatically, and they are not
-              told who reported them.
-            </p>
-            <button
-              onClick={onClose}
-              className="w-full bg-white/10 hover:bg-white/20 text-white font-black text-xs py-2.5 rounded-xl"
-            >
-              DONE
-            </button>
-          </div>
-        ) : reporting ? (
-          <div className="space-y-3">
-            <p className="text-xs text-gray-300">What happened?</p>
+  return (
+    <Sheet title={player.name} sub="Mutes, blocks and reports stay between us." lead={face} onClose={onClose} layer={80}>
+      <div className={s.acts}>
+        <button type="button" onClick={() => setMuted(player.id, !muted)} aria-pressed={muted}>
+          <i>{muted ? <VolumeX className="h-6 w-6" /> : <Volume2 className="h-6 w-6" />}</i>
+          <span>
+            <b>{muted ? 'Unmute' : 'Mute'}</b>
+            <small>{muted ? 'Hear them again' : 'Stop hearing them in this room'}</small>
+          </span>
+        </button>
 
-            <div className="space-y-1.5 max-h-52 overflow-y-auto">
-              {REASONS.map((option) => (
-                <button
-                  key={option.id}
-                  onClick={() => setReason(option.id)}
-                  className={`w-full text-left text-xs font-bold px-3 py-2 rounded-xl border transition-colors ${
-                    reason === option.id
-                      ? 'bg-partyPink/20 border-partyPink text-white'
-                      : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-
-            <textarea
-              value={note}
-              onChange={(event) => setNote(event.target.value.slice(0, 500))}
-              placeholder="Anything else worth knowing (optional)"
-              rows={2}
-              className="w-full bg-partyDark/90 border border-white/20 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-partyPink resize-none"
-            />
-
-            {error && <p className="text-[11px] text-red-300">{error}</p>}
-
-            <div className="flex gap-2">
-              <button
-                onClick={() => setReporting(false)}
-                className="flex-1 bg-white/10 hover:bg-white/20 text-gray-200 font-black text-xs py-2.5 rounded-xl"
-              >
-                BACK
-              </button>
-              <button
-                onClick={submitReport}
-                disabled={!reason || busy}
-                className="flex-1 bg-partyPink hover:bg-red-400 disabled:opacity-40 text-white font-black text-xs py-2.5 rounded-xl"
-              >
-                {busy ? 'SENDING…' : 'SEND REPORT'}
-              </button>
-            </div>
-          </div>
+        {player.uid ? (
+          <button type="button" onClick={() => (blocked ? unblockUid(player.uid!) : blockUid(player.uid!))} aria-pressed={blocked}>
+            <i>{blocked ? <ShieldOff className="h-6 w-6" /> : <Ban className="h-6 w-6" />}</i>
+            <span>
+              <b>{blocked ? 'Unblock' : 'Block'}</b>
+              <small>{blocked ? 'Hear them again in future rooms' : 'Muted in every room, from now on'}</small>
+            </span>
+          </button>
         ) : (
-          <div className="space-y-2">
-            <button
-              onClick={() => setMuted(player.id, !muted)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-left"
-            >
-              {muted ? (
-                <VolumeX className="w-4 h-4 text-amber-300 shrink-0" />
-              ) : (
-                <Volume2 className="w-4 h-4 text-gray-300 shrink-0" />
-              )}
-              <span className="min-w-0">
-                <span className="block text-xs font-black text-white">
-                  {muted ? 'Unmute' : 'Mute'}
-                </span>
-                <span className="block text-[10px] text-gray-400">
-                  {muted ? 'You will hear them again' : 'Silence them for this room'}
-                </span>
-              </span>
-            </button>
+          // Without a durable uid there is nothing to block that would still
+          // mean anything tomorrow — a per-room id dies with the room.
+          <p className={`${ui.small} px-4 py-2`}>They have not signed in, so they cannot be blocked for good. Mute still works in this room.</p>
+        )}
 
-            {player.uid ? (
-              <button
-                onClick={() => (blocked ? unblockUid(player.uid!) : blockUid(player.uid!))}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-left"
-              >
-                {blocked ? (
-                  <ShieldOff className="w-4 h-4 text-emerald-300 shrink-0" />
-                ) : (
-                  <Ban className="w-4 h-4 text-gray-300 shrink-0" />
-                )}
-                <span className="min-w-0">
-                  <span className="block text-xs font-black text-white">
-                    {blocked ? 'Unblock' : 'Block'}
-                  </span>
-                  <span className="block text-[10px] text-gray-400">
-                    {blocked
-                      ? 'They can be heard again in future rooms'
-                      : 'Stays muted in every room, from now on'}
-                  </span>
-                </span>
-              </button>
-            ) : (
-              // Without a durable uid there is nothing to block that would still
-              // mean anything tomorrow — a per-room id dies with the room.
-              <p className="text-[10px] text-gray-500 px-3 leading-relaxed">
-                Blocking needs a signed-in identity, which this player does not have. Muting still
-                works for this room.
-              </p>
-            )}
+        <button type="button" data-tone="stop" onClick={() => setReporting(true)}>
+          <i>
+            <Flag className="h-6 w-6" />
+          </i>
+          <span>
+            <b>Report</b>
+            <small>A person looks at it</small>
+          </span>
+        </button>
 
-            <button
-              onClick={() => setReporting(true)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-partyPink/10 hover:bg-partyPink/20 border border-partyPink/30 text-left"
-            >
-              <Flag className="w-4 h-4 text-partyPink shrink-0" />
-              <span className="min-w-0">
-                <span className="block text-xs font-black text-white">Report</span>
-                <span className="block text-[10px] text-gray-400">
-                  Send this to a moderator for review
-                </span>
-              </span>
-            </button>
-          </div>
+        {onRemove && (
+          <button
+            type="button"
+            data-tone="stop"
+            onClick={() => {
+              onClose();
+              onRemove();
+            }}
+          >
+            <i>
+              <UserMinus className="h-6 w-6" />
+            </i>
+            <span>
+              <b>Remove from the room</b>
+              <small>They drop out of the game</small>
+            </span>
+          </button>
         )}
       </div>
-    </div>
+    </Sheet>
   );
 }

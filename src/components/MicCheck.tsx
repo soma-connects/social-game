@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, CheckCircle2, AlertTriangle, X } from 'lucide-react';
+import { Check, Mic, X } from 'lucide-react';
 import { speechEngine, type SpeechError } from '@/lib/speechService';
+import s from './room/room.module.css';
+import ui from './ui/ui.module.css';
 
 /**
  * Somewhere to find out the microphone is broken that is not a scored round.
@@ -82,86 +84,50 @@ export default function MicCheck() {
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="w-full rounded-2xl border border-partyCyan/30 bg-partyCyan/10 hover:bg-partyCyan/20 px-4 py-3 flex items-center justify-center gap-2 text-partyCyan font-black text-xs uppercase tracking-wider transition-all active:scale-[0.99]"
-      >
-        <Mic className="w-4 h-4" /> Check my mic before we start
+      <button type="button" onClick={() => setOpen(true)} className={`${ui.soft} ${ui.wide}`}>
+        <Mic className="h-5 w-5" /> Check my mic
       </button>
     );
   }
 
   return (
-    <div className="rounded-2xl border border-partyCyan/40 bg-partyDark/70 p-4 space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <span className="text-[10px] font-black uppercase tracking-wider text-partyCyan">
-            Microphone check
-          </span>
-          <p className="text-xs text-gray-400">
-            {verdict === 'heard'
-              ? 'You are good to go.'
-              : verdict === 'error'
-                ? 'The microphone could not start.'
-                : 'Say something — "testing, testing".'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          aria-label="Close microphone check"
-          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 shrink-0"
-        >
-          <X className="w-4 h-4" />
+    <div className={`${ui.kit} ${s.check}`} style={{ '--loud': level / 100 } as React.CSSProperties}>
+      <header>
+        Mic check
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close microphone check" className={ui.round}>
+          <X className="h-5 w-5" />
         </button>
-      </div>
+      </header>
 
       {verdict === 'error' ? (
-        <p className="flex items-start gap-2 rounded-xl bg-red-500/10 border border-red-500/40 p-3 text-xs font-bold text-red-200">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+        <p role="alert" className={ui.alert}>
           {/* Already written for a player rather than a developer — it names the
               padlock, the setting, or the browser to switch to. */}
-          <span>{error?.message}</span>
+          {error?.message}
         </p>
       ) : (
         <>
           <div
-            className="h-3 w-full rounded-full bg-black/50 border border-white/10 overflow-hidden"
+            className={s.hears}
+            data-ok={verdict === 'heard'}
             role="meter"
             aria-valuenow={level}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label="Microphone input level"
           >
-            <div
-              className={`h-full rounded-full transition-[width] duration-75 ${
-                level >= HEARD_THRESHOLD ? 'bg-emerald-400' : 'bg-partyYellow'
-              }`}
-              style={{ width: `${level}%` }}
-            />
+            {verdict === 'heard' ? <Check className="h-10 w-10" strokeWidth={3.2} /> : <Mic className="h-10 w-10" />}
           </div>
-
-          <p
-            className={`flex items-center gap-2 text-xs font-black ${
-              verdict === 'heard' ? 'text-emerald-300' : 'text-gray-400'
-            }`}
-          >
-            {verdict === 'heard' ? (
-              <>
-                <CheckCircle2 className="w-4 h-4 shrink-0" /> HEARD YOU — MIC IS WORKING
-              </>
-            ) : verdict === 'too-quiet' ? (
-              <>
-                <MicOff className="w-4 h-4 shrink-0" /> Barely picking you up. Move closer, or
-                check the mic is not muted.
-              </>
-            ) : (
-              <>
-                <Mic className="w-4 h-4 shrink-0 animate-pulse" /> Listening…
-              </>
-            )}
-          </p>
+          <div aria-live="polite">
+            <b>{verdict === 'heard' ? 'We can hear you' : verdict === 'too-quiet' ? 'You sound far away' : 'Say something'}</b>
+            <p>
+              {verdict === 'heard'
+                ? 'Your mic is ready to play.'
+                : verdict === 'too-quiet'
+                  ? 'Move closer, or check that the mic is not muted.'
+                  : 'Try “testing, testing”.'}
+            </p>
+          </div>
         </>
       )}
     </div>

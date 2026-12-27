@@ -7,18 +7,21 @@
 // night exists for eight seconds and is gone.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, RotateCcw, MicOff, AudioLines } from 'lucide-react';
+import { MicOff, Pause, Play } from 'lucide-react';
 import { VoiceClip } from '@/hooks/useVoiceRecorder';
+import { stage } from './stage/Stage';
+
+/** The shape of somebody talking, not of this recording: reading that would mean decoding it. */
+const BARS = Array.from({ length: 34 }, (_, i) => 0.18 + Math.abs(Math.sin(i * 0.9) * Math.cos(i * 0.31)) * 0.82);
 
 interface VoiceReplayProps {
   clip: VoiceClip | null;
   performerName: string;
   /** Shown instead of the player when there is nothing to replay. */
   emptyHint?: string;
-  compact?: boolean;
 }
 
-export default function VoiceReplay({ clip, performerName, emptyHint, compact = false }: VoiceReplayProps) {
+export default function VoiceReplay({ clip, performerName, emptyHint }: VoiceReplayProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -42,30 +45,19 @@ export default function VoiceReplay({ clip, performerName, emptyHint, compact = 
     void el.play().catch(() => setPlaying(false));
   };
 
-  const replay = () => {
-    const el = audioRef.current;
-    if (!el) return;
-    el.currentTime = 0;
-    void el.play().catch(() => setPlaying(false));
-  };
-
   if (!clip) {
     return (
-      <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 flex items-center gap-2.5 text-gray-400">
-        <MicOff className="w-4 h-4 shrink-0" />
-        <p className="text-xs font-bold">{emptyHint ?? 'No replay captured for this round.'}</p>
-      </div>
+      <p className={stage.hint}>
+        <MicOff className="mr-1.5 inline h-4 w-4 align-[-3px]" />
+        {emptyHint ?? 'No replay this round.'}
+      </p>
     );
   }
 
   const seconds = Math.max(1, Math.round(clip.durationMs / 1000));
 
   return (
-    <div
-      className={`rounded-2xl border border-partyCyan/40 bg-gradient-to-r from-partyPurple/30 to-white/5 ${
-        compact ? 'px-3 py-2.5' : 'px-4 py-3.5'
-      }`}
-    >
+    <div className={stage.replay}>
       <audio
         ref={audioRef}
         src={clip.url}
@@ -84,50 +76,18 @@ export default function VoiceReplay({ clip, performerName, emptyHint, compact = 
           }
         }}
       />
-
-      <div className="flex items-center gap-3">
-        <button
-          onClick={toggle}
-          className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center font-black transition-all shadow-lg ${
-            playing
-              ? 'bg-partyYellow text-partyDark scale-105'
-              : 'bg-emerald-500 text-partyDark hover:scale-105 glow-emerald'
-          }`}
-          aria-label={playing ? 'Pause replay' : 'Play replay'}
-        >
-          {playing ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
-        </button>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <AudioLines className={`w-3.5 h-3.5 text-partyCyan ${playing ? 'animate-pulse' : ''}`} />
-            <p className="text-[11px] font-black text-white uppercase tracking-wider truncate">
-              {performerName}&apos;s attempt · {seconds}s
-            </p>
-          </div>
-
-          <div className="mt-1.5 h-2 rounded-full bg-partyDark/80 overflow-hidden border border-white/10">
-            <div
-              className="h-full bg-gradient-to-r from-emerald-400 via-partyYellow to-terracotta transition-[width] duration-100"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-
-          {plays > 0 && (
-            <p className="text-[10px] text-gray-400 mt-1">
-              Played {plays}× {plays >= 3 ? '— somebody is enjoying this 😭' : ''}
-            </p>
-          )}
+      <button type="button" onClick={toggle} aria-label={playing ? 'Pause replay' : 'Play replay'}>
+        {playing ? <Pause className="h-7 w-7 fill-current" /> : <Play className="ml-1 h-7 w-7 fill-current" />}
+      </button>
+      <div>
+        <div className={stage.bars} aria-hidden="true">
+          {BARS.map((h, i) => (
+            <i key={i} data-on={progress > 0 && (i / BARS.length) * 100 <= progress} style={{ '--h': h } as React.CSSProperties} />
+          ))}
         </div>
-
-        <button
-          onClick={replay}
-          className="shrink-0 px-2.5 py-2 rounded-xl glass-pill text-partyCyan hover:text-white border border-white/15 transition-all"
-          title="Play it again"
-          aria-label="Play again"
-        >
-          <RotateCcw className="w-4 h-4" />
-        </button>
+        <small>
+          {plays > 0 ? `Played ${plays} ${plays === 1 ? 'time' : 'times'}` : `Hear ${performerName} again, ${seconds}s`}
+        </small>
       </div>
     </div>
   );

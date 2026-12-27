@@ -13,10 +13,13 @@
 // own (worlds/bird/BirdWatch).
 
 import React from 'react';
-import { Mic, Radio, AlertTriangle } from 'lucide-react';
 import { LiveMiniGameState, Player } from '@/lib/types';
-import { MINIGAME_ICONS, MINIGAME_LABELS } from '@/lib/gameRules';
-import AvatarIllustration from './AvatarIllustration';
+import type { BriefingId } from '@/lib/miniGameBriefings';
+import { BRIEFING_LABELS } from './MiniGameBriefing';
+import { plain } from './room/plain';
+import Stage, { Hud, stage, titleFont } from './stage/Stage';
+import { Waiting } from './stage/parts';
+import ui from './ui/ui.module.css';
 import { useCountdown } from '@/hooks/useCountdown';
 
 interface SpectatorViewProps {
@@ -24,6 +27,8 @@ interface SpectatorViewProps {
   live: LiveMiniGameState | null;
   /** Fallback label when nothing has been reported yet. */
   label: string;
+  /** Whose scenery to put up until they report in. */
+  game?: BriefingId;
   /**
    * Epoch ms at which the room gives up on this performer and moves on.
    *
@@ -41,7 +46,7 @@ const SHOW_COUNTDOWN_WITHIN_MS = 90_000;
 /** Older than this and the performer has probably stalled or dropped. */
 const STALE_MS = 6000;
 
-export default function SpectatorView({ activePlayer, live, label, movingOnAt }: SpectatorViewProps) {
+export default function SpectatorView({ activePlayer, live, label, game: on, movingOnAt }: SpectatorViewProps) {
   const mine = !!live && live.playerId === activePlayer.id;
   const quiet = !mine || Date.now() - (live?.at ?? 0) >= STALE_MS;
   /**
@@ -64,93 +69,60 @@ export default function SpectatorView({ activePlayer, live, label, movingOnAt }:
   const secondsLeft = useCountdown(movingOnAt, SHOW_COUNTDOWN_WITHIN_MS);
   const showCountdown = quiet && secondsLeft !== null;
 
+  const progress = fresh && typeof live?.progress === 'number' ? Math.max(0, Math.min(1, live.progress)) : null;
+
   return (
-    <div className="glass-card rounded-3xl p-5 sm:p-6 border border-partyCyan/40 bg-slate-900/70 space-y-4">
-      {/* Who is on */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <AvatarIllustration avatar={activePlayer.avatar} size="md" isSpeaking={fresh} />
-          <div className="min-w-0">
-            <span className="text-[10px] text-partyCyan font-black uppercase tracking-wider flex items-center gap-1.5">
-              <Radio className="w-3 h-3 animate-pulse" /> WATCHING LIVE
-            </span>
-            <h3 className="font-extrabold text-lg text-white truncate">{activePlayer.name}</h3>
-            {game && (
-              <p className="text-[11px] text-gray-400">
-                {MINIGAME_ICONS[game]} {MINIGAME_LABELS[game]}
+    <Stage game={game ?? on ?? 'voice_arena'}>
+      <Hud player={activePlayer} sub={game ?? on ? BRIEFING_LABELS[(game ?? on)!] : 'Live'} talking={fresh}>
+        {typeof live?.score === 'number' && fresh && (
+          <span className={stage.clock} aria-label={`${live.score} points`}>
+            {live.score} <small>pts</small>
+          </span>
+        )}
+      </Hud>
+
+      <div className={stage.middle}>
+        {/* The prompt they are facing */}
+        {fresh && live?.prompt ? (
+          <>
+            <p className={stage.hint}>They have to do this</p>
+            <h2 className={`${stage.ask} ${titleFont.className}`} data-long={live.prompt.length > 26} style={{ color: 'var(--glow)' }}>
+              {live.prompt}
+            </h2>
+            {live.detail && <p className={stage.say}>{calm(live.detail)}</p>}
+            {live.status && (
+              <p className={stage.streak} style={{ '--ink': live.good === false ? '#ff9d92' : live.good ? '#2ee59d' : '#fff' } as React.CSSProperties} aria-live="polite">
+                {calm(live.status)}
               </p>
             )}
-          </div>
-        </div>
-
-        {typeof live?.score === 'number' && fresh && (
-          <div className="text-right shrink-0">
-            <p className="text-[10px] font-black text-gray-400 uppercase">Score</p>
-            <p className="text-2xl font-black text-partyYellow">{live.score}</p>
-          </div>
+          </>
+        ) : (
+          <Waiting player={activePlayer} talking={!dropped}>
+            {activePlayer.name} {plain(label)}
+          </Waiting>
+        )}
+        {(showCountdown || (dropped && !fresh)) && (
+          <p className={ui.alert}>{showCountdown ? `No answer. Moving on in ${secondsLeft}s` : 'Their connection dropped for a moment'}</p>
         )}
       </div>
 
-      {/* The prompt they are facing */}
-      {fresh && live?.prompt ? (
-        <div
-          className={`rounded-2xl border-2 p-5 text-center transition-colors ${
-            live.good === false
-              ? 'bg-red-500/15 border-red-500/50'
-              : live.good
-              ? 'bg-emerald-500/15 border-emerald-400/50'
-              : 'bg-partyDark/80 border-partyYellow/40'
-          }`}
-        >
-          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-            They have to
-          </p>
-          <p className="text-3xl sm:text-4xl font-black text-partyYellow drop-shadow break-words">
-            {live.prompt}
-          </p>
-          {live.detail && <p className="text-xs text-partyCyan font-mono mt-1">{live.detail}</p>}
-          {live.status && (
-            <p
-              className={`text-sm font-extrabold mt-2 ${
-                live.good === false ? 'text-red-300' : live.good ? 'text-emerald-300' : 'text-white'
-              }`}
-            >
-              {live.status}
-            </p>
-          )}
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-white/10 bg-white/5 p-6 text-center space-y-2">
-          <Mic className="w-8 h-8 text-gray-500 mx-auto animate-pulse" />
-          <p className="text-sm font-bold text-gray-300">{label}</p>
-          {dropped && !showCountdown && (
-            <p className="text-[11px] text-amber-300 flex items-center justify-center gap-1.5">
-              <AlertTriangle className="w-3 h-3" /> Lost their signal for a moment…
-            </p>
-          )}
-        </div>
-      )}
-
-      {showCountdown && (
-        <p className="text-[11px] text-amber-300 flex items-center justify-center gap-1.5 font-bold">
-          <AlertTriangle className="w-3 h-3" />
-          No answer — moving on in {secondsLeft}s
+      <div className={stage.bottom}>
+        {/* How far through the attempt they are */}
+        {progress !== null && (
+          <div className={stage.track} role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="How far through they are">
+            <i style={{ width: `${progress * 100}%` }} />
+          </div>
+        )}
+        <p data-players-only className={stage.hint}>
+          Listen in on the call while they go.
         </p>
-      )}
-
-      {/* How far through the attempt they are */}
-      {fresh && typeof live?.progress === 'number' && (
-        <div className="h-2 rounded-full bg-partyDark overflow-hidden border border-white/10">
-          <div
-            className="h-full bg-gradient-to-r from-emerald-400 via-partyYellow to-terracotta transition-all duration-500"
-            style={{ width: `${Math.round(Math.max(0, Math.min(1, live.progress)) * 100)}%` }}
-          />
-        </div>
-      )}
-
-      <p data-players-only className="text-[10px] text-gray-500 text-center">
-        Listen in on the group call while they go
-      </p>
-    </div>
+      </div>
+    </Stage>
   );
 }
+
+/** Shouting reads worse the bigger it is. */
+const calm = (text: string) => {
+  const t = plain(text);
+  return t === t.toUpperCase() ? t[0] + t.slice(1).toLowerCase() : t[0].toUpperCase() + t.slice(1);
+};

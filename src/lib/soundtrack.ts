@@ -17,6 +17,8 @@ export type SoundtrackScreen =
   | 'mini_game'
   | 'asteroid_defense'
   | 'ludo'
+  | 'whot'
+  | 'words'
   | 'chess'
   | 'team_battle';
 
@@ -66,6 +68,18 @@ export const SOUNDTRACKS: Record<SoundtrackScreen, Soundtrack> = {
     src: `${AUDIO}/drmseq-space-station-247790.mp3`,
     volume: 0.2,
     mood: 'Station hum. Ludo is slower and turn-based, so nothing frantic.',
+  },
+
+  whot: {
+    src: `${AUDIO}/drmseq-space-station-247790.mp3`,
+    volume: 0.2,
+    mood: 'The same table in space as Ludo, and the same unhurried pace.',
+  },
+
+  words: {
+    src: `${AUDIO}/hitslab-video-game-gaming-minecraft-music-557448.mp3`,
+    volume: 0.14,
+    mood: 'Shared with chess: people are thinking, and a busy loop gets in the way of spelling.',
   },
 
   chess: {

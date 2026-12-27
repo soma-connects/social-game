@@ -32,6 +32,8 @@ const MODE_LABELS: Record<string, string> = {
   team_battle: 'Team battle',
   chess: 'Chess',
   ludo: 'Ludo',
+  whot: 'Whot',
+  words: 'Words',
   ai_master: 'AI Master',
   unknown: 'Unrecorded',
 };

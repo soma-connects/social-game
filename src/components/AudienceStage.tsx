@@ -27,6 +27,8 @@ import { getTeam } from '@/lib/gameRules';
 const loading = () => <p className="p-10 text-center text-sm font-bold text-cyan-300 animate-pulse">Setting up the game...</p>;
 const ChessGame = dynamic(() => import('./chess/ChessGame'), { loading });
 const LudoGame = dynamic(() => import('./ludo/LudoGame'), { loading });
+const WhotGame = dynamic(() => import('./whot/WhotGame'), { loading });
+const WordsGame = dynamic(() => import('./words/WordsGame'), { loading });
 
 /** Games one player performs while the rest watch, and what to say they are doing. */
 const PERFORMING: Partial<Record<GamePhase, string>> = {
@@ -78,6 +80,10 @@ export default function AudienceStage({ room, holding, onShown }: { room: RoomSt
       return <ChessGame room={room} myPlayer={viewer} roomId={roomId} />;
     case 'ludo_match':
       return <LudoGame room={room} myPlayer={viewer} roomId={roomId} />;
+    case 'whot_match':
+      return <WhotGame room={room} myPlayer={viewer} />;
+    case 'words_match':
+      return <WordsGame room={room} myPlayer={viewer} />;
     case 'roadmap_turn':
     case 'branch_choice':
     case 'peer_dare': {
@@ -127,7 +133,7 @@ export default function AudienceStage({ room, holding, onShown }: { room: RoomSt
 
 /** Scores along the top, for the games that keep them. */
 export function AudienceScores({ room }: { room: RoomState }) {
-  const between: GamePhase[] = ['lobby', 'chess_match', 'ludo_match', 'team_battle_intro', 'team_battle_recap', 'game_over'];
+  const between: GamePhase[] = ['lobby', 'chess_match', 'ludo_match', 'whot_match', 'words_match', 'team_battle_intro', 'team_battle_recap', 'game_over'];
   if (between.includes(room.phase)) return null;
   if (room.roomType === 'team_battle') return <BattleScoreboard room={room} />;
   const active = room.players[room.activePlayerIndex];
@@ -136,7 +142,7 @@ export function AudienceScores({ room }: { room: RoomState }) {
       {room.players.map((p) => (
         <li
           key={p.id}
-          className={`flex shrink-0 items-center gap-2 rounded-full border-2 bg-[#0d0c26] py-1 pl-1 pr-3.5 ${p.id === active?.id ? 'border-white' : 'border-white/20'}`}
+          className={`relative flex shrink-0 items-center gap-2 rounded-full border-2 bg-[#0d0c26] py-1 pl-1 pr-3.5 ${p.id === active?.id ? 'border-white' : 'border-white/20'}`}
         >
           <AvatarIllustration avatar={p.avatar} size="sm" />
           <span className="text-sm font-bold text-white">{p.name}</span>

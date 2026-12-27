@@ -42,7 +42,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="antialiased min-h-screen overflow-x-hidden selection:bg-partyPink selection:text-white bg-[#0d1117]">
+      <body className="antialiased min-h-screen overflow-x-hidden selection:bg-partyPink selection:text-white">
         <StarfieldCanvas />
         <AuthWarmup />
         {children}

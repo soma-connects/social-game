@@ -76,7 +76,7 @@ const MINI_GAME_CATALOGUE: Record<MiniGameId, Omit<MiniGameInfo, 'id'>> = {
     blurb: 'Say the prompt before the timer dies',
   },
   pitch_bird: {
-    label: 'PitchBird', icon: '\u{1F426}',
+    label: 'Pitch Bird', icon: '\u{1F426}',
     blurb: 'Fly through gates using your pitch',
   },
   solfege: {
@@ -155,7 +155,7 @@ export function describePerformance(performance: number): string {
   if (p < 0.4) return 'Decent effort.';
   if (p < 0.6) return 'Solid run!';
   if (p < 0.8) return 'Sharp! Big movement.';
-  if (p < 0.95) return 'Excellent — maximum distance!';
+  if (p < 0.95) return 'Excellent, maximum distance!';
   return 'Flawless! Maximum distance.';
 }
 
@@ -229,7 +229,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     icon: '💥',
     // Planted on the road ahead rather than on a chosen player: it costs a life
     // from whoever walks into it, which may well turn out to be you.
-    description: 'Bury a hidden mine up the road — costs a life to whoever finds it',
+    description: 'Bury a hidden mine up the road. It costs a life to whoever finds it',
     price: 130,
     target: 'self',
   },
@@ -249,7 +249,7 @@ export const MINE_SETBACK = 3;
 // a theme picker that redresses a board you cannot see, and an empty inventory.
 
 /** The standalone boards, which bring their own rules and their own surface. */
-const STANDALONE_BOARDS: readonly GamePhase[] = ['chess_match', 'ludo_match'];
+const STANDALONE_BOARDS: readonly GamePhase[] = ['chess_match', 'ludo_match', 'whot_match', 'words_match'];
 
 export type PhaseChrome = {
   /** Map themes only ever redress the roadmap board. */
@@ -410,7 +410,7 @@ export function personalDaresAllowed(room: {
 
 /** What to tell a player who just tried to use one anyway. */
 export const DARE_BLOCKED_MESSAGE =
-  'Dares are off in public rooms — they only work with people you actually know.';
+  'Dares are off in public rooms. They only work with people you actually know.';
 
 /**
  * Whether Truth or Dare may run in this room.
@@ -432,7 +432,7 @@ export function truthOrDareAllowed(room: {
 }
 
 export const TRUTH_OR_DARE_BLOCKED_MESSAGE =
-  'Truth or Dare is off in public rooms — it only works with people you actually know.';
+  'Truth or Dare is off in public rooms. It only works with people you actually know.';
 
 /** Minimum age the acknowledgement asks the player to confirm. */
 export const PUBLIC_ROOM_MIN_AGE = 16;
@@ -1123,7 +1123,7 @@ export function resolveTile(position: number, playerHasShield: boolean = false):
     return {
       position: clamped,
       banner: '📦 SUPPLY DROP! +75 COINS!',
-      message: `Salvage secured — ${SUPPLY_DROP_COINS} coins for the buff shop.`,
+      message: `Salvage secured, ${SUPPLY_DROP_COINS} coins for the buff shop.`,
       triggersDare: false,
       triggersDuel: false,
       triggersTrap: false,
@@ -1150,7 +1150,7 @@ export function resolveTile(position: number, playerHasShield: boolean = false):
     return {
       position: clamped,
       banner: '🎤 DARE TILE!',
-      message: 'The crew has a dare for you — and they are judging it.',
+      message: 'The crew has a dare for you, and they are judging it.',
       triggersDare: true,
       triggersDuel: false,
       triggersTrap: false,
@@ -1162,7 +1162,7 @@ export function resolveTile(position: number, playerHasShield: boolean = false):
     return {
       position: clamped,
       banner: '⚔️ DUEL TILE!',
-      message: 'A rival is pulled in to argue it out — the room decides.',
+      message: 'A rival is pulled in to argue it out. The room decides.',
       triggersDare: false,
       triggersDuel: true,
       triggersTrap: false,

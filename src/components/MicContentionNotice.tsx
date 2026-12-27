@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { MicOff } from 'lucide-react';
 import { speechEngine } from '@/lib/speechService';
 import { isMobileAudioPlatform, micStream } from '@/lib/micStream';
+import s from './room/room.module.css';
+import { words } from './worlds/fonts';
 
 interface MicContentionNoticeProps {
   /** Whether a listenForSpeech session is currently meant to be running. */
@@ -58,19 +59,13 @@ export default function MicContentionNotice({ active, onClaimPriority }: MicCont
   if (!stalled) return null;
 
   return (
-    <div className="rounded-lg border border-amber-500/50 bg-black/85 px-3 py-2 text-[10px] leading-relaxed text-amber-200">
-      <p className="font-black tracking-wider">NOT HEARING YOU</p>
-      <p className="text-amber-300/80">
-        Your phone can only give the microphone to one thing at a time, and the voice call has it.
-      </p>
-      <button
-        onClick={onClaimPriority}
-        className="mt-2 w-full rounded-md border border-amber-400/60 bg-amber-400/15 px-3 py-2 text-[11px] font-black tracking-wide text-amber-100 active:scale-95"
-      >
-        LET THE GAME HEAR ME
-        <span className="mt-0.5 block text-[9px] font-bold text-amber-300/70">
-          Leaves the voice call until you are done here
-        </span>
+    <div className={`${s.note} ${words.className}`} role="alert">
+      <span>
+        <b>Not hearing you</b>
+        The call has your mic, and a phone can only give it to one thing at a time.
+      </span>
+      <button type="button" onClick={onClaimPriority}>
+        Let the game hear me
       </button>
     </div>
   );

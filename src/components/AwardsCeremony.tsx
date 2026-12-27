@@ -1,10 +1,16 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { Bomb, Crown, Flame, Laugh, LucideIcon, Medal, Rocket, Star, Target } from 'lucide-react';
 import type { Award } from '@/lib/gameRules';
 import type { Player } from '@/lib/types';
-import AvatarIllustration from './AvatarIllustration';
+import { titleFont } from './stage/Stage';
+import w from './stage/shows.module.css';
+import Face from './ui/Face';
+import ui from './ui/ui.module.css';
+
+/** What each prize is for, by the ids in gameRules. */
+const BADGES: Record<string, LucideIcon> = { mvp: Crown, hottest: Flame, crowd: Laugh, consistent: Target, highlight: Star, comeback: Rocket, wahala: Bomb };
 
 /**
  * The closing awards, revealed one at a time.
@@ -38,52 +44,33 @@ export default function AwardsCeremony({
   const allShown = revealed >= awards.length;
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-center gap-3">
-        <h3 className="text-sm font-black text-white/80 tracking-widest uppercase">Night&apos;s Honours</h3>
+    <section className={w.prizes}>
+      <header>
+        <h3 className={titleFont.className}>Prizes of the night</h3>
         {!allShown && (
-          <button
-            onClick={() => setRevealed(awards.length)}
-            className="text-[10px] font-black text-gray-400 hover:text-white border border-white/20 rounded-full px-2 py-0.5 transition-colors"
-          >
-            SKIP
+          <button type="button" onClick={() => setRevealed(awards.length)} className={ui.link}>
+            Show them all
           </button>
         )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      </header>
+      <ul>
         {awards.slice(0, revealed).map((award) => {
           const player = byId.get(award.playerId);
+          const Badge = BADGES[award.id] ?? Medal;
           return (
-            <motion.div
-              key={award.id}
-              initial={{ opacity: 0, y: 18, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-              className="flex items-center gap-3 rounded-2xl p-3 border-2 text-left backdrop-blur-md"
-              style={{ borderColor: `${award.color}66`, backgroundColor: `${award.color}14` }}
-            >
-              <div className="text-2xl shrink-0" aria-hidden>
-                {award.icon}
+            <li key={award.id} className="animate-fadeIn" style={{ '--ink': award.color } as React.CSSProperties}>
+              {player ? <Face avatar={player.avatar} size={60} ink={award.color} /> : <span />}
+              <div>
+                <b>
+                  {award.playerName}, {award.title}
+                </b>
+                <small>{award.detail}</small>
               </div>
-
-              {player && (
-                <div className="shrink-0">
-                  <AvatarIllustration avatar={player.avatar} size="sm" />
-                </div>
-              )}
-
-              <div className="min-w-0">
-                <p className="text-[10px] font-black tracking-wider uppercase" style={{ color: award.color }}>
-                  {award.title}
-                </p>
-                <p className="text-sm font-black text-white truncate">{award.playerName}</p>
-                <p className="text-[11px] text-gray-300 truncate">{award.detail}</p>
-              </div>
-            </motion.div>
+              <Badge aria-hidden="true" strokeWidth={2.4} />
+            </li>
           );
         })}
-      </div>
-    </div>
+      </ul>
+    </section>
   );
 }

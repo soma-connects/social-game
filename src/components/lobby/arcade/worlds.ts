@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { ArtId, Game } from '../games';
 import { TAU, paint, group, shine } from './things';
+import { stamp } from '../../whot/art';
 
 const { PI, sin, cos, random, abs, min } = Math;
 const W = 512, H = 256;
@@ -75,6 +76,29 @@ const SKIN: Record<ArtId, (c: CanvasRenderingContext2D) => void> = {
       c.fill();
     });
     spots(c, 34, 'rgba(0,0,0,.09)', 13);
+  },
+  // Dark red seas, with the five Whot shapes for its lands.
+  whot: (c) => {
+    bands(c, ['#4a0a20', '#5d0f2a', '#430819', '#6b1430'], 0.6);
+    for (let i = 0; i < 24; i += 1) {
+      stamp(c, i % 5, (i % 6) * 86 + (i > 5 && i < 12 || i > 17 ? 84 : 41), 38 + Math.floor(i / 6) * 60, 22, i % 4 === 1 ? '#ffc95c' : '#f8efd9');
+    }
+    spots(c, 26, 'rgba(20,0,8,.22)', 11);
+  },
+  // A night sea with cities laid out like the squares of the word board.
+  words: (c) => {
+    fill(c, '#082338');
+    const lands = ['#0f6b74', '#0f6b74', '#efc572', '#1f8f98', '#a2305a', '#0b4654', '#efc572'];
+    for (let x = 0; x < 24; x += 1) {
+      for (let y = 1; y < 11; y += 1) {
+        const n = (x * 7 + y * 13 + ((x * y) % 5) * 3) % 11;
+        if (n > 6) continue;
+        c.fillStyle = lands[n];
+        c.beginPath();
+        c.roundRect(x * (W / 24) + 1.5, y * (H / 12) + 1.5, W / 24 - 3, H / 12 - 3, 3);
+        c.fill();
+      }
+    }
   },
   // A dark machine world with glowing tracks.
   ai: (c) => {

@@ -34,7 +34,7 @@ export const TRUTH_OR_DARE_CATEGORIES: TruthOrDareCategoryInfo[] = [
     id: 'silly',
     label: 'Silly & Physical',
     emoji: '🤪',
-    blurb: 'Classic party dares — sing, dance, impressions, tongue twisters.',
+    blurb: 'Classic party dares: sing, dance, impressions, tongue twisters.',
   },
   {
     id: 'deep',
@@ -64,7 +64,7 @@ export const TRUTH_OR_DARE_CATEGORIES: TruthOrDareCategoryInfo[] = [
     id: 'spicy',
     label: 'Spicy',
     emoji: '🌶️',
-    blurb: 'Bold, flirty, teasing — for consenting adults. Never explicit.',
+    blurb: 'Bold, flirty, teasing. For consenting adults. Never explicit.',
     spicy: true,
   },
 ];
@@ -105,7 +105,7 @@ export const TRUTH_OR_DARE_PROMPTS: TruthOrDarePrompt[] = [
   { id: 't_silly_6', type: 'truth', category: 'silly', text: "What's the strangest thing currently in your pockets or bag?" },
   { id: 'd_silly_1', type: 'dare', category: 'silly', text: 'Do your best Nollywood crying scene for 15 seconds.' },
   { id: 'd_silly_2', type: 'dare', category: 'silly', text: 'Talk in an accent the room picks for the next two rounds.' },
-  { id: 'd_silly_3', type: 'dare', category: 'silly', text: 'Let the group pick your dance move — perform it for 10 seconds.' },
+  { id: 'd_silly_3', type: 'dare', category: 'silly', text: 'Let the group pick your dance move, then perform it for 10 seconds.' },
   { id: 'd_silly_4', type: 'dare', category: 'silly', text: 'Say the alphabet backwards as fast as you can.' },
   { id: 'd_silly_5', type: 'dare', category: 'silly', text: 'Do an impression of another player until someone guesses who.' },
   { id: 'd_silly_6', type: 'dare', category: 'silly', text: 'Sing the chorus of the last song you listened to, opera style.' },
@@ -129,10 +129,10 @@ export const TRUTH_OR_DARE_PROMPTS: TruthOrDarePrompt[] = [
   { id: 't_hot_takes_2', type: 'truth', category: 'hot_takes', text: 'Who in this room would you trust to plan a trip, no debate?' },
   { id: 't_hot_takes_3', type: 'truth', category: 'hot_takes', text: "What's a trend everyone loves that you secretly can't stand?" },
   { id: 't_hot_takes_4', type: 'truth', category: 'hot_takes', text: 'What is one thing about your city that outsiders always get wrong?' },
-  { id: 't_hot_takes_5', type: 'truth', category: 'hot_takes', text: 'Pick one: money or time — which do you actually protect more?' },
+  { id: 't_hot_takes_5', type: 'truth', category: 'hot_takes', text: 'Pick one: money or time. Which do you actually protect more?' },
   { id: 't_hot_takes_6', type: 'truth', category: 'hot_takes', text: "What's a \"hill you'll die on\" opinion, even if it's petty?" },
   { id: 'd_hot_takes_1', type: 'dare', category: 'hot_takes', text: 'Defend an opinion the group assigns you for 30 seconds like it\'s fact.' },
-  { id: 'd_hot_takes_2', type: 'dare', category: 'hot_takes', text: 'Roast the room for 20 seconds — nobody is safe, keep it playful.' },
+  { id: 'd_hot_takes_2', type: 'dare', category: 'hot_takes', text: 'Roast the room for 20 seconds. Nobody is safe, keep it playful.' },
   { id: 'd_hot_takes_3', type: 'dare', category: 'hot_takes', text: 'Debate the player across from you: jollof rice, Nigerian vs Ghanaian.' },
   { id: 'd_hot_takes_4', type: 'dare', category: 'hot_takes', text: 'Give a fake TED talk on the pettiest hot take you have.' },
   { id: 'd_hot_takes_5', type: 'dare', category: 'hot_takes', text: 'Argue that your worst habit is actually a personality strength.' },
@@ -146,7 +146,7 @@ export const TRUTH_OR_DARE_PROMPTS: TruthOrDarePrompt[] = [
   { id: 't_knowledge_5', type: 'truth', category: 'knowledge', text: "What's a fact you know that always surprises people?" },
   { id: 't_knowledge_6', type: 'truth', category: 'knowledge', text: 'What is one thing about AI or tech that genuinely worries you?' },
   { id: 'd_knowledge_1', type: 'dare', category: 'knowledge', text: "Explain your job to the room like you're talking to a 5-year-old." },
-  { id: 'd_knowledge_2', type: 'dare', category: 'knowledge', text: 'Name 5 countries in 10 seconds — miss one, take a forfeit.' },
+  { id: 'd_knowledge_2', type: 'dare', category: 'knowledge', text: 'Name 5 countries in 10 seconds. Miss one, take a forfeit.' },
   { id: 'd_knowledge_3', type: 'dare', category: 'knowledge', text: 'Try to guess what everyone in the room does for a living, one by one.' },
   { id: 'd_knowledge_4', type: 'dare', category: 'knowledge', text: 'Do a 20-second impression of a tech support call gone wrong.' },
   { id: 'd_knowledge_5', type: 'dare', category: 'knowledge', text: 'Recite your password *rules* (not the password!) as a dramatic monologue.' },
@@ -158,9 +158,9 @@ export const TRUTH_OR_DARE_PROMPTS: TruthOrDarePrompt[] = [
   { id: 't_money_career_3', type: 'truth', category: 'money_career', text: "What's a job you'd never admit to wanting?" },
   { id: 't_money_career_4', type: 'truth', category: 'money_career', text: "What's the most impulsive thing you've bought this year?" },
   { id: 't_money_career_5', type: 'truth', category: 'money_career', text: "If money wasn't a factor, what would you actually be doing right now?" },
-  { id: 't_money_career_6', type: 'truth', category: 'money_career', text: "What's your honest relationship with saving money — good, bad, or non-existent?" },
+  { id: 't_money_career_6', type: 'truth', category: 'money_career', text: "What's your honest relationship with saving money: good, bad, or non-existent?" },
   { id: 'd_money_career_1', type: 'dare', category: 'money_career', text: "Pitch your dream business to the room in 30 seconds like it's Shark Tank." },
-  { id: 'd_money_career_2', type: 'dare', category: 'money_career', text: 'Negotiate a fake raise from your "boss" (pick a player) — the room judges your case.' },
+  { id: 'd_money_career_2', type: 'dare', category: 'money_career', text: 'Negotiate a fake raise from your "boss" (pick a player). The room judges your case.' },
   { id: 'd_money_career_3', type: 'dare', category: 'money_career', text: 'Read your last three transactions out loud (skip anything truly private).' },
   { id: 'd_money_career_4', type: 'dare', category: 'money_career', text: 'Do your best impression of your strictest boss or teacher.' },
   { id: 'd_money_career_5', type: 'dare', category: 'money_career', text: 'Sell an ordinary object in the room like it is a luxury product.' },
@@ -170,7 +170,7 @@ export const TRUTH_OR_DARE_PROMPTS: TruthOrDarePrompt[] = [
   { id: 't_spicy_1', type: 'truth', category: 'spicy', text: 'Who in this room would you trust with a secret first?' },
   { id: 't_spicy_2', type: 'truth', category: 'spicy', text: "What's your idea of the most romantic gesture, honestly?" },
   { id: 't_spicy_3', type: 'truth', category: 'spicy', text: "What's a compliment you've received that you still think about?" },
-  { id: 't_spicy_4', type: 'truth', category: 'spicy', text: "Who's someone — celebrity or otherwise — you'd admit to having a crush on?" },
+  { id: 't_spicy_4', type: 'truth', category: 'spicy', text: "Who's someone, famous or not, you'd admit to having a crush on?" },
   { id: 't_spicy_5', type: 'truth', category: 'spicy', text: "What's your biggest green flag in a partner?" },
   { id: 't_spicy_6', type: 'truth', category: 'spicy', text: "What's the boldest move you've made to get someone's attention?" },
   { id: 'd_spicy_1', type: 'dare', category: 'spicy', text: 'Give your best flirty one-liner to a player of your choice.' },
@@ -178,7 +178,7 @@ export const TRUTH_OR_DARE_PROMPTS: TruthOrDarePrompt[] = [
   { id: 'd_spicy_3', type: 'dare', category: 'spicy', text: 'Do your most dramatic slow-motion "entrance" like you just walked into a movie scene.' },
   { id: 'd_spicy_4', type: 'dare', category: 'spicy', text: 'Hold eye contact with the player across from you for 15 seconds, no laughing.' },
   { id: 'd_spicy_5', type: 'dare', category: 'spicy', text: 'Deliver a cheesy pick-up line in your most serious voice.' },
-  { id: 'd_spicy_6', type: 'dare', category: 'spicy', text: 'Whisper one compliment to the player next to you — they can share it or not.' },
+  { id: 'd_spicy_6', type: 'dare', category: 'spicy', text: 'Whisper one compliment to the player next to you. They can share it or not.' },
 ];
 
 export const DEFAULT_TRUTH_OR_DARE_SETTINGS: TruthOrDareSettings = {
@@ -303,6 +303,6 @@ export function isSpicyCategory(category: TruthOrDareCategoryId | null | undefin
 }
 
 export const TRUTH_OR_DARE_SELECTION_LABELS: Record<TruthOrDareSelectionMode, { label: string; emoji: string; blurb: string }> = {
-  wheel: { label: 'Spin the Wheel', emoji: '🎡', blurb: 'Like spinning a bottle — lands on a random player to challenge.' },
-  card: { label: 'Card Flip', emoji: '🃏', blurb: 'Turn order — each player flips their own card when it comes to them.' },
+  wheel: { label: 'Spin the Wheel', emoji: '🎡', blurb: 'Like spinning a bottle. It lands on a random player to challenge.' },
+  card: { label: 'Card Flip', emoji: '🃏', blurb: 'In turn order, each player flips their own card when it comes to them.' },
 };

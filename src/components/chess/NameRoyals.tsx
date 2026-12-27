@@ -1,12 +1,17 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Crown, Mic, Square as StopIcon, X } from 'lucide-react';
+import { Mic, Square as StopIcon } from 'lucide-react';
 import { roomStore } from '@/lib/roomStore';
 import { speechEngine } from '@/lib/speechService';
 import { MAX_PIECE_NAME } from '@/lib/chess/voiceChess';
 import { VoicePiece } from '@/lib/chess/chessTypes';
 import { useUtteranceListener } from '@/hooks/useUtteranceListener';
+import t from '../stage/tables.module.css';
+import { LOOKS } from '../ui/looks';
+import Sheet from '../ui/Sheet';
+import ui from '../ui/ui.module.css';
+import { title } from '../worlds/fonts';
 
 type Royal = 'k' | 'q';
 type Draft = { name: string; heard: string[] };
@@ -115,67 +120,47 @@ export default function NameRoyals({ roomId, king, queen, onClose }: NameRoyalsP
   };
 
   return (
-    <div className="w-full rounded-2xl border border-amber-400/30 bg-slate-950/80 p-3 space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h4 className="text-sm font-black text-white flex items-center gap-1.5">
-            <Crown className="w-4 h-4 text-amber-300" /> Name your king and queen
-          </h4>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Type a name, then say it {TAKES} times so the game learns how you pronounce it.
-          </p>
-        </div>
-        <button onClick={onClose} aria-label="Close naming" className="p-1.5 text-slate-400 hover:text-white">
-          <X className="w-4 h-4" />
+    <Sheet
+      title="Name your king and queen"
+      sub={`Type a name, then say it ${TAKES} times so the game learns how you say it.`}
+      look={LOOKS.chess}
+      onClose={onClose}
+      foot={
+        <button type="button" onClick={() => void save()} disabled={saving} className={`${ui.go} ${ui.wide} ${title.className}`}>
+          {saving ? 'Saving' : 'Save the names'}
         </button>
-      </div>
-
+      }
+    >
       {(['k', 'q'] as const).map((piece) => (
-        <div key={piece} className="space-y-1">
-          <div className="flex items-center gap-2">
-            <label htmlFor={`royal-${piece}`} className="w-12 text-xs font-bold text-slate-300">
-              {piece === 'k' ? 'King' : 'Queen'}
-            </label>
-            <input
-              id={`royal-${piece}`}
-              value={drafts[piece].name}
-              maxLength={MAX_PIECE_NAME}
-              disabled={recording !== null}
-              onChange={(e) => {
-                const name = e.target.value;
-                // What was heard belonged to the old name.
-                setDrafts((d) => ({ ...d, [piece]: { name, heard: [] } }));
-              }}
-              className="flex-1 min-w-0 rounded-lg bg-slate-900 border border-white/15 px-3 py-2 text-base sm:text-sm text-white focus:border-amber-300 outline-none disabled:opacity-60"
-            />
-            <button
-              onClick={() => void toggleRecording(piece)}
-              disabled={(recording !== null && recording !== piece) || drafts[piece].name.trim().length < 2}
-              className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-black border transition active:scale-95 disabled:opacity-40 ${
-                recording === piece
-                  ? 'bg-red-500/20 border-red-400/60 text-red-200'
-                  : 'bg-amber-400/15 border-amber-400/40 text-amber-200'
-              }`}
-            >
-              {recording === piece ? <StopIcon className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-              {recording === piece ? 'Stop' : 'Say it'}
-            </button>
-          </div>
-          <p className="text-[11px] text-slate-400 pl-14 min-h-[16px]" aria-live="polite">
-            {recording === piece && (connected ? `Say it now (${Math.min(takes + 1, TAKES)} of ${TAKES}). ` : 'Starting the mic… ')}
-            {drafts[piece].heard.length > 0 && `Heard: ${drafts[piece].heard.map((h) => `“${h}”`).join(', ')}`}
+        <div key={piece} className={t.royal}>
+          <label htmlFor={`royal-${piece}`}>{piece === 'k' ? 'King' : 'Queen'}</label>
+          <input
+            id={`royal-${piece}`}
+            value={drafts[piece].name}
+            maxLength={MAX_PIECE_NAME}
+            disabled={recording !== null}
+            onChange={(e) => {
+              const name = e.target.value;
+              // What was heard belonged to the old name.
+              setDrafts((d) => ({ ...d, [piece]: { name, heard: [] } }));
+            }}
+            className={ui.field}
+          />
+          <button type="button" onClick={() => void toggleRecording(piece)} disabled={(recording !== null && recording !== piece) || drafts[piece].name.trim().length < 2} data-on={recording === piece}>
+            {recording === piece ? <StopIcon className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+            {recording === piece ? 'Stop' : 'Say it'}
+          </button>
+          <p aria-live="polite">
+            {recording === piece && (connected ? `Say it now, ${Math.min(takes + 1, TAKES)} of ${TAKES}. ` : 'Starting the mic. ')}
+            {drafts[piece].heard.length > 0 && `Heard ${drafts[piece].heard.map((h) => `“${h}”`).join(', ')}`}
           </p>
         </div>
       ))}
-
-      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
-      <button
-        onClick={() => void save()}
-        disabled={saving}
-        className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-black transition active:scale-95 disabled:opacity-50"
-      >
-        <Check className="w-4 h-4" /> {saving ? 'Saving…' : 'Save names'}
-      </button>
-    </div>
+      {error && (
+        <p role="alert" className={ui.alert}>
+          {error}
+        </p>
+      )}
+    </Sheet>
   );
 }

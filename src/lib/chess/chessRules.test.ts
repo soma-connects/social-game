@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import type { ChessRoomState } from './chessTypes';
 import { currentGame, drawReason, endGame, firstHasWhite, flagIfOutOfTime, offerDraw, replay } from './chessRules';
-import { spokenPromotion } from '@/components/chess/PromotionPicker';
+import { spokenPromotion } from '@/lib/chess/promotion';
 
 const slot = (playerId: string, color: 'w' | 'b') => ({ playerId, name: playerId, color });
 

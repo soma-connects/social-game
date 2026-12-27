@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
 import { Player, RoomState } from '@/lib/types';
 import { audioSFX } from '@/lib/audioFeedback';
 import { roomStore } from '@/lib/roomStore';
@@ -27,6 +27,10 @@ import {
   makeStarfield,
   updateBackdrop,
 } from '@/lib/asteroidScene';
+import Stage, { Hud, MicButton, stage, titleFont } from './stage/Stage';
+import g from './stage/games.module.css';
+import w from './stage/shows.module.css';
+import ui from './ui/ui.module.css';
 
 interface AsteroidDefenseGameProps {
   room: RoomState;
@@ -638,195 +642,104 @@ export default function AsteroidDefenseGame({
 
   // ── chrome ────────────────────────────────────────────────────────────────
 
-  return (
-    <div className="rounded-3xl border border-cyan-500/30 bg-[#080b12] p-3 sm:p-5 space-y-3 shadow-2xl">
-      <audio ref={audioRef} src="/audios/psychronic-let-the-games-begin-21858.mp3" loop preload="none" />
+  /** On a phone the call and the browser's own recogniser cannot both have the mic. */
+  const callHasMic = micStream.isCallActive() && isMobileAudioPlatform() && !speechPriority;
+  const deaf =
+    speechDiag &&
+    (!speechDiag.supported
+      ? 'This browser cannot turn speech into words. Chrome on Android can. Firefox and most in-app browsers cannot.'
+      : speechDiag.lastError === 'not-allowed' || speechDiag.lastError === 'service-not-allowed'
+      ? 'The microphone is blocked. Tap the padlock in the address bar and allow it.'
+      : speechDiag.lastError === 'language-not-supported'
+      ? `This device has no speech model for ${speechDiag.locale}.`
+      : speechDiag.lastError === 'network'
+      ? 'Hearing you needs an internet connection on this device.'
+      : !speechDiag.suspendedMic && micStream.isCallActive() && isMobileAudioPlatform()
+      ? 'Your phone gives the microphone to one thing at a time, and the call has it.'
+      : 'The microphone is open but no speech came through. Check that another app is not holding it.');
+  const held = callHasMic && (deaf || engine === 'browser');
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="text-2xl leading-none">☄️</span>
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-black tracking-[0.2em] text-cyan-300">
-              ASTEROID DEFENSE
-            </h2>
-            <p className="text-[10px] sm:text-xs text-cyan-500/80 truncate">
-              Call the word on the rock to blast it
-            </p>
+  return (
+    <Stage game="asteroid_defense">
+      <audio ref={audioRef} src="/audios/psychronic-let-the-games-begin-21858.mp3" loop preload="none" />
+      <Hud player={activePlayer} sub="Asteroid Defense">
+        {status === 'playing' && (
+          <button type="button" onClick={toggleBgm} aria-label={bgmMuted ? 'Unmute music' : 'Mute music'} className={ui.round}>
+            {bgmMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+          </button>
+        )}
+      </Hud>
+
+      <div className={stage.middle} style={{ paddingInline: 0 }}>
+        {/* The screen. Fixed 16:9 so the pixel grid is never stretched — the old
+            version drew at 600x400 into a wider box, squashing every rock. Words
+            go underneath it: on a phone it is too small to also hold a card. */}
+        <div className={w.cabinet}>
+          <div className={w.tube} data-lost={status === 'game_over'}>
+            <canvas ref={canvasRef} width={VW} height={VH} />
           </div>
         </div>
 
-        {status === 'playing' && (
-          <div className="flex gap-2 shrink-0">
-            <button
-              onClick={toggleBgm}
-              aria-label={bgmMuted ? 'Unmute music' : 'Mute music'}
-              className="p-2 rounded-lg border border-white/10 bg-black/40 text-gray-300 hover:text-white transition"
-            >
-              {bgmMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-            <button
-              onClick={toggleMic}
-              aria-label={isMicMuted ? 'Unmute microphone' : 'Mute microphone'}
-              className={`p-2 rounded-lg border transition ${
-                isMicMuted
-                  ? 'bg-red-500/20 border-red-500/40 text-red-400'
-                  : 'bg-black/40 border-white/10 text-gray-300 hover:text-white'
-              }`}
-            >
-              {isMicMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* The screen. Fixed 16:9 so the pixel grid is never stretched — the old
-          version drew at 600x400 into a wider box, squashing every rock. */}
-      <div className="relative w-full aspect-video rounded-xl overflow-hidden border-2 border-cyan-900/60 bg-[#080b12]">
-        <canvas
-          ref={canvasRef}
-          width={VW}
-          height={VH}
-          className="absolute inset-0 w-full h-full"
-          style={{ imageRendering: 'pixelated' }}
-        />
-
-        {/* Nothing heard for several seconds — say why, rather than letting the
-            player shout at a game that looks fine. */}
-        {speechDiag && (
-          <div className="absolute inset-x-2 bottom-2 rounded-lg border border-amber-500/50 bg-black/85 px-3 py-2 text-[10px] leading-relaxed text-amber-200">
-            <p className="font-black tracking-wider">NOT HEARING YOU</p>
-            <p className="text-amber-300/80">
-              {!speechDiag.supported
-                ? 'This browser has no speech recognition. Chrome on Android works; Firefox and most in-app browsers do not.'
-                : speechDiag.lastError === 'not-allowed' || speechDiag.lastError === 'service-not-allowed'
-                ? 'Microphone permission was refused. Tap the padlock in the address bar and allow it.'
-                : speechDiag.lastError === 'language-not-supported'
-                ? `No speech model for ${speechDiag.locale} on this device.`
-                : speechDiag.lastError === 'network'
-                ? 'Speech recognition needs a network connection on this device.'
-                : !speechDiag.suspendedMic && micStream.isCallActive() && isMobileAudioPlatform()
-                ? 'Your phone can only give the microphone to one thing at a time, and the voice call has it.'
-                : 'The microphone opened but no speech came through. Check that another app is not holding it.'}
-            </p>
-
-            {/* The one case the player can actually fix from here. Opt-in, because
-                taking the mic costs them the call for the rest of the round. */}
-            {!speechPriority && micStream.isCallActive() && isMobileAudioPlatform() && (
-              <button
-                onClick={claimMicForGame}
-                className="mt-2 w-full rounded-md border border-amber-400/60 bg-amber-400/15 px-3 py-2 text-[11px] font-black tracking-wide text-amber-100 active:scale-95"
-              >
-                LET THE GAME HEAR ME
-                <span className="mt-0.5 block text-[9px] font-bold text-amber-300/70">
-                  Leaves the voice call until this round ends
-                </span>
-              </button>
-            )}
-            <p className="mt-1 font-mono text-[9px] text-amber-500/70">
-              {speechDiag.locale} · restarts {speechDiag.restarts} · mic{' '}
-              {speechDiag.suspendedMic ? 'handed over' : 'shared'} · err {speechDiag.lastError ?? 'none'}
-            </p>
-          </div>
-        )}
-
-        {/* Scanlines, for the arcade cabinet feel. */}
-        <div
-          className="absolute inset-0 pointer-events-none opacity-25 mix-blend-overlay"
-          style={{
-            backgroundImage:
-              'repeating-linear-gradient(to bottom, rgba(0,0,0,0.55) 0px, rgba(0,0,0,0.55) 1px, transparent 1px, transparent 3px)',
-          }}
-        />
-
         {status === 'intro' && (
-          // Only partly opaque, so the attract loop shows through behind it.
-          <div className="absolute inset-0 flex items-center justify-center bg-[#080b12]/70 px-5 text-center">
-            <div className="space-y-4 max-w-md rounded-xl border border-cyan-900/60 bg-[#080b12]/90 px-5 py-5">
-              <p className="text-cyan-300 font-black tracking-[0.3em] text-xs sm:text-sm animate-pulse">
-                INCOMING METEOR SHOWER
-              </p>
-              <p className="text-[11px] sm:text-sm text-gray-400 leading-relaxed">
-                Every rock carries a word. Say it out loud and the station fires.
-                They fall faster each wave — and anything that drops past the
-                <span className="text-cyan-400"> scan line</span> is out of the
-                turret&apos;s reach.
-              </p>
-              {micError && (
-                <p className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
-                  {micError}
-                </p>
-              )}
-              <button
-                onClick={startGame}
-                disabled={!ready}
-                className="px-8 py-3 bg-cyan-500 hover:bg-cyan-400 disabled:bg-cyan-900 disabled:text-cyan-500 text-[#080b12] rounded-lg font-black tracking-[0.2em] text-sm shadow-lg shadow-cyan-500/30 transition active:scale-95 disabled:active:scale-100"
-              >
-                {ready ? 'START DEFENSE' : 'CALIBRATING…'}
-              </button>
-            </div>
+          <div className="grid gap-3 px-5">
+            <h2 className={`${stage.ask} ${titleFont.className}`} data-long="true">
+              Say the word on a rock to blast it
+            </h2>
+            <p className={stage.say}>They fall faster every wave. Past the scan line, your gun cannot reach them.</p>
+            {micError && <p className={ui.alert}>{micError}</p>}
           </div>
         )}
-
         {status === 'game_over' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#080b12]/95 px-5 text-center">
-            <div className="space-y-3">
-              <h3 className="text-2xl sm:text-3xl font-black tracking-[0.2em] text-red-400">
-                STATION BREACHED
-              </h3>
-              <p className="text-sm text-gray-300">
-                Final score <span className="text-yellow-400 font-black">{hud.score}</span> · reached
-                wave <span className="text-cyan-300 font-black">{hud.wave}</span>
-              </p>
-              <p className="text-[11px] text-gray-500">Returning to the board…</p>
-            </div>
+          <div className="grid gap-2 px-5">
+            <h2 className={`${stage.ask} ${titleFont.className}`}>The station is gone</h2>
+            <p className={stage.say}>
+              You scored {hud.score} and reached wave {hud.wave}.
+            </p>
           </div>
         )}
       </div>
 
-      {status === 'playing' && (
-        <>
-          <div className="flex items-center gap-2 text-[11px] font-mono">
-            <span className="text-gray-500 shrink-0">HEARD</span>
-            <span className="flex-1 truncate rounded-lg border border-white/10 bg-black/40 px-3 py-1.5 text-cyan-300">
-              {transcript || '…'}
-            </span>
-            <span
-              title={
-                engine === 'browser'
-                  ? 'Browser speech recognition — on a phone it cannot share the mic with the call'
-                  : 'Streaming recognition on the shared mic — the call keeps your voice'
-              }
-              className={`shrink-0 rounded-md border px-1.5 py-1 text-[9px] font-black tracking-wider ${
-                engine === 'browser'
-                  ? 'border-amber-500/40 text-amber-300'
-                  : 'border-emerald-500/40 text-emerald-300'
-              }`}
-            >
-              {engine === 'deepgram' ? 'DEEPGRAM' : engine === 'gemini' ? 'GEMINI' : engine === 'browser' ? 'BROWSER' : 'CONNECTING'}
-            </span>
-          </div>
-
-          {micError && (
-            <p role="status" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] leading-relaxed text-red-200">
-              {micError}
+      <div className={stage.bottom}>
+        {status === 'intro' && (
+          <button type="button" onClick={startGame} disabled={!ready} className={`${ui.go} ${titleFont.className}`}>
+            {ready ? 'Start shooting' : 'Loading the rocks'}
+          </button>
+        )}
+        {status === 'playing' && (
+          <>
+            <p className={g.said} data-empty={!transcript}>
+              {transcript || (engine ? 'Say a word' : 'Getting your mic ready')}
             </p>
-          )}
-
-          {engine === 'browser' && isMobileAudioPlatform() && micStream.isCallActive() && !speechPriority && (
-            <div className="flex flex-col gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-[11px] text-amber-100 sm:flex-row sm:items-center sm:justify-between">
-              <span>Your room call may be holding the phone mic. Give the mic to the game so it can hear your words.</span>
-              <button
-                type="button"
-                onClick={claimMicForGame}
-                className="min-h-10 shrink-0 rounded-lg border border-amber-300/60 bg-amber-300/15 px-3 py-2 text-[10px] font-black tracking-wide text-amber-50 active:scale-95"
-              >
-                LET THE GAME HEAR ME
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </div>
+            <MicButton label={isMicMuted ? 'Unmute microphone' : 'Mute microphone'} on={!isMicMuted} onClick={toggleMic} />
+            {/* Nothing heard for several seconds: say why, rather than letting
+                the player shout at a game that looks fine. */}
+            {(deaf || held) && (
+              <div className={w.fix} role="status">
+                <span>
+                  {deaf && <b>The game cannot hear you</b>}
+                  {deaf || 'Your room call may be holding the phone mic.'}
+                </span>
+                {/* The one case the player can fix from here. Opt-in, because
+                    taking the mic costs them the call for the rest of the round. */}
+                {held && (
+                  <>
+                    <button type="button" onClick={claimMicForGame}>
+                      Let the game hear me
+                    </button>
+                    <small>You leave the call until this round ends.</small>
+                  </>
+                )}
+              </div>
+            )}
+            {micError && (
+              <p role="status" className={ui.alert}>
+                {micError}
+              </p>
+            )}
+          </>
+        )}
+        {status === 'game_over' && <p className={stage.hint}>Back to the board in a moment.</p>}
+      </div>
+    </Stage>
   );
 }
-

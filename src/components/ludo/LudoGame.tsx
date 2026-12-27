@@ -1,15 +1,40 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
+import React, { useEffect, useState } from 'react';
+import { Box, Dices } from 'lucide-react';
 import { RoomState, Player } from '@/lib/types';
 import { roomStore } from '@/lib/roomStore';
-import { chooseBestLudoMove, nextBotAction } from '@/lib/ludo/ludoRules';
-import { LudoColor } from '@/lib/ludo/ludoTypes';
+import { audioSFX } from '@/lib/audioFeedback';
+import { COLOR_NAMES, LUDO_COLOR_ORDER, canMoveLudoToken, chooseBestLudoMove, getLudoNextPosition, ludoName, nextBotAction } from '@/lib/ludo/ludoRules';
+import { showTime, stepOf } from '@/lib/ludo/ludoSteps';
+import type { LudoColor } from '@/lib/ludo/ludoTypes';
+import { useBoardStyle } from '@/lib/chess/boardPreference';
+import BackgroundMusic from '../BackgroundMusic';
+import SettingUp from '../stage/SettingUp';
+import Seated from '../stage/Seated';
+import { plain } from '../room/plain';
+import Stage from '../stage/Stage';
+import t from '../stage/tables.module.css';
+import c from '../court/court.module.css';
+import type { Person } from '../court/people';
+import Sheet from '../ui/Sheet';
+import ui from '../ui/ui.module.css';
+import { title } from '../worlds/fonts';
 import LudoBoard from './LudoBoard';
 import LudoDice from './LudoDice';
-import { audioSFX } from '@/lib/audioFeedback';
-import { Sparkles, Trophy } from 'lucide-react';
-import BackgroundMusic from '../BackgroundMusic';
+import { PAINT, TURNS } from './table';
+
+// Only people who open Ludo on a 3D table download the 3D code.
+const LudoBoard3D = dynamic(() => import('./LudoBoard3D'), {
+  ssr: false,
+  loading: () => (
+    <>
+      <div className={c.window} />
+      <p className={c.wait}>Setting up the board</p>
+    </>
+  ),
+});
 
 interface LudoGameProps {
   room: RoomState;
@@ -17,31 +42,29 @@ interface LudoGameProps {
   roomId: string;
 }
 
-const COLOR_NAMES: Record<LudoColor, string> = {
-  red: 'Red',
-  green: 'Green',
-  yellow: 'Yellow',
-  blue: 'Blue',
-};
-
 export default function LudoGame({ room, myPlayer, roomId }: LudoGameProps) {
   const ls = room.ludoState;
-  const [botRolling, setBotRolling] = useState(false);
-  const [myRolling, setMyRolling] = useState(false);
+  const [boardStyle, setBoardStyle] = useBoardStyle();
+  /** Set when this device could not show the 3D table. Not saved: next time may go better. */
+  const [no3D, setNo3D] = useState<string | null>(null);
+  const [shaking, setShaking] = useState(false);
   /** Bumped to try a bot step again after the server refused it. */
   const [botRetry, setBotRetry] = useState(0);
+  /** The last turn whose horses have finished running, so the words never run ahead of the board. */
+  const [shown, setShown] = useState({ seq: ls?.seq, text: ls?.lastActionText });
+  /** The winner has been read, so the board can be looked at again. */
+  const [seenWin, setSeenWin] = useState(false);
 
-  // Music, including its mute button, is handled by BackgroundMusic below. The
-  // local copy that used to live here only muted this one screen and forgot the
-  // choice the moment you left it.
+  const myColor = ls?.players.find((p) => p.playerId === myPlayer.id)?.color;
+  const isMyTurn = !!ls && myColor === ls.activeColor && !ls.winner;
+  const settled = shown.seq === ls?.seq;
 
-  // Find my color slot
-  const myLudoPlayer = ls?.players.find((p) => p.playerId === myPlayer.id);
-  const myColor = myLudoPlayer?.color;
-  const isMyTurn = myColor === ls?.activeColor;
-
-  // Active player in Ludo
-  const activeLudoPlayer = ls?.players.find((p) => p.color === ls.activeColor);
+  useEffect(() => {
+    if (!ls || settled) return;
+    const timer = window.setTimeout(() => setShown({ seq: ls.seq, text: ls.lastActionText }), showTime(ls));
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ls?.seq, settled]);
 
   // Bots are played by the host's browser and nobody else's. The server only
   // accepts a bot's move from the host, so when every browser tried, everyone
@@ -59,174 +82,190 @@ export default function LudoGame({ room, myPlayer, roomId }: LudoGameProps) {
   useEffect(() => {
     if (!isHost || !botAction || !ls) return;
     let cancelled = false;
-    const rolling = botAction === 'roll';
-    setBotRolling(rolling);
-
+    // It waits for the table to finish showing the turn before.
     const timer = setTimeout(async () => {
-      let result: { error?: string } | undefined;
-      if (rolling) {
-        audioSFX.playDiceRoll();
-        result = await roomStore.rollLudoDice(roomId);
-      } else {
-        const best = chooseBestLudoMove(ls.tokens[ls.activeColor], ls.diceValue!, ls.tokens);
-        if (!best) return;
-        audioSFX.playChoiSuccess();
-        result = await roomStore.moveLudoToken(roomId, best.id);
-      }
-      if (cancelled) return;
-      setBotRolling(false);
+      const best = botAction === 'move' ? chooseBestLudoMove(ls.tokens[ls.activeColor], ls.diceValue!, ls.tokens) : null;
+      if (botAction === 'move' && !best) return;
+      const result: { error?: string } | undefined = best ? await roomStore.moveLudoToken(roomId, best.id) : await roomStore.rollLudoDice(roomId);
       // Refused or lost in transit: try the same step again rather than stall.
-      if (result?.error) window.setTimeout(() => setBotRetry((n) => n + 1), 2000);
-    }, rolling ? 1100 : 900);
-
+      if (!cancelled && result?.error) window.setTimeout(() => setBotRetry((n) => n + 1), 2000);
+    }, showTime(ls) + 480);
     return () => {
       cancelled = true;
       clearTimeout(timer);
-      setBotRolling(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHost, botAction, ls?.seq, ls?.activeColor, roomId, botRetry]);
 
-  if (!ls) {
+  if (!ls) return <SettingUp game="ludo" />;
+
+  const canRoll = isMyTurn && !ls.hasRolled && settled;
+  const roll = async () => {
+    if (!canRoll || shaking) return;
+    setShaking(true);
+    await roomStore.rollLudoDice(roomId);
+    setShaking(false);
+  };
+  const mine = myColor ? ls.tokens[myColor] : [];
+  const picking = isMyTurn && ls.hasRolled && !!ls.diceValue && settled;
+  // Horses on the same square are the same choice, so only one of them is offered.
+  const choices = picking
+    ? mine
+        .filter((token, i) => canMoveLudoToken(token, ls.diceValue!) && mine.findIndex((o) => o.position === token.position) === i)
+        .map((token) => ({ id: token.id, to: stepOf(token.color, getLudoNextPosition(token, ls.diceValue!)) }))
+    : [];
+  const move = (id: number) => {
+    if (picking) void roomStore.moveLudoToken(roomId, id);
+  };
+
+  const seat = myColor ?? 'red';
+  const positions = Object.fromEntries(LUDO_COLOR_ORDER.map((color) => [color, ls.tokens[color].map((token) => token.position)])) as Record<LudoColor, number[]>;
+  const face = ls.lastRoll ?? 6;
+  const in3D = boardStyle === '3d' && !no3D;
+  const over = !!ls.winner && settled;
+  const winner = ls.winner ? ls.players.find((p) => p.color === ls.winner) : null;
+  const winnerLine = ls.winner && (ls.winner === myColor ? 'You win' : `${ludoName(ls, ls.winner)} wins`);
+  const upName = ludoName(ls, ls.activeColor);
+
+  /** The others stand across the table, and everybody else in the room watches from the seats behind. */
+  const playing = new Set(ls.players.map((p) => p.playerId));
+  const people: Person[] = [
+    ...ls.players.filter((p) => p.color !== seat).map((p) => ({ id: p.playerId, name: ludoName(ls, p.color), plays: true })),
+    ...room.players.filter((p) => !playing.has(p.id) && p.id !== myPlayer.id).map((p) => ({ id: p.id, name: p.name })),
+  ];
+
+  /** Everybody sits at the corner of the screen where their yard is: 0 is ours, and it goes round clockwise. */
+  const rider = (place: number) => {
+    const p = ls.players.find((s) => (TURNS[s.color] - TURNS[seat] + 4) % 4 === place)!;
+    const home = ls.tokens[p.color].filter((token) => token.position === 999).length;
+    const { solid, on } = PAINT[p.color];
     return (
-      <div className="flex flex-col items-center justify-center p-8 text-center glass-card rounded-2xl">
-        <p className="text-amber-400 font-bold">Connecting to Ludo Arena...</p>
+      <div className={t.rider} data-up={p.color === ls.activeColor && !ls.winner} style={{ '--ink': solid, '--on-ink': on } as React.CSSProperties}>
+        <Seated room={room} seats={[p]} size={40} ink={solid} />
+        <div>
+          <b>{p.playerId === myPlayer.id ? 'You' : ludoName(ls, p.color)}</b>
+          <span role="img" aria-label={`${COLOR_NAMES[p.color]}, ${home} of 4 home`}>
+            {ls.tokens[p.color].map((token, i) => (
+              <i key={token.id} data-on={i < home} />
+            ))}
+          </span>
+        </div>
       </div>
     );
-  }
-
-  const handleRollDice = async () => {
-    if (!isMyTurn || ls.hasRolled || myRolling) return;
-    setMyRolling(true);
-    const startedAt = Date.now();
-    await roomStore.rollLudoDice(roomId);
-    // Let the die be seen tumbling even when the server answers at once.
-    window.setTimeout(() => setMyRolling(false), Math.max(0, 700 - (Date.now() - startedAt)));
   };
 
-  const handleTokenClick = async (tokenId: number) => {
-    if (!isMyTurn || !ls.hasRolled || !ls.diceValue) return;
-    audioSFX.playChoiSuccess();
-    await roomStore.moveLudoToken(roomId, tokenId);
-  };
+  const line = over
+    ? 'All four horses are home.'
+    : canRoll
+      ? mine.every((token) => token.position === -1)
+        ? 'A six brings a horse out.'
+        : (shown.text && plain(shown.text)) || 'Tap the die.'
+      : picking
+        ? `You rolled ${ls.diceValue}. Tap a horse that glows.`
+        : (shown.text && plain(shown.text)) || 'Red rolls first.';
 
   return (
-    <div className="flex flex-col items-center w-full max-w-lg mx-auto space-y-4 px-2 py-4 select-none relative">
+    <Stage game="ludo" table>
       {/* Track assignment lives in lib/soundtrack.ts. Ludo was sharing the
           lobby's ambient bed, so launching a match changed nothing you
           could hear and the game never felt like it had started. */}
       <BackgroundMusic screen="ludo" />
 
-      <div className="flex items-center justify-between w-full px-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 uppercase tracking-widest flex items-center gap-1.5">
-            🎲 LUDO VOICE PARTY
-          </span>
-          <span className="text-xs font-bold text-slate-400">
-            {myColor ? `You: ${COLOR_NAMES[myColor].toUpperCase()}` : 'Spectating'}
-          </span>
-        </div>
-      </div>
-
-      {/* Turn Indicator & Status Banner */}
-      <div className="w-full flex items-center justify-between px-4 py-2.5 rounded-2xl bg-slate-900/80 border border-white/10 shadow-lg">
-        <div>
-          <span className="text-[10px] uppercase font-black text-slate-400 tracking-wider block">CURRENT TURN</span>
-          <h3 className="text-sm font-black text-white flex items-center gap-2">
-            <span
-              className={`w-3 h-3 rounded-full ${
-                ls.activeColor === 'red'
-                  ? 'bg-red-500 shadow-[0_0_8px_#ef4444]'
-                  : ls.activeColor === 'green'
-                  ? 'bg-emerald-500 shadow-[0_0_8px_#10b981]'
-                  : ls.activeColor === 'yellow'
-                  ? 'bg-amber-500 shadow-[0_0_8px_#f59e0b]'
-                  : 'bg-sky-500 shadow-[0_0_8px_#0ea5e9]'
-              }`}
-            />
-            {activeLudoPlayer?.name || COLOR_NAMES[ls.activeColor]}
-            {isMyTurn && <span className="text-xs text-amber-300 font-bold">(Your Move!)</span>}
-          </h3>
-        </div>
-
-        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 text-right">
-          {ls.winner
-            ? 'Game over'
-            : !isMyTurn
-            ? 'Waiting…'
-            : ls.hasRolled
-            ? 'Pick a token'
-            : 'Tap the dice'}
-        </span>
-      </div>
-
-      {/* Action Ticker */}
-      {ls.lastActionText && (
-        <div className="w-full text-center text-xs font-bold text-amber-300/90 py-1 bg-amber-500/10 border border-amber-500/20 rounded-xl animate-fadeIn">
-          {ls.lastActionText}
-        </div>
-      )}
-
-      {/* The board on its own. The die used to float in the middle of it, which is
-          exactly where the home triangles are, so it sat on the one part of the
-          board every token is racing towards. */}
-      <div className="relative w-full max-w-[520px] mx-auto">
-        <LudoBoard
-          tokens={ls.tokens}
-          activeColor={ls.activeColor}
-          diceValue={ls.diceValue}
-          hasRolled={ls.hasRolled}
-          isMyTurn={isMyTurn}
-          onTokenClick={handleTokenClick}
-        />
-      </div>
-
-      {/* The dice tray, under the board: one die, passed round the table. */}
-      <div
-        className={`w-full max-w-[520px] mx-auto flex items-center justify-between gap-4 rounded-3xl border px-5 py-4 ${
-          isMyTurn && !ls.hasRolled && !ls.winner
-            ? 'border-amber-300/60 bg-amber-500/10'
-            : 'border-white/10 bg-slate-900/70'
-        }`}
-      >
-        <div className="min-w-0">
-          <span className="text-[10px] uppercase font-black text-slate-400 tracking-wider block">
-            {ls.winner ? 'Match over' : isMyTurn ? 'Your roll' : `${activeLudoPlayer?.name ?? COLOR_NAMES[ls.activeColor]} is up`}
-          </span>
-          <span className="text-sm font-black text-white block mt-0.5">
-            {ls.winner
-              ? `${COLOR_NAMES[ls.winner]} wins`
-              : isMyTurn
-              ? ls.hasRolled
-                ? 'Pick a glowing token'
-                : 'Tap the die to roll'
-              : botRolling || activeLudoPlayer?.isAi
-              ? 'Bot is thinking…'
-              : 'Waiting for them…'}
-          </span>
-          <span className="text-[10px] font-bold text-slate-500 block mt-1">A six brings a token out and rolls again.</span>
-        </div>
-        <LudoDice
-          value={ls.diceValue ?? ls.lastRoll ?? null}
-          isRolling={botRolling || myRolling}
-          disabled={!isMyTurn || ls.hasRolled || Boolean(ls.winner)}
-          ready={isMyTurn && !ls.hasRolled && !ls.winner}
-          onRoll={handleRollDice}
-        />
-      </div>
-
-      {/* Victory Celebration Modal */}
-      {ls.winner && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="glass-card rounded-3xl p-6 border-2 border-amber-400 max-w-sm w-full text-center space-y-4 bg-slate-900 shadow-2xl">
-            <Trophy className="w-16 h-16 text-amber-400 mx-auto animate-bounce" />
-            <h2 className="text-2xl font-black text-white uppercase">VICTORY!</h2>
-            <p className="text-sm text-slate-300">
-              <span className="font-black text-amber-300">{COLOR_NAMES[ls.winner].toUpperCase()}</span> has brought all tokens home and won the match!
-            </p>
+      <div className={`${c.hall} select-none`}>
+        <div className={c.top}>
+          <div className={c.heading} data-wide="true">
+            <h2 className={title.className}>{over ? winnerLine : isMyTurn ? 'Your turn' : `${upName} is up`}</h2>
+            <small>{myColor ? `You ride ${COLOR_NAMES[myColor].toLowerCase()}` : 'You are watching'}</small>
+          </div>
+          <div className={t.riders}>
+            {rider(1)}
+            {rider(2)}
           </div>
         </div>
+
+        {boardStyle === null ? (
+          <div className={c.window} />
+        ) : in3D ? (
+          <LudoBoard3D
+            view={{ positions, seat, turn: ls.activeColor, canRoll, shaking, choices, face, roller: ls.roller ?? ls.activeColor, roll: ls.rollSeq ?? 0, winner: ls.winner, people }}
+            label={`Ludo board. ${over ? winnerLine : `${upName} to play`}`}
+            onDie={() => void roll()}
+            onPiece={move}
+            onGiveUp={(reason) => setNo3D(reason === 'slow' ? '3D was running slowly here, so this is the flat board.' : 'This phone could not show the 3D board, so this is the flat one.')}
+          />
+        ) : (
+          <div className={c.window} data-flat="true">
+            <LudoBoard positions={positions} seat={seat} turn={ls.activeColor} choices={choices} afterRoll={ls.rollSeq === ls.seq} onPiece={move} />
+          </div>
+        )}
+
+        <div className={c.foot}>
+          {boardStyle === '3d' && no3D && <p className={`${ui.small} text-center`}>{no3D}</p>}
+          <div className={t.riders}>
+            {rider(0)}
+            {rider(3)}
+          </div>
+          <p className={t.said} data-line="true" aria-live="polite">
+            {line}
+          </p>
+          <div className={c.row}>
+            <button
+              type="button"
+              onClick={() => {
+                if (!in3D) audioSFX.playDiceRoll();
+                void roll();
+              }}
+              disabled={!canRoll || shaking}
+              className={`${ui.go} ${title.className}`}
+            >
+              {canRoll && <Dices className="h-6 w-6" aria-hidden="true" />}
+              {over ? winnerLine : canRoll ? (shaking ? 'Rolling' : 'Roll') : picking ? 'Pick a horse' : isMyTurn ? 'Your turn' : myColor ? `${upName} is up` : 'Watching'}
+            </button>
+            {!in3D && <LudoDice value={face} isRolling={shaking} disabled={!canRoll} ready={canRoll && !shaking} onRoll={() => void roll()} size={52} />}
+            {boardStyle && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNo3D(null);
+                  setBoardStyle(in3D ? 'flat' : '3d');
+                }}
+                aria-label={in3D ? 'Switch to the flat board' : 'Switch to the 3D board'}
+                className={ui.soft}
+              >
+                <Box className="h-5 w-5" aria-hidden="true" /> {in3D ? '2D' : '3D'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {over && !seenWin && (
+        <Sheet
+          title={winnerLine}
+          sub={`${COLOR_NAMES[ls.winner!]} brought all four horses home.`}
+          lead={winner && <Seated room={room} seats={[winner]} size={64} ink={PAINT[winner.color].solid} />}
+          look={{ room: PAINT[ls.winner!].deep, glow: '#ffd166', also: PAINT[ls.winner!].solid }}
+          onClose={() => setSeenWin(true)}
+        >
+          <div className="grid gap-2">
+            {isHost ? (
+              <>
+                <button type="button" onClick={() => void roomStore.startLudoMatch(roomId, ls.players.filter((p) => !p.isAi).length)} className={`${ui.go} ${ui.wide} ${title.className}`}>
+                  Play again
+                </button>
+                <button type="button" onClick={() => void roomStore.endMatch(roomId)} className={`${ui.soft} ${ui.wide}`}>
+                  Back to the lobby
+                </button>
+              </>
+            ) : (
+              <p className={ui.label}>The host can start another game or take everybody back to the lobby.</p>
+            )}
+            <button type="button" onClick={() => setSeenWin(true)} className={ui.link}>
+              Look at the board
+            </button>
+          </div>
+        </Sheet>
       )}
-    </div>
+    </Stage>
   );
 }

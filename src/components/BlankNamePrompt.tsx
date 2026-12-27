@@ -3,6 +3,10 @@
 import React, { useState } from 'react';
 import { Dices } from 'lucide-react';
 import { generatePlayerName } from '@/lib/playerNames';
+import Sheet from './ui/Sheet';
+import ui from './ui/ui.module.css';
+import s from './home/popups.module.css';
+import { title } from './worlds/fonts';
 
 interface BlankNamePromptProps {
   /** Names already in the room, so two people are not handed the same one. */
@@ -17,52 +21,36 @@ export default function BlankNamePrompt({ taken, onUse, onCancel }: BlankNamePro
   const [name, setName] = useState(() => generatePlayerName(taken));
 
   return (
-    <div
-      className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md animate-fadeIn"
-      onKeyDown={(e) => e.key === 'Escape' && onCancel()}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="blank-name-title"
-        className="glass-card w-full max-w-sm space-y-4 rounded-3xl border border-partyYellow/50 bg-slate-900/95 p-6 text-center shadow-2xl"
-      >
-        <div className="space-y-1">
-          <h2 id="blank-name-title" className="text-xl font-black text-white">
-            YOU LEFT YOUR NAME BLANK
-          </h2>
-          <p className="text-sm text-gray-300">Do you want us to generate a name for you?</p>
-        </div>
-
-        <div className="space-y-1 rounded-2xl border border-white/15 bg-partyDark/80 px-4 py-3">
-          <p className="text-2xl font-black text-partyYellow" aria-live="polite">
-            {name}
-          </p>
-          <button
-            type="button"
-            onClick={() => setName((current) => generatePlayerName([...(taken ?? []), current]))}
-            className="mx-auto flex items-center gap-1.5 px-3 text-xs font-black text-partyCyan hover:text-white transition"
-          >
-            <Dices className="h-4 w-4" /> TRY ANOTHER
+    <Sheet
+      title="You left your name blank"
+      sub="Want this one? Your friends will see it."
+      onClose={onCancel}
+      closeLabel="Type my own name"
+      layer={60}
+      foot={
+        <>
+          <button type="button" autoFocus onClick={() => onUse(name)} className={`${ui.go} ${ui.wide} ${title.className}`}>
+            Yes, use this name
           </button>
-        </div>
-
+          <button type="button" onClick={onCancel} className={ui.link}>
+            No, I&apos;ll type my own
+          </button>
+        </>
+      }
+    >
+      <div className={s.tag}>
+        <p className={title.className} aria-live="polite">
+          <span key={name}>{name}</span>
+        </p>
         <button
           type="button"
-          autoFocus
-          onClick={() => onUse(name)}
-          className="w-full rounded-2xl bg-emerald-500 py-3.5 text-base font-black text-partyDark hover:bg-emerald-400 active:scale-95 transition"
+          onClick={() => setName((current) => generatePlayerName([...(taken ?? []), current]))}
+          className={ui.round}
+          aria-label="Try another name"
         >
-          YES, USE THIS NAME
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="w-full rounded-2xl border border-white/20 py-3 text-sm font-bold text-white hover:bg-white/10 transition"
-        >
-          NO, I&apos;LL TYPE MY OWN
+          <Dices className="h-6 w-6" />
         </button>
       </div>
-    </div>
+    </Sheet>
   );
 }

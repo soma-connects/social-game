@@ -112,7 +112,7 @@ export function buyFromHost(input: PurchaseInput): PurchaseResult {
   const item = getAiMasterItem(input.itemId);
   if (!item) return refuse('The host does not sell that', 400);
 
-  if (buyer.eliminated) return refuse('You are out — the host has no time for ghosts');
+  if (buyer.eliminated) return refuse('You are out. The host has no time for ghosts');
   if ((buyer.score ?? 0) < item.price) return refuse(`That costs ${item.price} points and you have ${buyer.score ?? 0}`);
 
   const isTarget = state.targetId === buyer.id;
@@ -136,7 +136,7 @@ export function buyFromHost(input: PurchaseInput): PurchaseResult {
       break;
     }
     case 'redirect': {
-      if (state.phase !== 'announcing') return refuse('Too late — they have already answered');
+      if (state.phase !== 'announcing') return refuse('Too late. They have already answered');
       state.targetId = victim!.id;
       state.votes = {};
       state.response = undefined;

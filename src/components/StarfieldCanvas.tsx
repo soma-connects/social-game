@@ -23,10 +23,9 @@ export default function StarfieldCanvas() {
     let animationId: number;
     let stars: Star[] = [];
 
-    // The nebulae and the grid never change, but redrawing them meant rebuilding
-    // three full-screen radial gradients and stroking the whole grid on every
-    // frame — on every page, forever, competing with the mic and pitch loops for
-    // the phone's CPU. They are painted once here and blitted instead.
+    // The sky never changes, and stretching a picture over the whole screen on
+    // every frame would compete with the mic and pitch loops for the phone's
+    // CPU. It is painted once here and blitted instead.
     const backdrop = document.createElement('canvas');
     const backdropCtx = backdrop.getContext('2d');
 
@@ -53,7 +52,7 @@ export default function StarfieldCanvas() {
     };
 
     const generateStars = () => {
-      const count = Math.floor((width() * height()) / 4500);
+      const count = Math.floor((width() * height()) / 9000);
       stars = Array.from({ length: Math.min(count, 350) }, () => ({
         x: Math.random() * width(),
         y: Math.random() * height(),
@@ -74,53 +73,16 @@ export default function StarfieldCanvas() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       backdropCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       backdropCtx.clearRect(0, 0, width(), height());
-      drawNebulae(backdropCtx);
-      drawGrid(backdropCtx);
+      drawSky(backdropCtx);
     };
 
-    const drawNebulae = (ctx: CanvasRenderingContext2D) => {
-      const w = width();
-      const h = height();
-
-      // Blue nebula top-center
-      const g1 = ctx.createRadialGradient(w * 0.5, h * 0.15, 0, w * 0.5, h * 0.15, w * 0.45);
-      g1.addColorStop(0, 'rgba(88, 166, 255, 0.07)');
-      g1.addColorStop(1, 'transparent');
-      ctx.fillStyle = g1;
-      ctx.fillRect(0, 0, w, h);
-
-      // Purple nebula bottom-right
-      const g2 = ctx.createRadialGradient(w * 0.85, h * 0.85, 0, w * 0.85, h * 0.85, w * 0.4);
-      g2.addColorStop(0, 'rgba(137, 87, 229, 0.06)');
-      g2.addColorStop(1, 'transparent');
-      ctx.fillStyle = g2;
-      ctx.fillRect(0, 0, w, h);
-
-      // Faint emerald nebula left
-      const g3 = ctx.createRadialGradient(w * 0.1, h * 0.55, 0, w * 0.1, h * 0.55, w * 0.3);
-      g3.addColorStop(0, 'rgba(16, 185, 129, 0.04)');
-      g3.addColorStop(1, 'transparent');
-      ctx.fillStyle = g3;
-      ctx.fillRect(0, 0, w, h);
-    };
-
-    const drawGrid = (ctx: CanvasRenderingContext2D) => {
-      const w = width();
-      const h = height();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
-      ctx.lineWidth = 0.5;
-      const step = 48;
-
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += step) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, h);
-      }
-      for (let y = 0; y <= h; y += step) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-      }
-      ctx.stroke();
+    // The Milky Way. Until it has arrived there are only the stars.
+    const milky = new Image();
+    let arrived = false;
+    const drawSky = (ctx: CanvasRenderingContext2D) => {
+      if (!arrived) return;
+      const side = Math.max(width(), height());
+      ctx.drawImage(milky, (width() - side) * 0.62, 0, side, side);
     };
 
     const drawStars = (t: number) => {
@@ -151,8 +113,7 @@ export default function StarfieldCanvas() {
       if (backdropCtx) {
         ctx.drawImage(backdrop, 0, 0, width(), height());
       } else {
-        drawNebulae(ctx);
-        drawGrid(ctx);
+        drawSky(ctx);
       }
       drawStars(t);
     };
@@ -163,6 +124,12 @@ export default function StarfieldCanvas() {
       renderOnce(t);
     };
 
+    milky.onload = () => {
+      arrived = true;
+      paintBackdrop();
+      renderOnce();
+    };
+    milky.src = '/space/night.webp';
     resize();
     window.addEventListener('resize', resize);
 
@@ -171,6 +138,7 @@ export default function StarfieldCanvas() {
     if (!reduceMotion) animationId = requestAnimationFrame(animate);
 
     return () => {
+      milky.onload = null;
       cancelAnimationFrame(animationId);
       window.removeEventListener('resize', resize);
     };
@@ -180,7 +148,8 @@ export default function StarfieldCanvas() {
     <canvas
       ref={canvasRef}
       className="fixed inset-0 pointer-events-none"
-      style={{ zIndex: 0 }}
+      // Behind everything: it is a whole picture now, not a few see-through stars.
+      style={{ zIndex: -1 }}
       aria-hidden="true"
     />
   );

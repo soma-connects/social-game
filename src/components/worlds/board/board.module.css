@@ -1,9 +1,10 @@
 /* The words on top of the board. What it shares with the other worlds is in worlds.module.css. --ink is the colour of one player, one way or one kind of space. */
 .board {
   --glow: #ffd23f;
-  /* Flat paint, in one blue: what is printed on, a step lighter, and the edge that a key goes down on. */
-  --well: #142a64;
-  --also: #3f63c4;
+  /* Dark glass with a thin light rim, dark enough to read on over a white tile. No blur: that costs a phone too much over a moving picture. */
+  --well: #07061dc4;
+  --rim: #ffffff33;
+  --also: #ffffff4d;
   --edge: #b57f00;
   --veil: #07051b80;
   container-type: inline-size;
@@ -29,16 +30,17 @@
 .call { grid-area: call; justify-self: start; }
 .tools { grid-area: tools; justify-self: end; display: flex; align-items: center; gap: 8px; }
 .top button { min-height: 0; }
-.tools button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--well); transition: transform 0.15s; }
+.tools button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1.5px solid var(--rim); border-radius: 50%; background: var(--well); transition: transform 0.15s; }
 .tools button:active { transform: scale(0.92); }
-/* The clock, unless it is in a hurry. */
-.tools > span { display: grid; place-items: center; height: 44px; border-radius: 22px; background: var(--well); }
+/* The clock. In a hurry it turns white, in worlds.module.css. */
+.tools > span { display: grid; place-items: center; height: 44px; border: 1.5px solid var(--rim); border-radius: 22px; }
+.tools > span:not([data-hurry='true']) { background: var(--well); }
 .tools svg { width: 21px; height: 21px; }
-.tools button i { position: absolute; top: 1px; right: 1px; width: 13px; height: 13px; border: 2.5px solid var(--well); border-radius: 50%; background: var(--glow); }
+.tools button i { position: absolute; top: -1px; right: -1px; width: 13px; height: 13px; border: 2.5px solid #0b0a26; border-radius: 50%; background: var(--glow); }
 .note { grid-area: note; justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .note:empty { display: none; }
 
-.card { grid-area: card; display: flex; align-items: center; gap: 11px; min-width: 0; padding: 9px 15px 8px 10px; border-radius: 27px; background: var(--well); }
+.card { grid-area: card; display: flex; align-items: center; gap: 11px; min-width: 0; padding: 8px 14px 7px 9px; border: 1.5px solid var(--rim); border-radius: 27px; background: #07061ddb; }
 .face { flex: none; display: grid; padding: 3px; border-radius: 50%; background: var(--ink); }
 .about { flex: 1; min-width: 0; }
 .about p { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -51,7 +53,7 @@
 .race li { position: absolute; top: 14px; width: 0; height: 0; transition: left 0.8s cubic-bezier(0.3, 1.2, 0.4, 1); }
 /* Taller than the face, but no wider: they stand too close together for that. */
 .race button { position: absolute; left: -12.5px; top: -22px; display: grid; place-items: center; width: 25px; height: 44px; }
-.race button > * { display: grid; place-items: center; width: 25px; height: 25px; border: 2.5px solid var(--ink); border-radius: 50%; background: #0e1d47; object-fit: cover; object-position: top; font-size: 12px; font-weight: 800; box-shadow: 0 0 0 1.5px var(--well); transition: transform 0.25s; }
+.race button > * { display: grid; place-items: center; width: 25px; height: 25px; border: 2.5px solid var(--ink); border-radius: 50%; background: #1b1740; object-fit: cover; object-position: top; font-size: 12px; font-weight: 800; box-shadow: 0 0 0 1.5px #0b0a26; transition: transform 0.25s; }
 .race button[data-turn='true'] > * { transform: scale(1.18); box-shadow: 0 0 0 2px #fff; }
 .race button[data-away='true'] > * { opacity: 0.45; }
 .race .goal { left: 100%; }
@@ -59,7 +61,7 @@
 
 /* ---- Between them ---- */
 .gap { position: relative; }
-.asked { position: absolute; left: 50%; bottom: 4px; width: max-content; max-width: min(340px, calc(100% - 28px)); padding: 11px 18px 12px; border-radius: 22px; background: var(--well); transform: translateX(-50%); text-align: center; animation: rise 0.25s ease-out; }
+.asked { position: absolute; left: 50%; bottom: 4px; width: max-content; max-width: min(340px, calc(100% - 28px)); padding: 10px 17px 11px; border: 1.5px solid var(--rim); border-radius: 22px; background: #07061de0; transform: translateX(-50%); text-align: center; animation: rise 0.25s ease-out; }
 .asked b { display: block; font-size: 16px; font-weight: 800; }
 .asked span { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.35; color: #ffffffe0; text-wrap: balance; }
 
@@ -72,14 +74,14 @@
 .go { display: inline-flex; align-items: center; justify-content: center; gap: 11px; width: min(300px, 100%); margin-bottom: 5px; background: #ffc629; color: #16140f; box-shadow: 0 5px 0 var(--edge); transition: transform 0.1s, box-shadow 0.1s; }
 .go:not(:disabled):active { transform: translateY(4px); box-shadow: 0 1px 0 var(--edge); }
 .go svg { flex: none; width: 24px; height: 24px; }
-.go:disabled { opacity: 1; background: var(--well); color: #dfe6fa; box-shadow: 0 5px 0 #0b1a42; }
+.go:disabled { opacity: 1; background: var(--well); color: #fff; box-shadow: inset 0 0 0 1.5px var(--rim); }
 .go:disabled svg { animation: tumble 0.7s linear infinite; }
 .more { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; font-size: 15px; font-weight: 800; color: #fff; }
 .more svg { width: 18px; height: 18px; color: var(--glow); }
 
 /* What makes up the number of steps. */
 .sum { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.sum li { padding: 5px 13px; border-radius: 16px; background: var(--well); font-size: 14.5px; font-weight: 800; line-height: 1.3; }
+.sum li { padding: 5px 13px; border-radius: 16px; background: #ffffff24; font-size: 14.5px; font-weight: 800; line-height: 1.3; }
 .sum li[data-kind='heat'] { background: #ff8a2b; color: #2a0f02; }
 .sum li[data-kind='wind'] { background: #35c973; color: #06210f; }
 

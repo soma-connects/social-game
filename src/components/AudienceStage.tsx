@@ -136,7 +136,7 @@ export function AudienceScores({ room }: { room: RoomState }) {
       {room.players.map((p) => (
         <li
           key={p.id}
-          className={`flex shrink-0 items-center gap-2 rounded-full border-2 bg-[#142a64] py-1 pl-1 pr-3.5 ${p.id === active?.id ? 'border-white' : 'border-transparent'}`}
+          className={`flex shrink-0 items-center gap-2 rounded-full border-2 bg-[#0d0c26] py-1 pl-1 pr-3.5 ${p.id === active?.id ? 'border-white' : 'border-white/20'}`}
         >
           <AvatarIllustration avatar={p.avatar} size="sm" />
           <span className="text-sm font-bold text-white">{p.name}</span>

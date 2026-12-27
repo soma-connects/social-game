@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { useLostGraphics, whenSeen } from '@/hooks/useLostGraphics';
+import { lettering } from '@/lib/lettering';
 import { markSlow, useLobbyLook, useWhyFlat } from '@/lib/lobbyLook';
 import type { Arcade } from './arcade/openArcade';
 import type { Friend } from './arcade/studio';
@@ -39,7 +41,7 @@ export default function ArcadeStage(props: ArcadeStageProps) {
   const latest = useRef(props);
   latest.current = props;
   const insist = useLobbyLook() === '3d', flat = !!useWhyFlat('lobby');
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(false), graphics = useLostGraphics(), { again: reopen } = graphics;
   const [ready, setReady] = useState(false);
   const [box, setBox] = useState({ width: 0, height: 0 });
 
@@ -56,7 +58,8 @@ export default function ArcadeStage(props: ArcadeStageProps) {
       const [{ openArcade }] = await Promise.all([
         import('./arcade/openArcade'),
         // The signs are painted once, so the lettering has to be here first. Not for ever, though.
-        Promise.race([document.fonts?.load(`800 54px ${font}`), new Promise((next) => setTimeout(next, 2000))]),
+        lettering([font], 2000),
+        whenSeen(stop.signal),
       ]);
       if (stop.signal.aborted) return;
       const made = await openArcade(
@@ -69,14 +72,15 @@ export default function ArcadeStage(props: ArcadeStageProps) {
           insist,
           onTurn: (pad) => latest.current.onTurn(pad),
           onGiveUp: (reason) => {
-            // Slow stays slow for this visit, after every match too. Lost graphics are usually a one-off.
+            // Slow stays slow for this visit, after every match too. Lost graphics usually come back.
             if (reason === 'slow') markSlow('lobby');
-            else setFailed(true);
+            else if (graphics.lose()) setFailed(true);
           },
         },
         stop.signal
       );
       if (!made) return;
+      graphics.hold();
       arcade.current = made;
       // Anything that changed while it was being built.
       const { here: pad, friends: crew, talking: voices, top: from, floor: to, dive: lean, covered: under } = latest.current;
@@ -99,7 +103,8 @@ export default function ArcadeStage(props: ArcadeStageProps) {
       arcade.current = null;
       setReady(false);
     };
-  }, [failed, flat, insist, font]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failed, flat, insist, font, reopen]);
 
   useEffect(() => arcade.current?.show(here), [here]);
   useEffect(() => arcade.current?.setSpace(top, floor), [top, floor]);

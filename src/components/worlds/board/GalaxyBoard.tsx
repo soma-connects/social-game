@@ -123,7 +123,11 @@ export default function GalaxyBoard({ room, activePlayer, meId = '', canPlay, on
   const key = JSON.stringify(picture);
   // Before the screen is painted, or "Next turn" would flash up between the answer and the dice.
   useLayoutEffect(() => {
-    if (!world) return void (given.current = null);
+    if (!world) {
+      // Not there yet, or gone in the middle of something: then nobody is going to say that it is over.
+      given.current = null;
+      return setReplaying(false);
+    }
     const before = given.current;
     given.current = picture;
     if (before) {

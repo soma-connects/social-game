@@ -57,6 +57,12 @@ export const useWhyFlat = (place: Place): WhyFlat => {
   return whyFlat(look, tooSlow, typeof navigator !== 'undefined' && isLightDevice(navigator));
 };
 
-/** A phone with very little memory, or one asking to save data, starts with the pictures. */
-export const isLightDevice = (device: Partial<Navigator> & { deviceMemory?: number; connection?: { saveData?: boolean } }) =>
-  (device.deviceMemory ?? 8) <= 2 || device.connection?.saveData === true;
+/**
+ * A phone with next to no memory starts with the pictures.
+ *
+ * Browsers round this, so a phone with 3 GB says 2, and many people have one.
+ * Those get 3D, and `openWorld` steps in if it turns out to be too much. Saving
+ * data is no reason either: the biggest scene is fetched once, and is smaller
+ * than a few minutes of the call.
+ */
+export const isLightDevice = (device: Partial<Navigator> & { deviceMemory?: number }) => (device.deviceMemory ?? 8) <= 1;

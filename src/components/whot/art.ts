@@ -1,3 +1,4 @@
+import { lettering } from '@/lib/lettering';
 import { CARDS, SHAPES, WILD } from '@/lib/whot/whotRules';
 import { title, words } from '../worlds/fonts';
 
@@ -116,12 +117,7 @@ export function paintCard(c: Pen, id: number): void {
 }
 
 /** Resolves once the letters can be painted in the right type, if they were not ready yet. */
-export async function whenInked(): Promise<boolean> {
-  const fonts = [title, words].map((f) => `800 60px ${f.style.fontFamily}`);
-  if (fonts.every((f) => document.fonts.check(f))) return false;
-  await Promise.all(fonts.map((f) => document.fonts.load(f)));
-  return true;
-}
+export const whenInked = (): Promise<boolean> => lettering([title, words].map((f) => f.style.fontFamily));
 
 const pictures = new Map<number, string>();
 /** A card as a picture for the flat table. -1 is the back. */

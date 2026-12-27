@@ -1,6 +1,8 @@
 'use client';
 
 import { RefObject, useEffect, useRef, useState } from 'react';
+import { useLostGraphics, whenSeen } from '@/hooks/useLostGraphics';
+import { lettering } from '@/lib/lettering';
 import { Place, markSlow, setLobbyLook, useLobbyLook, useWhyFlat } from '@/lib/lobbyLook';
 import { title } from './fonts';
 import type { WorldOptions } from './openWorld';
@@ -22,7 +24,7 @@ export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTML
   const insist = useLobbyLook() === '3d', why = useWhyFlat(place);
   const [failed, setFailed] = useState(false);
   const [world, setWorld] = useState<W | null>(null);
-  const flat = without || failed || !!why;
+  const flat = without || failed || !!why, graphics = useLostGraphics(), { again: reopen } = graphics;
   const loader = useRef(load);
   loader.current = load;
 
@@ -35,7 +37,8 @@ export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTML
       const [open] = await Promise.all([
         loader.current(),
         // Words are painted into the scene once, so the lettering has to be here first. Not for ever, though.
-        Promise.race([document.fonts?.load(`800 54px ${font}`), new Promise((next) => setTimeout(next, 1500))]),
+        lettering([font], 1500),
+        whenSeen(stop.signal),
       ]);
       if (stop.signal.aborted || !host.current) return;
       made = await open(
@@ -46,14 +49,16 @@ export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTML
           insist,
           patient: place === 'board',
           onGiveUp: (reason) => {
-            // Slow stays slow for this visit. Lost graphics are usually a one-off.
+            // Slow stays slow for this visit. Lost graphics usually come back.
             if (reason === 'slow') markSlow(place);
-            else setFailed(true);
+            else if (graphics.lose()) setFailed(true);
           },
         },
         stop.signal
       );
-      if (made) setWorld(made);
+      if (!made) return;
+      graphics.hold();
+      setWorld(made);
     };
     start().catch((error) => {
       if (stop.signal.aborted) return;
@@ -65,7 +70,8 @@ export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTML
       made?.dispose();
       setWorld(null);
     };
-  }, [flat, insist, host, place]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flat, insist, host, place, reopen]);
 
   const again = () => {
     setLobbyLook('3d');

@@ -5,8 +5,12 @@ import { Eye } from 'lucide-react';
 import { useAudience } from '@/hooks/useAudience';
 
 /** Tells the players they have an audience. Shows nothing when they do not. */
-export default function WatchingBadge({ roomId, floating = true }: { roomId: string; /** Off where the screen has a place of its own for it. */ floating?: boolean }) {
-  const watching = useAudience(roomId, false);
+export default function WatchingBadge({ roomId, floating }: { roomId: string; floating?: boolean }) {
+  return <WatchingPill watching={useAudience(roomId, false)} floating={floating} />;
+}
+
+/** The same, for a screen that already knows how many there are. */
+export function WatchingPill({ watching, floating = true }: { watching: number | null; /** Off where the screen has a place of its own for it. */ floating?: boolean }) {
   if (!watching) return null;
   return (
     <p

@@ -6,6 +6,8 @@ import { useParams } from 'next/navigation';
 import { Eye, Share2 } from 'lucide-react';
 import AudienceStage, { AudienceScores } from '@/components/AudienceStage';
 import { useAudience } from '@/hooks/useAudience';
+import { useBoardFirst } from '@/hooks/useBoardFirst';
+import { isBoardPhase } from '@/lib/boardFirst';
 import { roomStore, RoomSnapshot } from '@/lib/roomStore';
 import { MAX_PLAYERS } from '@/lib/gameRules';
 import { shareWatchLink } from '@/lib/watchLink';
@@ -37,9 +39,11 @@ export default function WatchPage() {
     };
   }, [roomId]);
 
-  const { room, status } = snapshot;
+  const { status } = snapshot;
+  const { room, holding, onShown } = useBoardFirst(snapshot.room);
   const latest = room?.events?.[0]?.text;
-  const showsOwnStory = room?.phase === 'chess_match' || room?.phase === 'lobby';
+  // On the board the news would give away where a ship is going before it gets there.
+  const showsOwnStory = room?.phase === 'chess_match' || room?.phase === 'lobby' || isBoardPhase(room?.phase);
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-3xl space-y-3 overflow-x-clip bg-partyDark px-3 pb-10 pt-3 text-white sm:px-6">
@@ -74,7 +78,7 @@ export default function WatchPage() {
       ) : (
         <>
           <AudienceScores room={room} />
-          <AudienceStage room={room} />
+          <AudienceStage room={room} holding={holding} onShown={onShown} />
           {latest && !showsOwnStory && (
             <p className="rounded-xl bg-slate-900/90 px-4 py-2.5 text-center text-sm font-bold text-cyan-100" aria-live="polite">
               {latest}

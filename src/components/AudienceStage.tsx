@@ -11,7 +11,7 @@ import BattleScoreboard from './BattleScoreboard';
 import DebateGame from './DebateGame';
 import GuessTheVoiceGame from './GuessTheVoiceGame';
 import MapRenderer from './MapRenderer';
-import RoadmapBoard from './RoadmapBoard';
+import RoadmapBoard, { type RoadmapBoardProps } from './RoadmapBoard';
 import RoastIntermission from './RoastIntermission';
 import SpectatorView from './SpectatorView';
 import StoryBuilderGame from './StoryBuilderGame';
@@ -21,6 +21,7 @@ import TruthOrBluffGame from './TruthOrBluffGame';
 import TruthOrDareGame from './TruthOrDareGame';
 import BirdWatch from './worlds/bird/BirdWatch';
 import QuizWatch from './worlds/quiz/QuizWatch';
+import { dareBody } from '@/lib/gameContent';
 import { getTeam } from '@/lib/gameRules';
 
 const loading = () => <p className="p-10 text-center text-sm font-bold text-cyan-300 animate-pulse">Setting up the game...</p>;
@@ -47,7 +48,7 @@ const noop = () => {};
  * votes and mics, the "audience-only" class in globals.css hides them. Boards
  * keep theirs, because turning the board or the map is part of watching.
  */
-export default function AudienceStage({ room }: { room: RoomState }) {
+export default function AudienceStage({ room, holding, onShown }: { room: RoomState } & Pick<RoadmapBoardProps, 'holding' | 'onShown'>) {
   const active = room.players[room.activePlayerIndex] ?? room.players[0];
   const seated = room.players[0];
   const viewer = useMemo<Player>(
@@ -79,12 +80,19 @@ export default function AudienceStage({ room }: { room: RoomState }) {
       return <LudoGame room={room} myPlayer={viewer} roomId={roomId} />;
     case 'roadmap_turn':
     case 'branch_choice':
+    case 'peer_dare': {
+      const dare = room.phase === 'peer_dare' ? room.currentDare : null, dared = room.players.find((p) => p.id === dare?.targetPlayerId);
       return (
         <>
-          {room.phase === 'branch_choice' && <Note>{active.name} is choosing which way to go...</Note>}
-          <RoadmapBoard room={room} activePlayer={active} canRoll={false} onNextTurn={noop} />
+          {dare && dared && (
+            <Note>
+              {dared.name}&apos;s dare: {dareBody(dare.dareText)}
+            </Note>
+          )}
+          <RoadmapBoard room={room} activePlayer={active} canPlay={false} onNextTurn={noop} holding={holding} onShown={onShown} />
         </>
       );
+    }
     case 'powerup_shop':
       return (
         <>
@@ -128,11 +136,14 @@ export function AudienceScores({ room }: { room: RoomState }) {
       {room.players.map((p) => (
         <li
           key={p.id}
-          className={`flex shrink-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 ${p.id === active?.id ? 'border-partyCyan bg-partyPurple/40' : 'border-white/10 bg-slate-900/80'}`}
+          className={`flex shrink-0 items-center gap-2 rounded-full border-2 bg-[#142a64] py-1 pl-1 pr-3.5 ${p.id === active?.id ? 'border-white' : 'border-transparent'}`}
         >
           <AvatarIllustration avatar={p.avatar} size="sm" />
-          <span className="text-xs font-bold text-white">{p.name}</span>
-          <span className="font-mono text-xs font-black text-partyYellow">{p.score}</span>
+          <span className="text-sm font-bold text-white">{p.name}</span>
+          <span className="text-sm font-black tabular-nums text-partyYellow">
+            {p.score}
+            <span className="sr-only"> points</span>
+          </span>
         </li>
       ))}
     </ul>

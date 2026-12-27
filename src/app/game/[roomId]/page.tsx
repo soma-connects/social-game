@@ -52,11 +52,15 @@ import { useVoiceRecorder } from '@/hooks/useVoiceRecorder';
 import { useAttemptOpen } from '@/hooks/useAttemptWindow';
 import { roomStore, RoomSnapshot } from '@/lib/roomStore';
 import { MapTheme, MiniGameId, Player } from '@/lib/types';
-import { MAX_PLAYERS, BOARD_GRAPH, BOARD_LENGTH, boardProgress, SHOP_ITEMS, ShopItem, getShopItem, getTeam, micIsLive, isStrangerRoom, getPhaseChrome } from '@/lib/gameRules';
+import { MAX_PLAYERS, BOARD_LENGTH, MINE_PLANT_DISTANCE, boardProgress, SHOP_ITEMS, ShopItem, getShopItem, getTeam, micIsLive, isStrangerRoom, getPhaseChrome } from '@/lib/gameRules';
 import { GameModeId, ModeLaunchOptions } from '@/components/ModeSetupModal';
 import PowerupTargetPicker from '@/components/PowerupTargetPicker';
 import LatecomerBanner from '@/components/LatecomerBanner';
-import WatchingBadge from '@/components/WatchingBadge';
+import { WatchingPill } from '@/components/WatchingBadge';
+import { useEarlyBoard } from '@/components/worlds/useWorld';
+import { useAudience } from '@/hooks/useAudience';
+import { useBoardFirst } from '@/hooks/useBoardFirst';
+import { isBoardPhase } from '@/lib/boardFirst';
 import VoicePill from '@/components/VoicePill';
 import HowItWorks, { useHowItWorks } from '@/components/HowItWorks';
 import { isSittingOut, latecomerPass, latecomerWhen, matchInProgress } from '@/lib/latecomers';
@@ -129,13 +133,18 @@ export default function GameRoomPage() {
     };
   }, [roomId]);
 
-  const { room, status, error } = snapshot;
+  const { status, error } = snapshot;
+  // The board shows where a roll ends before the room moves on to the dare, the
+  // debate or the winner that came of it.
+  const { room, holding, onShown } = useBoardFirst(snapshot.room);
+  const onBoard = room?.phase === 'roadmap_turn' || room?.phase === 'branch_choice';
+  const playingBoard = !!room && room.phase !== 'lobby' && room.phase !== 'game_over' && (room.roomType === 'board_game' || room.roomType == null);
+  useEarlyBoard(playingBoard);
+  const watching = useAudience(room && room.phase !== 'lobby' ? roomId : null, false);
 
   useEffect(() => {
-    if (snapshot.room?.phase !== 'roadmap_turn' && snapshot.room?.phase !== 'branch_choice') {
-      setShowBoardActions(false);
-    }
-  }, [snapshot.room?.phase]);
+    if (!onBoard) setShowBoardActions(false);
+  }, [onBoard]);
 
   // ── Voice replay ──────────────────────────────────────────────────────────
   // Passed explicitly: identity is stored per room, and this reads during the
@@ -456,9 +465,7 @@ export default function GameRoomPage() {
   const isMyTurn = activePlayer?.id === myPlayer.id || Boolean(activePlayer?.isLocal && myPlayer.isHost);
   /** Which of the roadmap's controls this phase actually has a use for. */
   const chrome = getPhaseChrome(room.phase, room.roomType);
-  const isImmersiveBoard =
-    (room.phase === 'roadmap_turn' || room.phase === 'branch_choice') &&
-    (room.roomType === 'board_game' || room.roomType == null);
+  const isImmersiveBoard = isBoardPhase(room.phase) && (room.roomType === 'board_game' || room.roomType == null);
 
   /**
    * Chess and Ludo fill a phone: the header and call bar give way to one slim
@@ -478,6 +485,7 @@ export default function GameRoomPage() {
     : [
         room.roomType === 'team_battle' && <BattleScoreboard key="score" room={room} slim />,
         isSittingOut(room, myPlayer) && <LatecomerBanner key="late" room={room} player={myPlayer} variant="pill" />,
+        !!watching && <WatchingPill key="watching" watching={watching} floating={false} />,
       ].filter(Boolean);
   const inLobby = room.phase === 'lobby';
   /** The arcade fills every screen and has its own way to the call, the menu and the players. */
@@ -576,15 +584,18 @@ export default function GameRoomPage() {
       return;
     }
     audioSFX.playPowerUpZap();
+    // What it does is shown on the board, which the menu would be covering.
+    setShowBoardActions(false);
     roomStore
       .usePowerup(roomId, powerupId)
       .then((res) => {
+        if (res?.error) return setPrivateNotice(res.error);
         // Where a mine went is told to the planter alone, in the response —
         // it is deliberately absent from room state, which every browser in the
         // room can read. Without this the player who paid 130 coins would have
         // no idea anything had happened.
         if (typeof res?.minePlantedAt === 'number') {
-          setPrivateNotice(`💥 Mine buried on space ${res.minePlantedAt}. Only you know.`);
+          setPrivateNotice(`💥 Mine buried ${MINE_PLANT_DISTANCE} spaces ahead of you. Only you know.`);
         }
       })
       .catch((err) => setPrivateNotice(err?.message ?? 'That powerup did not work'));
@@ -593,7 +604,10 @@ export default function GameRoomPage() {
   const handlePickTarget = (target: Player) => {
     if (!pendingPowerup) return;
     audioSFX.playPowerUpZap();
-    roomStore.usePowerup(roomId, pendingPowerup.id, target.id);
+    setShowBoardActions(false);
+    void roomStore.usePowerup(roomId, pendingPowerup.id, target.id).then((res) => {
+      if (res?.error) setPrivateNotice(res.error);
+    });
     setPendingPowerup(null);
   };
 
@@ -653,7 +667,7 @@ export default function GameRoomPage() {
         </div>
 
         <main className={isImmersiveBoard
-          ? 'flex min-h-0 w-full flex-1 flex-col space-y-0 overflow-hidden lg:block lg:flex-none lg:space-y-6 lg:overflow-visible'
+          ? 'relative flex min-h-0 w-full flex-1 flex-col space-y-0 overflow-hidden lg:block lg:min-w-0 lg:space-y-6 lg:overflow-visible'
           : inLobby
             ? 'relative min-w-0 flex-1'
             : inWorld
@@ -1019,67 +1033,34 @@ export default function GameRoomPage() {
           )}
 
           {/* Step 3 — move on the main board */}
-          {(room.phase === 'roadmap_turn' || room.phase === 'branch_choice') && (
-            <>
-              <RoadmapBoard
-                room={room}
-                activePlayer={activePlayer}
-                canRoll={isMyTurn && room.phase === 'roadmap_turn'}
-                onNextTurn={handleFinishRoadmapTurn}
-                immersive={isImmersiveBoard}
-                onOpenActions={openMenu}
-                notice={<LatecomerBanner room={room} player={myPlayer} variant="pill" />}
-                cornerControls={
-                  <VoicePill
-                    roomId={roomId}
-                    players={room.players}
-                    myPlayer={myPlayer}
-                    micLive={micIsLive(room, myPlayer)}
-                    isStranger={isStrangerRoom(room)}
-                    onMicOptIn={(optIn) => void roomStore.setMicOptIn(roomId, optIn)}
-                  />
-                }
-              />
-              {room.phase === 'branch_choice' && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
-                  <div className="bg-slate-900 border border-partyYellow rounded-3xl p-6 max-w-md w-full text-center space-y-6 shadow-2xl">
-                    <Map className="w-12 h-12 text-partyYellow mx-auto animate-bounce" />
-                    <h2 className="text-2xl font-black text-white">FORK IN THE ROAD!</h2>
-                    {isMyTurn ? (
-                      <>
-                        <p className="text-gray-300">Choose your path wisely to proceed.</p>
-                        <div className="flex flex-col gap-3">
-                          {BOARD_GRAPH[activePlayer.boardPosition]?.next.map((nextId) => {
-                            const node = BOARD_GRAPH[nextId];
-                            if (!node) return null;
-                            const isRisky = node.type === 'debuff' || node.type === 'trap' || node.type === 'duel';
-                            return (
-                              <button
-                                key={nextId}
-                                onClick={() => {
-                                  audioSFX.playPop();
-                                  void roomStore.send(roomId, { action: 'choose_branch', nodeId: nextId });
-                                }}
-                                className={`w-full py-4 px-6 rounded-2xl font-black text-white transition-all transform hover:scale-105 active:scale-95 border-2 flex justify-between items-center ${
-                                  isRisky 
-                                    ? 'bg-red-500/20 border-red-500 hover:bg-red-500/40 text-red-200' 
-                                    : 'bg-emerald-500/20 border-emerald-500 hover:bg-emerald-500/40 text-emerald-200'
-                                }`}
-                              >
-                                <span>{isRisky ? '💀 RISKY PATH' : '🌱 SAFE PATH'}</span>
-                                <span className="opacity-60 text-sm">Node #{nextId + 1}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="text-gray-300">Waiting for {activePlayer.name} to choose a path...</p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </>
+          {isBoardPhase(room.phase) && (
+            <RoadmapBoard
+              room={room}
+              activePlayer={activePlayer}
+              meId={myPlayer.id}
+              canPlay={isMyTurn}
+              onNextTurn={handleFinishRoadmapTurn}
+              immersive={isImmersiveBoard}
+              onOpenActions={openMenu}
+              notice={
+                <>
+                  <LatecomerBanner room={room} player={myPlayer} variant="pill" />
+                  <WatchingPill watching={watching} floating={false} />
+                </>
+              }
+              cornerControls={
+                <VoicePill
+                  roomId={roomId}
+                  players={room.players}
+                  myPlayer={myPlayer}
+                  micLive={micIsLive(room, myPlayer)}
+                  isStranger={isStrangerRoom(room)}
+                  onMicOptIn={(optIn) => void roomStore.setMicOptIn(roomId, optIn)}
+                />
+              }
+              holding={holding}
+              onShown={onShown}
+            />
           )}
 
           {room.phase === 'game_over' && room.winner && (() => {
@@ -1180,7 +1161,7 @@ export default function GameRoomPage() {
         )}
       </div>
 
-      {!inLobby && <WatchingBadge roomId={roomId} />}
+      {!inLobby && !inWorld && !isImmersiveBoard && <WatchingPill watching={watching} />}
 
       <MobileBoardActions
         open={showBoardActions}

@@ -52,6 +52,29 @@ export const scrap = (scene: THREE.Object3D) =>
     (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose();
   });
 
+/**
+ * Gets every shader in the scene ready, so its first picture does not stutter.
+ *
+ * The browser offers to say when they are done, but while something else on
+ * the screen keeps moving it can sit on that answer for half a minute. So this
+ * listens for a moment only, then asks for them one by one, which is always
+ * answered, and lets the page breathe in between.
+ */
+export const warmShaders = async (gl: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, signal: AbortSignal) => {
+  gl.compile(scene, cam);
+  const context = gl.getContext(), left = new Set((gl.info.programs ?? []) as unknown as { isReady: () => boolean; program: WebGLProgram }[]);
+  const until = performance.now() + 700;
+  while (left.size && !signal.aborted) {
+    left.forEach((p) => p.isReady() && left.delete(p));
+    const [next] = left;
+    if (next && performance.now() > until) {
+      context.getProgramParameter(next.program, context.LINK_STATUS);
+      left.delete(next);
+    }
+    await new Promise<void>((go) => setTimeout(go, 12));
+  }
+};
+
 /** A cloud of colour. Soft noise that meets itself at the back of the sky, so there is no seam. */
 export const cloud = (seed: number) => {
   const size = 64, dots = Float32Array.from({ length: size * size }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647));

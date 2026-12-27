@@ -1,0 +1,129 @@
+/* The words on top of the board. What it shares with the other worlds is in worlds.module.css. --ink is the colour of one player, one way or one kind of space. */
+.board {
+  --glow: #ffd23f;
+  /* Flat paint, in one blue: what is printed on, a step lighter, and the edge that a key goes down on. */
+  --well: #142a64;
+  --also: #3f63c4;
+  --edge: #b57f00;
+  --veil: #07051b80;
+  container-type: inline-size;
+}
+.board canvas { animation: arrive 0.9s ease-out; }
+
+/* A galaxy to look at while the real one is on its way. */
+.sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(90% 60% at 50% 44%, #2b2068, transparent), var(--deep); }
+.sky::before { content: ''; position: absolute; left: 50%; top: 45%; width: max(118%, 460px); aspect-ratio: 1; background: url('/board/galaxy.webp?v=1') center / cover; mix-blend-mode: screen; transform: translate(-50%, -50%); }
+.sky[data-gone='true'] { visibility: hidden; transition: visibility 0s 1s; }
+
+/* ---- Along the top ---- */
+.top {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  grid-template: 'call tools' auto 'card card' auto 'note note' auto / 1fr auto;
+  align-items: center;
+  gap: 9px;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+}
+.call { grid-area: call; justify-self: start; }
+.tools { grid-area: tools; justify-self: end; display: flex; align-items: center; gap: 8px; }
+.top button { min-height: 0; }
+.tools button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--well); transition: transform 0.15s; }
+.tools button:active { transform: scale(0.92); }
+/* The clock, unless it is in a hurry. */
+.tools > span { display: grid; place-items: center; height: 44px; border-radius: 22px; background: var(--well); }
+.tools svg { width: 21px; height: 21px; }
+.tools button i { position: absolute; top: 1px; right: 1px; width: 13px; height: 13px; border: 2.5px solid var(--well); border-radius: 50%; background: var(--glow); }
+.note { grid-area: note; justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.note:empty { display: none; }
+
+.card { grid-area: card; display: flex; align-items: center; gap: 11px; min-width: 0; padding: 9px 15px 8px 10px; border-radius: 27px; background: var(--well); }
+.face { flex: none; display: grid; padding: 3px; border-radius: 50%; background: var(--ink); }
+.about { flex: 1; min-width: 0; }
+.about p { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.about p b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; line-height: 1.3; }
+.about p span { flex: none; font-size: 14px; font-weight: 700; color: #ffffffd9; font-variant-numeric: tabular-nums; }
+
+/* Everybody on one line, from the launchpad to the palace. */
+.race { position: relative; height: 28px; margin: 2px 27px 0 13px; list-style: none; }
+.race::before { content: ''; position: absolute; left: -9px; right: -14px; top: 11px; height: 6px; border-radius: 3px; background: var(--also); }
+.race li { position: absolute; top: 14px; width: 0; height: 0; transition: left 0.8s cubic-bezier(0.3, 1.2, 0.4, 1); }
+/* Taller than the face, but no wider: they stand too close together for that. */
+.race button { position: absolute; left: -12.5px; top: -22px; display: grid; place-items: center; width: 25px; height: 44px; }
+.race button > * { display: grid; place-items: center; width: 25px; height: 25px; border: 2.5px solid var(--ink); border-radius: 50%; background: #0e1d47; object-fit: cover; object-position: top; font-size: 12px; font-weight: 800; box-shadow: 0 0 0 1.5px var(--well); transition: transform 0.25s; }
+.race button[data-turn='true'] > * { transform: scale(1.18); box-shadow: 0 0 0 2px #fff; }
+.race button[data-away='true'] > * { opacity: 0.45; }
+.race .goal { left: 100%; }
+.goal svg { position: absolute; left: 0; top: -13px; width: 26px; height: 26px; color: var(--glow); }
+
+/* ---- Between them ---- */
+.gap { position: relative; }
+.asked { position: absolute; left: 50%; bottom: 4px; width: max-content; max-width: min(340px, calc(100% - 28px)); padding: 11px 18px 12px; border-radius: 22px; background: var(--well); transform: translateX(-50%); text-align: center; animation: rise 0.25s ease-out; }
+.asked b { display: block; font-size: 16px; font-weight: 800; }
+.asked span { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.35; color: #ffffffe0; text-wrap: balance; }
+
+/* ---- Along the bottom ---- */
+.panel { gap: 9px; min-height: 146px; align-content: end; }
+.panel > * { max-width: 460px; }
+.panel ul { list-style: none; }
+.panel h2 { font-size: clamp(21px, 6vw, 30px); overflow-wrap: anywhere; }
+/* A key with a side to it: it goes down when it is pressed. */
+.go { display: inline-flex; align-items: center; justify-content: center; gap: 11px; width: min(300px, 100%); margin-bottom: 5px; background: #ffc629; color: #16140f; box-shadow: 0 5px 0 var(--edge); transition: transform 0.1s, box-shadow 0.1s; }
+.go:not(:disabled):active { transform: translateY(4px); box-shadow: 0 1px 0 var(--edge); }
+.go svg { flex: none; width: 24px; height: 24px; }
+.go:disabled { opacity: 1; background: var(--well); color: #dfe6fa; box-shadow: 0 5px 0 #0b1a42; }
+.go:disabled svg { animation: tumble 0.7s linear infinite; }
+.more { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; font-size: 15px; font-weight: 800; color: #fff; }
+.more svg { width: 18px; height: 18px; color: var(--glow); }
+
+/* What makes up the number of steps. */
+.sum { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.sum li { padding: 5px 13px; border-radius: 16px; background: var(--well); font-size: 14.5px; font-weight: 800; line-height: 1.3; }
+.sum li[data-kind='heat'] { background: #ff8a2b; color: #2a0f02; }
+.sum li[data-kind='wind'] { background: #35c973; color: #06210f; }
+
+.event { display: flex; align-items: center; gap: 14px; text-align: left; animation: rise 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.event img { flex: none; width: 72px; height: 72px; object-fit: contain; }
+.event p { margin-top: 3px; line-height: 1.35; }
+
+/* A fork: each way in the colour that lights up on the road. */
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-bottom: 5px; }
+.ways button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 128px; padding: 14px 8px 13px; border-radius: 24px; background: var(--ink); color: #14101f; box-shadow: 0 5px 0 #0006, 0 5px 0 var(--ink); transition: transform 0.1s; }
+.ways button:not(:disabled):active { transform: translateY(4px); }
+.ways button:disabled { filter: saturate(0.5) brightness(0.8); }
+.ways b { font-size: clamp(16px, 4.5vw, 20px); line-height: 1.12; text-wrap: balance; }
+.ways span { font-size: 14px; font-weight: 700; line-height: 1.25; }
+.ways ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: auto; padding-top: 6px; list-style: none; }
+.ways li { padding: 2px 8px; border-radius: 9px; background: #14101f; color: #fff; font-size: 12px; font-weight: 800; line-height: 1.45; box-shadow: inset 0 -2.5px 0 var(--ink); }
+.either { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.either li { padding: 6px 14px; border-radius: 17px; background: var(--ink); color: #14101f; font-size: 15px; font-weight: 800; }
+
+/* A computer has the call, the menu and the items beside the board. */
+@media (min-width: 1024px) { .call, .tools .menu, .more { display: none; } }
+
+/* Wide enough for one row along the top. */
+@container (min-width: 600px) {
+  .top { grid-template: 'call card tools' auto 'note note note' auto / minmax(max-content, 1fr) minmax(0, 480px) minmax(max-content, 1fr); padding-top: max(14px, env(safe-area-inset-top)); }
+  .panel h2 { font-size: 28px; }
+}
+@media (min-width: 1024px) {
+  .top { grid-template: 'card tools' auto 'note note' auto / minmax(0, 560px) minmax(max-content, 1fr) !important; padding: 16px 16px 8px; }
+}
+/* A phone held sideways: everything in one row, along the top and along the bottom. */
+@media (max-height: 520px) {
+  .top { padding-top: max(8px, env(safe-area-inset-top)); }
+  .panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 20px; min-height: 0; padding-top: 18px; }
+  .panel h2 { font-size: 21px; }
+  .go { width: auto; padding: 0 30px; }
+  .event img { width: 50px; height: 50px; }
+  .ways { width: 440px; }
+  .ways button { min-height: 80px; padding: 8px 8px 11px; }
+}
+
+@keyframes arrive { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes tumble { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .board *, .board *::after { animation: none !important; transition: none !important; }
+}

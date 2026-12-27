@@ -394,6 +394,31 @@ class AudioFeedbackEngine {
     this.playPop();
   }
 
+  /** One space along the road: a soft pluck, a note higher with every space of the same walk. */
+  public playStep(step: number) {
+    if (this.isMuted) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    // Five notes to the octave, so any stretch of it sounds like a tune.
+    const scale = [0, 2, 4, 7, 9], n = Math.max(0, Math.min(14, step));
+    const pitch = 392 * Math.pow(2, (scale[n % 5] + 12 * Math.floor(n / 5)) / 12);
+    for (const [times, level, long] of [[1, 0.16, 0.26], [2, 0.05, 0.14]]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(pitch * times, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(level, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + long);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + long);
+    }
+  }
+
   /** A chess piece set down on the board: a short knock, heavier when it takes. */
   public playPieceLand(tookPiece: boolean) {
     if (this.isMuted) return;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GAMES, frameArcade, onRing } from '../games';
 import { M, MAKE, TAU, group, halo, hoop, lettering, lit, melt, mesh, move, paint, shine, turned } from './things';
 import { addLife } from './life';
-import { bakeStudio, cloud, makeCoin, scrap, type Friend } from './studio';
+import { bakeStudio, cloud, makeCoin, scrap, warmShaders, type Friend } from './studio';
 import { addWorlds } from './worlds';
 
 export interface ArcadeOptions {
@@ -580,7 +580,7 @@ export async function openArcade(host: HTMLElement, options: ArcadeOptions, sign
     if (paused) draw(last, 0);
   });
   // Hidden pieces get ready too, or the first turn to each of them would stutter.
-  await gl.compileAsync(scene, cam);
+  await warmShaders(gl, scene, cam, signal);
   if (signal.aborted) {
     dispose();
     return null;

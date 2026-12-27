@@ -221,9 +221,9 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
   board: {
     goal: 'Be the first to reach the finish line of the roadmap.',
     steps: [
-      'When it is your turn, press ROLL DICE.',
+      'When it is your turn, roll the dice.',
       'You move as far as your mini-game earned: the better you played, the further you go.',
-      'Then press NEXT TURN so the next player can roll.',
+      'Then press Next turn, so the next player can roll.',
     ],
     scoring: 'Special tiles can boost you, set you back or start a duel. A buried mine costs a life.',
     usesMic: false,

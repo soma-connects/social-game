@@ -6,12 +6,14 @@ const LOOK_MS = 60_000;
 /**
  * How many people are watching, or null when that is not known.
  *
+ * @param roomId null while nobody needs to know
  * @param asViewer counts this browser as one of them
  */
-export function useAudience(roomId: string, asViewer: boolean): number | null {
+export function useAudience(roomId: string | null, asViewer: boolean): number | null {
   const [watching, setWatching] = useState<number | null>(null);
 
   useEffect(() => {
+    if (!roomId) return setWatching(null);
     const viewerId = crypto.randomUUID?.() ?? `v-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     let stopped = false;
     const ask = async () => {

@@ -67,6 +67,21 @@ export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTML
   return { world, flat };
 }
 
+/**
+ * Fetches the main board while the mini-games before it are still going on, so
+ * that it opens at once. Not on a phone that would show the flat one anyway.
+ */
+export function useEarlyBoard(on: boolean) {
+  const look = useLobbyLook();
+  useEffect(() => {
+    if (!on || look === 'pictures' || (look === 'auto' && isLightDevice(navigator))) return;
+    const timer = setTimeout(() => {
+      void import('./board/openBoard').then((board) => board.keepArt()).catch(() => undefined);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [on, look]);
+}
+
 /** Keeps the scene in the clear space between the words along the top and the words along the bottom. */
 export function useSpace(world: { setSpace: (top: number, floor: number) => void } | null, host: RefObject<HTMLElement>, hud: RefObject<HTMLElement>, panel: RefObject<HTMLElement>) {
   useEffect(() => {

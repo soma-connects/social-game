@@ -1,7 +1,7 @@
 // What every game's world has in common: a sky, light, a camera that keeps clear of the words, and good manners on slow phones.
 import * as THREE from 'three';
 import { halo, lettering } from '../lobby/arcade/things';
-import { bakeStudio, cloud, scrap } from '../lobby/arcade/studio';
+import { bakeStudio, cloud, scrap, warmShaders } from '../lobby/arcade/studio';
 
 const { PI, sin, cos, min, max, random, sqrt, tan } = Math;
 
@@ -17,6 +17,7 @@ export interface WorldOptions {
 }
 
 export interface Set3D {
+  gl: THREE.WebGLRenderer;
   scene: THREE.Scene;
   cam: THREE.PerspectiveCamera;
   calm: boolean;
@@ -31,6 +32,10 @@ export interface Scenery {
   beat: (t: number, dt: number, view: View) => void;
   /** Somebody tapped the picture: `hit` finds the first of these things under the finger. */
   tap?: (hit: (things: THREE.Object3D[]) => THREE.Object3D | null) => void;
+  /** A finger or the mouse pulled the picture this far, as a share of its size. */
+  drag?: (x: number, y: number) => void;
+  /** Two fingers or the wheel: above 1 is closer. */
+  zoom?: (by: number) => void;
 }
 
 export interface View {
@@ -58,6 +63,17 @@ const SKY = `varying vec3 d;varying vec2 u;uniform sampler2D a,b;uniform float t
 vec3 mist(float s){return texture2D(a,u+vec2(t*s,0.)).rgb;}
 vec3 haze(float s){return texture2D(b,u-vec2(t*s,0.)).rgb;}`;
 
+let open = 0;
+/**
+ * The page has a sky of its own, painted afresh sixty times a second. Nobody
+ * sees that behind a world, and on a cheap phone it took a third of the time,
+ * so it stands still until the last world has closed.
+ */
+const coverPage = (by: 1 | -1) => {
+  open += by;
+  (window as { pauseStarfield?: boolean }).pauseStarfield = open > 0;
+};
+
 /**
  * Opens a world inside `host`, on a canvas of its own.
  *
@@ -69,23 +85,34 @@ export async function openWorld(
   host: HTMLElement,
   options: WorldOptions,
   signal: AbortSignal,
-  paint: { declare?: string; sky: Record<string, THREE.IUniform>; body: string; stars?: number },
+  paint: {
+    declare?: string;
+    sky: Record<string, THREE.IUniform>;
+    body: string;
+    stars?: number;
+    /** The sky is endless: it stays put when the camera travels, and nothing can be behind it. */
+    endless?: boolean;
+    /** Fingers turn the picture instead of scrolling the page. */
+    grab?: boolean;
+    /** Off when nothing in this world is made of three's own shiny stuff, which would reflect them. They take a while to set up. */
+    lamps?: boolean;
+  },
   build: (set: Set3D) => Promise<Scenery | null>
 ): Promise<World | null> {
   const { calm } = options;
   lettering.family = options.font;
   const canvas = document.createElement('canvas');
-  Object.assign(canvas.style, { position: 'absolute', inset: '0', display: 'block', width: '100%', height: '100%', touchAction: 'pan-y' });
+  Object.assign(canvas.style, { position: 'absolute', inset: '0', display: 'block', width: '100%', height: '100%', touchAction: paint.grab ? 'none' : 'pan-y' });
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   gl.toneMapping = THREE.NeutralToneMapping;
   // Asking after every shader holds the page up for about a second.
   gl.debug.checkShaderErrors = process.env.NODE_ENV !== 'production';
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, 0.1, 200), studio = bakeStudio(gl);
-  scene.environment = studio.texture;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, 0.1, 200), studio = paint.lamps === false ? null : bakeStudio(gl);
+  scene.environment = studio?.texture ?? null;
 
   const close = () => {
     scrap(scene);
-    studio.dispose();
+    studio?.dispose();
     gl.dispose();
     // Phones allow only a few of these at once, and the next game wants one.
     if (!gl.getContext().isContextLost()) gl.forceContextLoss();
@@ -111,12 +138,13 @@ export async function openWorld(
       uniforms: sky,
       side: THREE.BackSide,
       depthWrite: false,
-      vertexShader: 'varying vec3 d;varying vec2 u;void main(){d=position;u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      vertexShader: `varying vec3 d;varying vec2 u;void main(){d=position;u=uv;${paint.endless ? 'gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;' : 'gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);'}}`,
       fragmentShader: `${SKY}${paint.declare ?? ''}void main(){vec3 v=normalize(d),c;${paint.body}gl_FragColor=vec4(c,1.);}`,
     })
   );
   // After everything solid, so the parts nobody sees are never worked out.
   dome.renderOrder = 1;
+  dome.frustumCulled = !paint.endless;
   scene.add(dome);
   const stars = paint.stars ?? 0;
   if (stars) {
@@ -134,11 +162,12 @@ export async function openWorld(
     scene.add(dots);
   }
 
-  const scenery = await build({ scene, cam, calm, sky, stopped });
+  const scenery = await build({ gl, scene, cam, calm, sky, stopped });
   if (!scenery || signal.aborted) return close(), null;
 
   // ---- Size and camera ----
-  let sharp = min(window.devicePixelRatio || 1, 2), last = 0, lastBeat = 0, frame = 0, strain = 0, beats: number[] = [];
+  const full = min(window.devicePixelRatio || 1, 2);
+  let sharp = full, softer = true, easy = 0, climbs = 3, last = 0, lastBeat = 0, frame = 0, strain = 0, beats: number[] = [];
   const want = { top: 0, floor: 0 };
   const view: View = {
     width: 1,
@@ -195,16 +224,30 @@ export async function openWorld(
     const cost = mid > 24 ? min(once(), once()) : 0;
     if (cost < 17) {
       strain = 0;
-      return;
+      easy = mid < 19 ? easy + 1 : 0;
+      // It was only busy for a moment, as phones are when something new opens. Back to sharp, but not for ever if that keeps going wrong.
+      if (easy < 4 || sharp >= full || !climbs) return;
+      easy = 0;
+      climbs -= 1;
+      sharp = min(full, sharp + 0.5);
+      return size();
     }
-    if (sharp > 1) {
-      sharp = max(1, sharp - 0.5);
+    easy = 0;
+    // Any softer than this is easy to see on a phone, so only to save one that is crawling.
+    if (sharp <= 1.5 && window.devicePixelRatio >= 1.5 && cost < 30) return void (strain = 0);
+    // On a computer screen a little under 1 is hard to see. On a phone it would be a blur.
+    const next = sharp > 1 ? max(1, sharp - 0.5) : window.devicePixelRatio < 1.5 ? min(sharp, 0.8) : sharp;
+    if (softer && next < sharp) {
+      const was = sharp;
+      sharp = next;
       size();
-    } else if (sharp > 0.8 && window.devicePixelRatio < 1.5) {
-      // On a computer screen this is hard to see. On a phone it would be a blur.
-      sharp = 0.8;
+      if (min(once(), once()) < cost * 0.88) return;
+      // That was not it: something other than the number of dots takes the time. Then it may as well stay sharp.
+      softer = false;
+      sharp = was;
       size();
-    } else if (cost > 50 && !options.insist) {
+    }
+    if (cost > 50 && !options.insist) {
       strain += 1;
       if (strain === 2) options.onGiveUp('slow');
     } else strain = 0;
@@ -231,11 +274,56 @@ export async function openWorld(
 
   // ---- Touch ----
   const ray = new THREE.Raycaster(), at = new THREE.Vector2();
+  /** Fingers on the picture, and how far they have pulled it since they came down. */
+  const fingers = new Map<number, { x: number; y: number }>();
+  let pulled = 0;
+  const spread = () => {
+    const [a, b] = [...fingers.values()];
+    return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
+  const onDown = (e: PointerEvent) => {
+    if (!fingers.size) pulled = 0;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const onMove = (e: PointerEvent) => {
+    // The mouse was let go somewhere else.
+    if (e.pointerType === 'mouse' && !e.buttons) fingers.clear();
+    const from = fingers.get(e.pointerId);
+    if (!from) return;
+    const x = e.clientX - from.x, y = e.clientY - from.y, wide = spread();
+    pulled += Math.abs(x) + Math.abs(y);
+    Object.assign(from, { x: e.clientX, y: e.clientY });
+    if (fingers.size > 1) {
+      if (wide > 10) scenery.zoom?.(spread() / wide);
+    } else if (pulled > 8) {
+      // Keep the pull even when the finger leaves the picture. A tap must not do this, or it would never become a click.
+      if (!canvas.hasPointerCapture(e.pointerId)) canvas.setPointerCapture(e.pointerId);
+      scenery.drag?.(x / view.width, y / view.height);
+    }
+  };
+  const onUp = (e: PointerEvent) => void fingers.delete(e.pointerId);
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    scenery.zoom?.(Math.exp(-max(-60, min(60, e.deltaY)) * 0.0022));
+  };
+  if (scenery.drag) {
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    for (const end of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(end, onUp);
+  }
+  if (scenery.zoom && paint.grab) canvas.addEventListener('wheel', onWheel, { passive: false });
   const onClick = (e: MouseEvent) => {
+    // The end of a pull is not a tap.
+    if (pulled > 8) return void (pulled = 0);
     const box = canvas.getBoundingClientRect();
     at.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
     ray.setFromCamera(at, cam);
-    scenery.tap?.((things) => ray.intersectObjects(things, true)[0]?.object ?? null);
+    scenery.tap?.((things) => {
+      const first = ray.intersectObjects(things, true)[0];
+      // For things made of many copies: which of them it was.
+      if (first) first.object.userData.instance = first.instanceId;
+      return first?.object ?? null;
+    });
   };
   const onLost = (e: Event) => {
     e.preventDefault();
@@ -244,7 +332,10 @@ export async function openWorld(
   canvas.addEventListener('click', onClick);
   canvas.addEventListener('webglcontextlost', onLost);
   const watcher = new ResizeObserver(size);
+  let shown = false;
   const dispose = () => {
+    if (shown) coverPage(-1);
+    shown = false;
     run(false);
     watcher.disconnect();
     canvas.removeEventListener('webglcontextlost', onLost);
@@ -254,9 +345,11 @@ export async function openWorld(
   size();
   view.floor = view.height;
   // Hidden pieces get ready too, or the first time each one shows would stutter.
-  await gl.compileAsync(scene, cam);
+  await warmShaders(gl, scene, cam, signal);
   if (signal.aborted) return dispose(), null;
   host.prepend(canvas);
+  coverPage(1);
+  shown = true;
   watcher.observe(host);
   last = performance.now();
   return {

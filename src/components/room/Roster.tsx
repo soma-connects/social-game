@@ -49,43 +49,51 @@ export default function Roster({ roomId, players, activePlayerId, leaderId, myPl
           const about = [away && 'Lost connection', isTurn && 'Playing now', isMe && 'You', player.isHost && 'Host', crew?.name, badge].filter(Boolean).join(', ');
           const lives = player.lives ?? STARTING_LIVES;
           const road = boardProgress(player.boardPosition);
+          // Where you are on the road. Only the board game has one.
+          const onRoad = roomType === 'board_game' && inMatch;
+          const spendsLives = inMatch && MODES_WITH_LIVES.has(roomType);
+          const words = <small data-now={isTurn}>{about || `Level ${player.level ?? 1}`}</small>;
           return (
             <li key={player.id} data-turn={isTurn} data-away={away}>
               {player.id === leaderId && player.score > 0 && <Crown className={s.crown} aria-label="In the lead" />}
               <Face avatar={player.avatar} size={48} talking={isTurn} ink={crew?.color} />
               <div className={s.who}>
+                {/* The name has the whole width to itself; the score and the menu stand under it. */}
                 <b>
-                  {player.name} <HeatBadge streak={player.streak} />
+                  {player.name} {hushed && <VolumeX className={s.hushed} aria-label={hushed} />} <HeatBadge streak={player.streak} />
                 </b>
-                <small data-now={isTurn}>{about || `Level ${player.level ?? 1}`}</small>
-                {/* Where you are on the road. Only the board game has one. */}
-                {roomType === 'board_game' && inMatch && (
-                  <span className={s.road} style={{ '--way': `${(road / BOARD_LENGTH) * 100}%`, '--ink': player.avatar.color ?? '#ffd166' } as React.CSSProperties}>
-                    <i />
-                    {road} of {BOARD_LENGTH}
+                {(onRoad || spendsLives) && words}
+                <div className={s.standing}>
+                  <div>
+                    {!onRoad && !spendsLives && words}
+                    {onRoad && (
+                      <span className={s.road} style={{ '--way': `${(road / BOARD_LENGTH) * 100}%`, '--ink': player.avatar.color ?? '#ffd166' } as React.CSSProperties}>
+                        <i />
+                        {road} of {BOARD_LENGTH}
+                      </span>
+                    )}
+                    {spendsLives && (
+                      <span className={s.hearts} role="img" aria-label={`${lives} of ${STARTING_LIVES} lives`}>
+                        {Array.from({ length: STARTING_LIVES }, (_, i) => (
+                          <Heart key={i} fill="currentColor" data-lost={i < lives ? undefined : true} />
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                  <span className={s.score} aria-label={`${player.score} points`}>
+                    {player.score}
                   </span>
-                )}
-                {inMatch && MODES_WITH_LIVES.has(roomType) && (
-                  <span className={s.hearts} role="img" aria-label={`${lives} of ${STARTING_LIVES} lives`}>
-                    {Array.from({ length: STARTING_LIVES }, (_, i) => (
-                      <Heart key={i} fill="currentColor" data-lost={i < lives ? undefined : true} />
-                    ))}
-                  </span>
-                )}
+                  {/* Mute, block and report. Available to everyone about everyone else:
+                      safety controls that only the host can reach are not safety controls. */}
+                  {isMe ? (
+                    <span className={s.more} />
+                  ) : (
+                    <button type="button" onClick={() => setSafetyTarget(player)} aria-label={`Mute, block or report ${player.name}`} title={`Mute, block or report ${player.name}`} className={s.more}>
+                      <MoreVertical className="h-5 w-5" />
+                    </button>
+                  )}
+                </div>
               </div>
-              {hushed && <VolumeX className="h-5 w-5" aria-label={hushed} />}
-              <span className={s.score} aria-label={`${player.score} points`}>
-                {player.score}
-              </span>
-              {/* Mute, block and report. Available to everyone about everyone else:
-                  safety controls that only the host can reach are not safety controls. */}
-              {isMe ? (
-                <span className={s.more} />
-              ) : (
-                <button type="button" onClick={() => setSafetyTarget(player)} aria-label={`Mute, block or report ${player.name}`} title={`Mute, block or report ${player.name}`} className={s.more}>
-                  <MoreVertical className="h-5 w-5" />
-                </button>
-              )}
             </li>
           );
         })}

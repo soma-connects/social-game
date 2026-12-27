@@ -74,15 +74,21 @@
 .panel h2 { padding: 0 6px; font-size: 17px; line-height: 1.2; }
 .panel h2 small { font-family: inherit; font-size: 14px; font-weight: 700; color: var(--soft); }
 .panel section + section { margin-top: 26px; }
-.people { display: grid; gap: 6px; }
+.people { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .panel .people { margin-top: 12px; }
-.people li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 8px 2px 8px 10px; border-radius: 26px; }
+.people li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 8px 8px 8px 10px; border-radius: 26px; }
 .people li[data-turn='true'] { background: #ffffff1c; }
-.people li[data-away='true'] > :not(:last-child) { opacity: 0.55; }
+.people li[data-away='true'] :is(.who > :not(.standing), .standing > :not(.more)), .people li[data-away='true'] > :not(.who) { opacity: 0.55; }
 .who { flex: 1; min-width: 0; }
-.who > b { display: block; overflow: hidden; font-size: 16px; font-weight: 800; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
-.who > small { display: block; margin-top: 2px; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--soft); text-overflow: ellipsis; }
-.who > small[data-now='true'] { color: var(--glow, #ffd166); font-weight: 800; }
+/* A long name goes on to a second line: it is never cut off, and never pushes the row wider. */
+.who > b { display: block; font-size: 16px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.who .heat { margin-block: -3px; }
+.hushed { display: inline-block; width: 17px; height: 17px; color: var(--soft); vertical-align: -3px; }
+.standing { display: flex; align-items: center; gap: 10px; }
+.standing > div { flex: 1; min-width: 0; }
+.standing .more { margin: -4px -8px; }
+.who small { display: block; margin-top: 2px; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--soft); text-overflow: ellipsis; }
+.who small[data-now='true'] { color: var(--glow, #ffd166); font-weight: 800; }
 .road { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--soft); font-variant-numeric: tabular-nums; }
 .road i { position: relative; flex: 1; height: 5px; border-radius: 3px; background: #ffffff24; }
 .road i::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--way); min-width: 5px; border-radius: 3px; background: var(--ink); }
@@ -92,6 +98,9 @@
 .score { flex: none; min-width: 34px; font-size: 18px; font-weight: 800; line-height: 1.1; text-align: right; font-variant-numeric: tabular-nums; }
 .people .crown { position: absolute; left: 2px; top: 1px; z-index: 1; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: #ffd166; color: #10131f; }
 .more { display: grid; place-items: center; flex: none; width: 40px; height: 44px; border-radius: 22px; color: var(--soft); }
+/* Beside the game there is little room, and a mouse needs less of it. */
+.panel .people li { gap: 9px; }
+.panel .more { width: 28px; }
 .more:hover { background: #ffffff1f; color: #fff; }
 .heat { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px 0 5px; border-radius: 11px; background: var(--ink); color: #10131f; font-size: 13px; font-weight: 800; line-height: 1; vertical-align: 2px; }
 .heat svg { width: 13px; height: 13px; }

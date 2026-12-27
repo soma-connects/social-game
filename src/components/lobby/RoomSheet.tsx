@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import { AVATARS } from '@/lib/gameContent';
 import { audioSFX } from '@/lib/audioFeedback';
 import { MAX_PLAYERS, TEAMS } from '@/lib/gameRules';
-import { setLobbyLook, useLobbyLook } from '@/lib/lobbyLook';
+import { setLobbyLook, useWhyFlat } from '@/lib/lobbyLook';
 import { roomStore } from '@/lib/roomStore';
 import { isMuted, safetyServerVersion, safetyVersion, subscribeSafety } from '@/lib/safety';
 import { AvatarStyle, Player, RoomState } from '@/lib/types';
@@ -39,7 +39,7 @@ export default function RoomSheet({ room, myPlayer, onInvite, onOpenGuide, onClo
   const [choosing, setChoosing] = useState(false);
   const [safetyTarget, setSafetyTarget] = useState<Player | null>(null);
   const [shuffling, setShuffling] = useState(false);
-  const look = useLobbyLook();
+  const still = !!useWhyFlat('lobby');
   // Mutes live outside React, so the faces have to be told when they change.
   useSyncExternalStore(subscribeSafety, safetyVersion, safetyServerVersion);
   const crews = room.roomType === 'team_battle';
@@ -265,8 +265,8 @@ export default function RoomSheet({ room, myPlayer, onInvite, onOpenGuide, onClo
                     <HelpCircle className="h-4 w-4" /> How does this game work?
                   </button>
                 )}
-                <button onClick={() => setLobbyLook(look === 'pictures' ? '3d' : 'pictures')} className={`${wide} bg-white/10 text-white`}>
-                  <Sparkles className="h-4 w-4" /> {look === 'pictures' ? 'Show the lobby in 3D' : 'Use still pictures (saves battery)'}
+                <button onClick={() => setLobbyLook(still ? '3d' : 'pictures')} className={`${wide} bg-white/10 text-white`}>
+                  <Sparkles className="h-4 w-4" /> {still ? 'Show everything in 3D' : 'Use still pictures (saves battery)'}
                 </button>
                 <button
                   onClick={() => {

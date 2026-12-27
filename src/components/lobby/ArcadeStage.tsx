@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { isLightDevice, setLobbyLook, useLobbyLook } from '@/lib/lobbyLook';
+import { markSlow, useLobbyLook, useWhyFlat } from '@/lib/lobbyLook';
 import type { Arcade } from './arcade/openArcade';
 import type { Friend } from './arcade/studio';
 import { GAMES, frameArcade, onRing } from './games';
@@ -38,7 +38,7 @@ export default function ArcadeStage(props: ArcadeStageProps) {
   const arcade = useRef<Arcade | null>(null);
   const latest = useRef(props);
   latest.current = props;
-  const look = useLobbyLook();
+  const insist = useLobbyLook() === '3d', flat = !!useWhyFlat('lobby');
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [box, setBox] = useState({ width: 0, height: 0 });
@@ -50,7 +50,7 @@ export default function ArcadeStage(props: ArcadeStageProps) {
   }, []);
 
   useEffect(() => {
-    if (failed || look === 'pictures' || (look === 'auto' && isLightDevice(navigator))) return;
+    if (failed || flat) return;
     const stop = new AbortController();
     const start = async () => {
       const [{ openArcade }] = await Promise.all([
@@ -66,11 +66,11 @@ export default function ArcadeStage(props: ArcadeStageProps) {
           friends: latest.current.friends,
           font,
           calm: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-          insist: look === '3d',
+          insist,
           onTurn: (pad) => latest.current.onTurn(pad),
           onGiveUp: (reason) => {
             // Slow stays slow for this visit, after every match too. Lost graphics are usually a one-off.
-            if (reason === 'slow') setLobbyLook('pictures', false);
+            if (reason === 'slow') markSlow('lobby');
             else setFailed(true);
           },
         },
@@ -99,7 +99,7 @@ export default function ArcadeStage(props: ArcadeStageProps) {
       arcade.current = null;
       setReady(false);
     };
-  }, [failed, look, font]);
+  }, [failed, flat, insist, font]);
 
   useEffect(() => arcade.current?.show(here), [here]);
   useEffect(() => arcade.current?.setSpace(top, floor), [top, floor]);

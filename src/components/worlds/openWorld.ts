@@ -12,6 +12,8 @@ export interface WorldOptions {
   calm: boolean;
   /** Never fall back to the flat version for being slow, because the player asked for 3D. */
   insist: boolean;
+  /** The main board: rather a slow picture than another one, unless it cannot be played at all. */
+  patient?: boolean;
   /** This device cannot keep up, or lost its graphics. */
   onGiveUp: (reason: 'slow' | 'lost') => void;
 }
@@ -247,9 +249,9 @@ export async function openWorld(
       sharp = was;
       size();
     }
-    if (cost > 50 && !options.insist) {
+    if (cost > (options.patient ? 160 : 50) && !options.insist) {
       strain += 1;
-      if (strain === 2) options.onGiveUp('slow');
+      if (strain === (options.patient ? 3 : 2)) options.onGiveUp('slow');
     } else strain = 0;
   };
   const draw = (ms: number) => {

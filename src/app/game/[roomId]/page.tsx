@@ -7,7 +7,7 @@ import SettingUp from '@/components/stage/SettingUp';
 import GameHeader from '@/components/GameHeader';
 import LeftSidebar from '@/components/LeftSidebar';
 import RightSidebar from '@/components/RightSidebar';
-import MapRenderer from '@/components/MapRenderer';
+import { BoardCard } from '@/components/worlds/board/BoardStill';
 import RoomLobby from '@/components/RoomLobby';
 import VoiceGameController from '@/components/VoiceGameController';
 import PitchBirdCanvas from '@/components/PitchBirdCanvas';
@@ -767,7 +767,7 @@ export default function GameRoomPage() {
                   label="is up next. Get ready to laugh"
                 />
               )}
-              {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
+              {room.roomType !== 'team_battle' && <BoardPeek players={room.players} activePlayerId={activePlayer.id} meId={myPlayer?.id} />}
             </div>
           )}
 
@@ -788,7 +788,7 @@ export default function GameRoomPage() {
               )}
               {room.roomType !== 'team_battle' && (
                 <div className="hidden lg:block">
-                  <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />
+                  <BoardPeek players={room.players} activePlayerId={activePlayer.id} meId={myPlayer?.id} />
                 </div>
               )}
             </div>
@@ -803,7 +803,7 @@ export default function GameRoomPage() {
                 replayClip={replayClip}
                 onFinishRoast={handleFinishRoast}
               />
-              {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
+              {room.roomType !== 'team_battle' && <BoardPeek players={room.players} activePlayerId={activePlayer.id} meId={myPlayer?.id} />}
             </div>
           )}
 
@@ -828,7 +828,7 @@ export default function GameRoomPage() {
                   label="is on the karaoke mic"
                 />
               )}
-              {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
+              {room.roomType !== 'team_battle' && <BoardPeek players={room.players} activePlayerId={activePlayer.id} meId={myPlayer?.id} />}
             </div>
           )}
 
@@ -853,7 +853,7 @@ export default function GameRoomPage() {
                   label="has a word to spell"
                 />
               )}
-              {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
+              {room.roomType !== 'team_battle' && <BoardPeek players={room.players} activePlayerId={activePlayer.id} meId={myPlayer?.id} />}
             </div>
           )}
 
@@ -866,7 +866,7 @@ export default function GameRoomPage() {
                 isMyTurn={isMyTurn}
                 roomId={roomId}
               />
-              {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
+              {room.roomType !== 'team_battle' && <BoardPeek players={room.players} activePlayerId={activePlayer.id} meId={myPlayer?.id} />}
             </div>
           )}
 
@@ -923,7 +923,7 @@ export default function GameRoomPage() {
               )}
               {room.roomType !== 'team_battle' && (
                 <div className="hidden lg:block">
-                  <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />
+                  <BoardPeek players={room.players} activePlayerId={activePlayer.id} meId={myPlayer?.id} />
                 </div>
               )}
             </div>
@@ -950,7 +950,7 @@ export default function GameRoomPage() {
                   label="is guarding the station"
                 />
               )}
-              {room.roomType !== 'team_battle' && <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />}
+              {room.roomType !== 'team_battle' && <BoardPeek players={room.players} activePlayerId={activePlayer.id} meId={myPlayer?.id} />}
             </div>
           )}
 
@@ -992,7 +992,7 @@ export default function GameRoomPage() {
                   .map((p) => p.name)}
                 onDone={handleFinishShopping}
               />
-              <BoardPeek theme={currentTheme} players={room.players} activePlayerId={activePlayer.id} />
+              <BoardPeek players={room.players} activePlayerId={activePlayer.id} meId={myPlayer?.id} />
             </div>
           )}
 
@@ -1168,15 +1168,7 @@ export default function GameRoomPage() {
  * screen during a round nobody spends looking at the map. Still one tap away
  * for anyone who wants to check positions.
  */
-function BoardPeek({
-  theme,
-  players,
-  activePlayerId,
-}: {
-  theme: MapTheme;
-  players: Player[];
-  activePlayerId: string;
-}) {
+function BoardPeek({ players, activePlayerId, meId }: { players: Player[]; activePlayerId: string; meId?: string }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -1193,7 +1185,7 @@ function BoardPeek({
 
       {open && (
         <div className="animate-fadeIn">
-          <MapRenderer theme={theme} players={players} activePlayerId={activePlayerId} defaultFollow="me" />
+          <BoardCard players={players} turn={activePlayerId} meId={meId} />
         </div>
       )}
     </div>

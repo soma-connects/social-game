@@ -17,6 +17,7 @@ import { title, words } from '../fonts';
 import { useSpace } from '../useWorld';
 import s from '../worlds.module.css';
 import b from './board.module.css';
+import BoardStill, { Face, PACE } from './BoardStill';
 import ForkCards from './ForkCards';
 import type { BoardNews, BoardPicture, BoardWorld } from './openBoard';
 import { DEEP, colorsOf, isNews, openingOf, outcomeOf, spread, storyOf, titleOf, toPicture } from './picture';
@@ -32,6 +33,10 @@ interface GalaxyBoardProps extends RoadmapBoardProps {
   host: RefObject<HTMLDivElement>;
   world: BoardWorld | null;
   hears: MutableRefObject<Hears>;
+  /** There is no 3D here, only the picture. This asks for it after all. */
+  on3D?: () => void;
+  /** It was tried, and this browser could not do it. */
+  broken?: boolean;
 }
 
 const ink = (color: string) => ({ '--ink': color }) as React.CSSProperties;
@@ -54,7 +59,7 @@ const waitingLine = (room: RoomState, me: Player | undefined): string => {
  * the scene has arrived there is nothing to wait for, so everything is said at
  * once and the board can be played from the first moment.
  */
-export default function GalaxyBoard({ room, activePlayer, meId = '', canPlay, onNextTurn, immersive = false, onOpenActions, notice, cornerControls, holding = null, onShown, host, world, hears }: GalaxyBoardProps) {
+export default function GalaxyBoard({ room, activePlayer, meId = '', canPlay, onNextTurn, immersive = false, onOpenActions, notice, cornerControls, holding = null, onShown, host, world, hears, on3D, broken = false }: GalaxyBoardProps) {
   const hud = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
   const turn = useBoardTurn(room, activePlayer, canPlay && room.phase === 'roadmap_turn');
   const [view, setView] = useState<BoardPicture['view']>('turn');
@@ -136,7 +141,10 @@ export default function GalaxyBoard({ room, activePlayer, meId = '', canPlay, on
     world.run(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [world, key]);
-  useSpace(world, host, hud, panel);
+  // The picture keeps clear of the words just as the scene does.
+  const [clear, setClear] = useState({ top: 0, height: 0 });
+  const still = useMemo(() => ({ setSpace: (top: number, floor: number) => setClear((was) => (was.top === top && was.height === floor - top ? was : { top, height: floor - top })) }), []);
+  useSpace(world ?? still, host, hud, panel);
 
   // Something is happening, or it is somebody else's turn: back to where the game is. Unless the whole road is on show.
   const moveAt = room.lastMove?.at, eventId = room.boardEvent?.id;
@@ -161,7 +169,8 @@ export default function GalaxyBoard({ room, activePlayer, meId = '', canPlay, on
   const over = !!holding && !playing && !replaying;
   useEffect(() => {
     if (!over || !onShown) return;
-    const timer = setTimeout(onShown, world ? 1100 : 2600);
+    // On the picture nobody says when a face has arrived, so allow for the longest walk.
+    const timer = setTimeout(onShown, world ? 1100 : Math.max(2600, 1000 + PACE * Math.min(18, latest.current.lastMove?.total ?? 0)));
     return () => clearTimeout(timer);
   }, [over, onShown, world]);
 
@@ -233,7 +242,9 @@ export default function GalaxyBoard({ room, activePlayer, meId = '', canPlay, on
   return (
     <section className={`${s.world} ${immersive ? s.fill : ''} ${b.board} ${words.className}`} style={{ '--deep': DEEP[room.theme ?? 'space'] ?? DEEP.space } as React.CSSProperties} aria-label="The board">
       <div ref={host} className={s.stage} aria-hidden>
-        <div className={b.sky} data-gone={!!world} />
+        <div className={b.sky} data-gone={!!world}>
+          <div style={clear}>{clear.height > 0 && <BoardStill players={room.players} turn={activePlayer.id} meId={meId} />}</div>
+        </div>
       </div>
       <BackgroundMusic screen="board" />
 
@@ -273,6 +284,11 @@ export default function GalaxyBoard({ room, activePlayer, meId = '', canPlay, on
               {view === 'turn' ? <MapIcon /> : <Rocket />}
             </button>
           )}
+          {on3D && (
+            <button type="button" className={title.className} onClick={on3D} aria-label="Show the board in 3D">
+              3D
+            </button>
+          )}
           {onOpenActions && (
             <button type="button" className={b.menu} onClick={onOpenActions} aria-label="Open menu">
               <MoreVertical />
@@ -280,7 +296,12 @@ export default function GalaxyBoard({ room, activePlayer, meId = '', canPlay, on
             </button>
           )}
         </div>
-        {notice && <div className={b.note}>{notice}</div>}
+        {(notice || (on3D && broken)) && (
+          <div className={b.note}>
+            {notice}
+            {on3D && broken && <p>This browser could not start the 3D board. Turning on graphics acceleration in its settings, or another browser, usually helps.</p>}
+          </div>
+        )}
       </div>
 
       <div className={`${s.gap} ${b.gap}`}>
@@ -388,12 +409,4 @@ export default function GalaxyBoard({ room, activePlayer, meId = '', canPlay, on
       </div>
     </section>
   );
-}
-
-function Face({ player }: { player: Player }) {
-  const [failed, setFailed] = useState(false);
-  const src = player.avatar.faceUrl ?? player.avatar.cardUrl;
-  if (!src || failed) return <b>{player.name.charAt(0).toUpperCase()}</b>;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" decoding="async" onError={() => setFailed(true)} />;
 }

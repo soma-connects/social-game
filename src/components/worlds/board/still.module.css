@@ -1,0 +1,36 @@
+/* The whole road as a picture, tall or wide, whichever fits the room there is.
+   A file of its own: it is also used away from the board, and must not pull the board's styles in ahead of others. */
+.still { position: absolute; inset: 0; container-type: size; }
+.road { position: absolute; left: 50%; top: 50%; width: min(100cqw, 100cqh * 1040 / 1377); aspect-ratio: 1040 / 1377; margin: 0; padding: 0; transform: translate(-50%, -50%); list-style: none; }
+/* Its edges fade away, so that it hangs in the space behind it. */
+.road::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/board/road-tall.webp?v=1') center / 100% 100%;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(transparent, #000 9%, #000 95%, transparent);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(transparent, #000 9%, #000 95%, transparent);
+  mask-composite: intersect;
+}
+.road li { --size: clamp(24px, 7.4cqmin, 40px); position: absolute; left: var(--x); top: var(--y); width: 0; height: 0; transition: left 0.21s linear, top 0.21s linear; }
+/* `--i` and `--j` put them beside and behind one another when they share a space. */
+.road li > :first-child { position: absolute; left: calc(var(--size) * (var(--i) * 0.8 - 0.5)); top: calc(var(--size) * (var(--j) * 0.72 - 0.72)); display: grid; place-items: center; width: var(--size); height: var(--size); max-width: none; border: 3px solid var(--ink); border-radius: 50%; background: #1b1740; object-fit: cover; object-position: top; font-size: 13px; font-weight: 800; color: #fff; box-shadow: 0 0 0 1.5px #0b0a26, 0 5px 9px #0009; }
+.road li[data-turn='true'] { --size: clamp(31px, 9.6cqmin, 50px); }
+.road li[data-turn='true'] > :first-child { box-shadow: 0 0 0 2.5px #fff, 0 0 22px 5px var(--ink); }
+.road li[data-away='true'] > :first-child { opacity: 0.55; }
+.road li > span { position: absolute; left: calc(var(--size) * var(--i) * 0.8); bottom: calc(var(--size) * (0.82 - var(--j) * 0.72)); max-width: 110px; overflow: hidden; padding: 2px 9px 3px; border-radius: 11px; background: #07061ddb; color: #fff; font-size: 13px; font-weight: 800; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); }
+@container (min-aspect-ratio: 11 / 10) {
+  .road { width: min(100cqw, 100cqh * 1440 / 796); aspect-ratio: 1440 / 796; }
+  .road::before {
+    background-image: url('/board/road-wide.webp?v=1');
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 97%, transparent), linear-gradient(transparent, #000 10%, #000 92%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 6%, #000 97%, transparent), linear-gradient(transparent, #000 10%, #000 92%, transparent);
+  }
+  .road li { left: var(--across); top: var(--down); }
+}
+@media (prefers-reduced-motion: reduce) { .road li { transition: none; } }
+
+/* In a frame of its own, for a look at the board from a mini-game or the shop. */
+.frame { position: relative; width: 100%; height: min(72dvh, 118vw, 560px); margin: 0; overflow: hidden; border: 1.5px solid #ffffff33; border-radius: 26px; background: radial-gradient(90% 60% at 50% 44%, #2b2068, transparent), #0d0b27; }
+.frame figcaption { position: absolute; left: 12px; top: 12px; padding: 7px 15px 8px; border: 1.5px solid #ffffff33; border-radius: 19px; background: #07061ddb; color: #fff; font-size: 15px; line-height: 1.2; }

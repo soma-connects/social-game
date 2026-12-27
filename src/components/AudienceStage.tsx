@@ -10,7 +10,7 @@ import AwardsCeremony from './AwardsCeremony';
 import BattleScoreboard from './BattleScoreboard';
 import DebateGame from './DebateGame';
 import GuessTheVoiceGame from './GuessTheVoiceGame';
-import MapRenderer from './MapRenderer';
+import { BoardCard } from './worlds/board/BoardStill';
 import RoadmapBoard, { type RoadmapBoardProps } from './RoadmapBoard';
 import RoastIntermission from './RoastIntermission';
 import SpectatorView from './SpectatorView';
@@ -103,7 +103,7 @@ export default function AudienceStage({ room, holding, onShown }: { room: RoomSt
       return (
         <>
           <Note>The players are shopping for powerups before the next roll.</Note>
-          <MapRenderer theme={room.theme || 'forest'} players={room.players} activePlayerId={active.id} defaultFollow="map" />
+          <BoardCard players={room.players} turn={active.id} />
         </>
       );
     case 'truth_or_bluff':

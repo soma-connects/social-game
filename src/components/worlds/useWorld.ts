@@ -1,7 +1,7 @@
 'use client';
 
 import { RefObject, useEffect, useRef, useState } from 'react';
-import { isLightDevice, setLobbyLook, useLobbyLook } from '@/lib/lobbyLook';
+import { Place, markSlow, setLobbyLook, useLobbyLook, useWhyFlat } from '@/lib/lobbyLook';
 import { title } from './fonts';
 import type { WorldOptions } from './openWorld';
 
@@ -14,15 +14,17 @@ type Open<W> = (host: HTMLElement, options: WorldOptions, signal: AbortSignal) =
  * the plain look: draw the game without it. Until `world` arrives the flat
  * version shows too, so nobody waits for a picture before they can play.
  * `without` calls the whole thing off, even half way through.
+ *
+ * `again` is for a button that asks for the 3D after all. `broken` says that
+ * this browser could not show it, which is worth telling whoever pressed it.
  */
-export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTMLElement>, load: () => Promise<Open<W>>, without = false) {
-  const look = useLobbyLook();
+export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTMLElement>, load: () => Promise<Open<W>>, without = false, place: Place = 'games') {
+  const insist = useLobbyLook() === '3d', why = useWhyFlat(place);
   const [failed, setFailed] = useState(false);
   const [world, setWorld] = useState<W | null>(null);
-  const flat = without || failed || look === 'pictures' || (look === 'auto' && typeof navigator !== 'undefined' && isLightDevice(navigator));
+  const flat = without || failed || !!why;
   const loader = useRef(load);
   loader.current = load;
-  const insist = look === '3d';
 
   useEffect(() => {
     if (flat || !host.current) return;
@@ -42,9 +44,10 @@ export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTML
           font,
           calm: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           insist,
+          patient: place === 'board',
           onGiveUp: (reason) => {
             // Slow stays slow for this visit. Lost graphics are usually a one-off.
-            if (reason === 'slow') setLobbyLook('pictures', false);
+            if (reason === 'slow') markSlow(place);
             else setFailed(true);
           },
         },
@@ -62,9 +65,13 @@ export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTML
       made?.dispose();
       setWorld(null);
     };
-  }, [flat, insist, host]);
+  }, [flat, insist, host, place]);
 
-  return { world, flat };
+  const again = () => {
+    setLobbyLook('3d');
+    setFailed(false);
+  };
+  return { world, flat, again, broken: failed };
 }
 
 /**
@@ -72,14 +79,14 @@ export function useWorld<W extends { dispose: () => void }>(host: RefObject<HTML
  * that it opens at once. Not on a phone that would show the flat one anyway.
  */
 export function useEarlyBoard(on: boolean) {
-  const look = useLobbyLook();
+  const flat = !!useWhyFlat('board');
   useEffect(() => {
-    if (!on || look === 'pictures' || (look === 'auto' && isLightDevice(navigator))) return;
+    if (!on || flat) return;
     const timer = setTimeout(() => {
       void import('./board/openBoard').then((board) => board.keepArt()).catch(() => undefined);
     }, 4000);
     return () => clearTimeout(timer);
-  }, [on, look]);
+  }, [on, flat]);
 }
 
 /** Keeps the scene in the clear space between the words along the top and the words along the bottom. */

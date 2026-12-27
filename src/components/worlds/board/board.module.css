@@ -15,6 +15,7 @@
 .sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(90% 60% at 50% 44%, #2b2068, transparent), var(--deep); }
 .sky::before { content: ''; position: absolute; left: 50%; top: 45%; width: max(118%, 460px); aspect-ratio: 1; background: url('/board/galaxy.webp?v=1') center / cover; mix-blend-mode: screen; transform: translate(-50%, -50%); }
 .sky[data-gone='true'] { visibility: hidden; transition: visibility 0s 1s; }
+.sky > div { position: absolute; left: 0; right: 0; }
 
 /* ---- Along the top ---- */
 .top {
@@ -35,10 +36,12 @@
 /* The clock. In a hurry it turns white, in worlds.module.css. */
 .tools > span { display: grid; place-items: center; height: 44px; border: 1.5px solid var(--rim); border-radius: 22px; }
 .tools > span:not([data-hurry='true']) { background: var(--well); }
+.tools button { font-size: 15px; }
 .tools svg { width: 21px; height: 21px; }
 .tools button i { position: absolute; top: -1px; right: -1px; width: 13px; height: 13px; border: 2.5px solid #0b0a26; border-radius: 50%; background: var(--glow); }
 .note { grid-area: note; justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .note:empty { display: none; }
+.note p { max-width: 340px; padding: 8px 15px 9px; border: 1.5px solid var(--rim); border-radius: 18px; background: #07061de0; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: center; text-wrap: balance; }
 
 .card { grid-area: card; display: flex; align-items: center; gap: 11px; min-width: 0; padding: 8px 14px 7px 9px; border: 1.5px solid var(--rim); border-radius: 27px; background: #07061ddb; }
 .face { flex: none; display: grid; padding: 3px; border-radius: 50%; background: var(--ink); }

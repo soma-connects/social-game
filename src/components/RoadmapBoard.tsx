@@ -2,7 +2,6 @@
 
 import React, { useRef } from 'react';
 import type { GamePhase, Player, RoomState } from '@/lib/types';
-import FlatBoard from './FlatBoard';
 import GalaxyBoard, { type Hears } from './worlds/board/GalaxyBoard';
 import type { BoardWorld } from './worlds/board/openBoard';
 import { useWorld } from './worlds/useWorld';
@@ -28,14 +27,14 @@ export interface RoadmapBoardProps {
   onShown?: () => void;
 }
 
-/** The main board: a road through the galaxy in 3D, or drawn flat where that cannot be had. */
+/** The main board: a road through the galaxy in 3D, or a picture of it until that is here and where it cannot be had. */
 export default function RoadmapBoard(props: RoadmapBoardProps) {
   const host = useRef<HTMLDivElement>(null), hears = useRef<Hears>({ news: () => {}, tap: () => {} });
   const { immersive = false } = props;
-  const { world, flat } = useWorld<BoardWorld>(host, async () => {
+  const { world, flat, again, broken } = useWorld<BoardWorld>(host, async () => {
     const { openBoard } = await import('./worlds/board/openBoard');
     // In the middle of a page a finger has to be able to scroll past it.
     return (at, options, signal) => openBoard(at, { ...options, grab: immersive, onNews: (news) => hears.current.news(news), onTap: (what) => hears.current.tap(what) }, signal);
-  });
-  return flat ? <FlatBoard {...props} /> : <GalaxyBoard {...props} host={host} world={world} hears={hears} />;
+  }, false, 'board');
+  return <GalaxyBoard {...props} host={host} world={world} hears={hears} on3D={flat ? again : undefined} broken={broken} />;
 }

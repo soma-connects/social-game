@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { roomStore } from '@/lib/roomStore';
 import { ROOM_VIBES } from '@/lib/roomVibes';
-import type { PublicRoomSummary } from '@/app/api/rooms/public/route';
+import { nextLook } from '@/lib/roomListTiming';
+import type { PublicRoomSummary } from '@/lib/server/publicRooms';
 import { ArtId, GAMES } from './lobby/games';
 import { dress } from './ui/looks';
 import ui from './ui/ui.module.css';
@@ -14,8 +15,8 @@ import { title } from './worlds/fonts';
 /** Which of the arcade's games a room is on. */
 const ART: Record<string, ArtId> = { board_game: 'board', team_battle: 'team', chess: 'chess', ludo: 'ludo', whot: 'whot', words: 'words', ai_master: 'ai', truth_or_dare: 'dare' };
 
-/** How often the list refreshes itself while somebody is looking at it. */
-const POLL_MS = 6000;
+/** Signs that somebody is there. */
+const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove'] as const;
 
 /**
  * The public lobby list.
@@ -24,7 +25,8 @@ const POLL_MS = 6000;
  * the rooms collection, so this goes through an API route that returns only
  * published rooms. Six seconds is slower than a live subscription and fast
  * enough that a room which fills up stops being offered before somebody taps a
- * game that has no seat left.
+ * game that has no seat left. A page nobody is looking at does not ask at all:
+ * one tab forgotten overnight used to ask fourteen thousand times.
  */
 export default function PublicRoomBrowser({
   onJoin,
@@ -45,9 +47,41 @@ export default function PublicRoomBrowser({
   }, []);
 
   useEffect(() => {
-    void load();
-    const timer = setInterval(load, POLL_MS);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let touched = Date.now();
+    let looked = 0;
+    let over = false;
+
+    const plan = () => {
+      clearTimeout(timer);
+      if (over) return;
+      const wait = nextLook(document.hidden, Date.now() - touched);
+      if (wait !== null) timer = setTimeout(look, Math.max(0, looked + wait - Date.now()));
+    };
+    const look = () => {
+      // Counted from the question, not the answer, so switching back and forth cannot ask twice at once.
+      looked = Date.now();
+      void load().finally(plan);
+    };
+    const touch = () => {
+      const wasIdle = nextLook(false, Date.now() - touched) !== nextLook(false, 0);
+      touched = Date.now();
+      if (wasIdle) plan();
+    };
+    const turn = () => {
+      if (!document.hidden) touched = Date.now();
+      plan();
+    };
+
+    plan();
+    document.addEventListener('visibilitychange', turn);
+    TOUCHES.forEach((name) => window.addEventListener(name, touch, { passive: true }));
+    return () => {
+      over = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', turn);
+      TOUCHES.forEach((name) => window.removeEventListener(name, touch));
+    };
   }, [load]);
 
   return (

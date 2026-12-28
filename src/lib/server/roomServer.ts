@@ -9,6 +9,7 @@ import type { StoredTruthOrDareIdea } from '../truthOrDareIdeas';
 // instances at once and any request can land on any of them. Voice call
 // signalling and other short-lived shared state is in ./callState.
 import { adminDb } from '../firebase/server';
+import { isOpenRoom, updateListing } from './publicRooms';
 
 /**
  * Raised when a room was written by somebody else between our read and our
@@ -23,6 +24,8 @@ export class RoomConflictError extends Error {
 
 /** Remembers the revision each request read, so writeRoom can detect a clash. */
 const revisionsRead = new WeakMap<RoomState, number>();
+/** Rooms that were on the public list when they were read, so writeRoom knows to take them off. */
+const wereOpen = new WeakSet<RoomState>();
 
 export async function readRoom(roomId: string): Promise<RoomState | null> {
   const doc = await adminDb.collection('rooms').doc(roomId).get();
@@ -32,6 +35,7 @@ export async function readRoom(roomId: string): Promise<RoomState | null> {
   // Tracked off to the side rather than on RoomState, so the revision never
   // reaches the client or shows up in a room diff.
   revisionsRead.set(room, room.rev ?? 0);
+  if (isOpenRoom(room)) wereOpen.add(room);
 
   return room;
 }
@@ -59,9 +63,8 @@ export async function writeRoom(room: RoomState, table?: TableSecrets): Promise<
       if (currentRev !== expectedRev) throw new RoomConflictError(room.roomId);
     }
     room.rev = (expectedRev ?? 0) + 1;
-    // Liveness, for the public room browser. Without it a room that everybody
-    // walked away from keeps advertising itself until the six-hour sweep, and
-    // the browser's top result is a lobby nobody is sitting in.
+    // Liveness, for the public room browser: a room that everybody walked away
+    // from must stop being advertised.
     room.updatedAt = Date.now();
     tx.set(ref, room);
     // In the same step: a move that reached the table but not the hands would lose a card.
@@ -69,6 +72,9 @@ export async function writeRoom(room: RoomState, table?: TableSecrets): Promise<
   });
 
   revisionsRead.set(room, room.rev ?? 0);
+  await updateListing(room, wereOpen.has(room));
+  if (isOpenRoom(room)) wereOpen.add(room);
+  else wereOpen.delete(room);
 
   return room;
 }

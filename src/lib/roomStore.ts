@@ -13,7 +13,7 @@ import {
   TurnResult,
 } from './types';
 import { RoomVibeId } from './roomVibes';
-import type { PublicRoomSummary } from '@/app/api/rooms/public/route';
+import type { PublicRoomSummary } from '@/lib/server/publicRooms';
 import { getIdToken } from './firebase/auth';
 
 const ROOM_CACHE_PREFIX = 'voice_party_room_';

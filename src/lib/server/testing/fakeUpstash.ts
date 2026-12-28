@@ -3,7 +3,7 @@
  * semantics for just the commands the app uses. An unknown command throws, so
  * new code cannot pass against behaviour nobody modelled.
  */
-type Entry = { value: string | string[] | Map<string, number>; expiresAt: number };
+type Entry = { value: string | string[] | Map<string, number> | Record<string, string>; expiresAt: number };
 
 export class FakeUpstash {
   data = new Map<string, Entry>();
@@ -93,6 +93,18 @@ export class FakeUpstash {
       }
       case 'ZREM':
         return (this.live(key)?.value as Map<string, number> | undefined)?.delete(args[1]) ? 1 : 0;
+      case 'HSET': {
+        const hash = this.open<Record<string, string>>(key, {});
+        const added = args[1] in hash ? 0 : 1;
+        hash[args[1]] = args[2];
+        return added;
+      }
+      case 'HDEL': {
+        const hash = this.open<Record<string, string>>(key, {});
+        return args.slice(1).filter((field) => field in hash && delete hash[field]).length;
+      }
+      case 'HVALS':
+        return Object.values(this.live(key)?.value ?? {});
       case 'SET':
         if (args[2] !== 'PX') throw new Error('clips must expire');
         this.data.set(key, { value: args[1], expiresAt: Date.now() + Number(args[3]) });

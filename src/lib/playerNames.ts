@@ -1,14 +1,14 @@
 /**
  * Names for people who would rather not think of one.
  *
- * Things everyone here grew up around, and nothing that marks a player's
- * gender, tribe, faith or title: the game cannot know any of those.
+ * Nothing that marks a player's gender, country, faith or title: the game
+ * cannot know any of those.
  */
 const FIRST = [
-  'Sharp', 'Correct', 'Loud', 'Golden', 'Fearless', 'Lucky', 'Swift', 'Steady', 'Jolly', 'Mighty', 'Smooth', 'Royal',
+  'Sharp', 'Cosmic', 'Loud', 'Golden', 'Fearless', 'Lucky', 'Swift', 'Steady', 'Jolly', 'Mighty', 'Smooth', 'Royal',
 ];
 const SECOND = [
-  'Jollof', 'Suya', 'Danfo', 'Agbada', 'Zobo', 'Okada', 'Plantain', 'Kilishi', 'Ankara', 'Boli', 'Eagle', 'Shekere', 'Moimoi', 'Pepper',
+  'Comet', 'Rocket', 'Falcon', 'Meteor', 'Panda', 'Tiger', 'Nova', 'Pepper', 'Eagle', 'Orbit', 'Thunder', 'Cactus', 'Waffle', 'Badger',
 ];
 
 /** Longest name the name boxes accept. */

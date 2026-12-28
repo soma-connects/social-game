@@ -160,15 +160,15 @@ export const BRIEFINGS: Record<BriefingId, MiniGameBriefing> = {
   },
 
   ai_master: {
-    goal: "Survive the AI Game Master's challenges or bribe your way out!",
+    goal: 'Face the game master, and be the last one with a heart left.',
     steps: [
-      'The AI calls on a player with a custom prompt or question.',
-      'Answer using your voice before the clock runs out.',
-      'The AI rules whether you pass or fail. Failures cost a life!',
+      'He picks somebody and gives them something to answer or do.',
+      'If it is you, tap the mic and speak. The others vote on it.',
+      'He rules. Fail, and you lose one of your three hearts.',
     ],
-    scoring: 'Survive rounds to gain points. Use coins in the shop for items and bribes.',
+    scoring: 'Surviving pays points, and points buy favours from him.',
     usesMic: true,
-    tip: 'Listen closely to the tone and respond with confidence!',
+    tip: 'You can talk back to him. And watch out: his dark side takes over when you least expect it.',
   },
 
   truth_or_dare: {

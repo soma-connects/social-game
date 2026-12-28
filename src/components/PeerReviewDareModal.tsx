@@ -64,7 +64,7 @@ export default function PeerReviewDareModal({
             <div className={stage.verdict}>
               <button type="button" onClick={() => handleJudgement(false)} className={titleFont.className} style={{ background: '#ff7a6e' }}>
                 No
-                <small className={words.className}>Whaala!</small>
+                <small className={words.className}>Not even close</small>
               </button>
               <button type="button" onClick={() => handleJudgement(true)} className={titleFont.className} style={{ background: '#2ee59d' }}>
                 Yes

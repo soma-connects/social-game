@@ -166,6 +166,8 @@ export const craft = (kind: number) => {
   })());
 };
 export const CRAFT_KINDS = CRAFTS.length;
+/** Which ship somebody flies. It comes from who they are, so it is the same on every screen. */
+export const shipOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % CRAFT_KINDS;
 
 export const firePaint = () =>
   new THREE.ShaderMaterial({

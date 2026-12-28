@@ -76,7 +76,7 @@ async function match(options: Record<string, unknown> = {}) {
   const luck = vi.spyOn(Math, 'random').mockReturnValue(0);
   const started = await call(
     roomId,
-    { action: 'chess_start_match', mode: '1v1', timeControl: 'rapid_10m', voiceNames: 'nigerian', ...options },
+    { action: 'chess_start_match', mode: '1v1', timeControl: 'rapid_10m', voiceNames: 'cosmic', ...options },
     host
   );
   luck.mockRestore();
@@ -106,8 +106,8 @@ describe('Voice Chess over the room API', () => {
     expect(state(roomId).clocks.whiteTimeMs).toBeGreaterThanOrEqual(600_000);
     await move(roomId, guest, 'd7', 'd5');
     await move(roomId, host, 'e4', 'd5');
-    expect(state(roomId).voice.lastLine).toBe('Hauwa captured Halima!');
-    expect(store.rooms.get(roomId).events[0].text).toContain('Hauwa captured Halima!');
+    expect(state(roomId).voice.lastLine).toBe('Vega captured Juno!');
+    expect(store.rooms.get(roomId).events[0].text).toContain('Vega captured Juno!');
   });
 
   it('never starts a clock in a casual match', async () => {
@@ -124,14 +124,14 @@ describe('Voice Chess over the room API', () => {
     expect((await name(host, 'k', 'Papa Joe')).status).toBe(200);
     expect(state(roomId).voice.names.w.e1.name).toBe('Papa Joe');
     expect((await name(host, 'p', 'Papa')).status).toBe(400);
-    expect((await name(host, 'q', 'Tunday')).status).toBe(400);
+    expect((await name(host, 'q', 'Titun')).status).toBe(400);
 
     await move(roomId, host, 'e2', 'e4');
     expect((await name(host, 'q', 'Blessing')).status).toBe(409);
     // The guest has not moved yet, and a forged playerId does not reach White.
     expect((await name(guest, 'q', 'Rukayat')).status).toBe(200);
     expect(state(roomId).voice.names.b.d8.name).toBe('Rukayat');
-    expect(state(roomId).voice.names.w.d1.name).toBe('Ngozi');
+    expect(state(roomId).voice.names.w.d1.name).toBe('Luna');
   });
 
   it('names pieces after the room', async () => {

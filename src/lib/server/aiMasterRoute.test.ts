@@ -18,6 +18,9 @@ const store = vi.hoisted(() => ({
   judged: [] as { input: any; options: any }[],
   /** What the AI Master rules; null is "could not rule", so the room's vote decides. */
   judgement: null as null | { pass: boolean; line: string },
+  talks: [] as { input: any; options: any }[],
+  /** What he says back; null is "the model is down". */
+  reply: null as null | { line: string; mood: string },
   /** How many of the next room writes should lose a race, forcing the request to replay. */
   failWrites: 0,
 }));
@@ -40,6 +43,10 @@ vi.mock('@/lib/server/aiHost', () => ({
   generateChallenge: async (_vibe: unknown, _category: unknown, name: string, options: unknown, style: unknown, others: string[]) => {
     store.challenges.push({ name, options, style, others });
     return { challenge: `Confess something, ${name}`, hostLine: `Calling ${name}` };
+  },
+  answerBack: async (_vibe: unknown, input: unknown, options: unknown) => {
+    store.talks.push({ input, options });
+    return store.reply;
   },
   judgeAnswer: async (_vibe: unknown, input: unknown, options: unknown) => {
     store.judged.push({ input, options });
@@ -127,6 +134,8 @@ beforeEach(() => {
   store.challenges.length = 0;
   store.judged.length = 0;
   store.judgement = null;
+  store.talks.length = 0;
+  store.reply = null;
   store.failWrites = 0;
   forgetAll();
 });
@@ -634,5 +643,98 @@ describe('who can call the next round', () => {
     await call(roomId, { action: 'ai_master_verdict' }, host);
     const res = await call(roomId, { action: 'ai_master_next_round' }, [ada, ben].find((p) => p.id !== host.id)!);
     expect(res.status).toBe(403);
+  });
+});
+
+/** Takes a round to its verdict. */
+async function finish(roomId: string, people: Who[], answer = 'I once ate a whole cake') {
+  const target = targetOf(roomId, people);
+  expect((await call(roomId, { action: 'ai_master_respond', response: answer }, target)).status).toBe(200);
+  for (const p of others(roomId, people)) await call(roomId, { action: 'ai_master_vote', verdict: 'pass' }, p);
+  if (state(roomId).phase !== 'verdict') await call(roomId, { action: 'ai_master_verdict' }, people[0]);
+  expect(state(roomId).phase).toBe('verdict');
+  return target;
+}
+
+describe('talking back to the AI Master', () => {
+  const say = (roomId: string, who: Who, text = 'That was rigged!') => call(roomId, { action: 'ai_master_say', text }, who);
+
+  it('gets an answer to what was said, in a mood, and moves no points and no lives', async () => {
+    const { roomId, people } = await match();
+    await finish(roomId, people);
+    const before = structuredClone(room(roomId).players.map((p: any) => [p.id, p.score, p.lives]));
+    store.reply = { line: 'Rigged? I am the rig.', mood: 'gloating' };
+    expect((await say(roomId, people[1])).status).toBe(200);
+    expect(store.talks[0].input).toMatchObject({ playerName: 'Ada', said: 'That was rigged!' });
+    expect(state(roomId)).toMatchObject({ hostLine: 'Rigged? I am the rig.', chat: { playerId: people[1].id, said: 'That was rigged!', mood: 'gloating' } });
+    expect(room(roomId).players.map((p: any) => [p.id, p.score, p.lives])).toEqual(before);
+  });
+
+  it('still answers when the model is down', async () => {
+    const { roomId, people } = await match();
+    await finish(roomId, people);
+    expect((await say(roomId, people[1])).status).toBe(200);
+    expect(state(roomId).chat.line).toContain('Ada');
+  });
+
+  it('is not possible while somebody is being challenged, or in somebody else’s name', async () => {
+    const { roomId, people } = await match();
+    expect((await say(roomId, people[1])).status).toBe(409);
+    await finish(roomId, people);
+    await call(roomId, { action: 'ai_master_say', text: 'Hello', playerId: people[2].id }, people[1]);
+    expect(state(roomId).chat.playerId).toBe(people[1].id);
+    expect((await call(roomId, { action: 'ai_master_say', text: 'Hello' })).status).toBeGreaterThanOrEqual(401);
+    expect(store.talks).toHaveLength(1);
+  });
+
+  it('has a limit for each player and for the room, and needs words', async () => {
+    const { roomId, people } = await match();
+    await finish(roomId, people);
+    expect((await say(roomId, people[0], '   ')).status).toBe(400);
+    for (const who of [people[0], people[0]]) expect((await say(roomId, who, `Again ${Math.random()}`)).status).toBe(200);
+    expect((await say(roomId, people[0], 'A third')).status).toBe(409);
+    for (const n of [1, 2]) expect((await say(roomId, people[1], `Mine ${n}`)).status).toBe(200);
+    expect((await say(roomId, people[2], 'What about me')).status).toBe(409);
+  });
+
+  it('cuts a speech short before the model has to read it', async () => {
+    const { roomId, people } = await match();
+    await finish(roomId, people);
+    await say(roomId, people[1], 'blah '.repeat(500));
+    expect(store.talks[0].input.said.length).toBeLessThanOrEqual(240);
+  });
+});
+
+describe('his dark side', () => {
+  const next = async (roomId: string, people: Who[]) => {
+    await finish(roomId, people);
+    expect((await call(roomId, { action: 'ai_master_next_round' }, people[0])).status).toBe(200);
+  };
+
+  it('leaves the first round to the showman, and comes for somebody on their last heart', async () => {
+    const { roomId, people } = await match();
+    expect(state(roomId).being).toBe('showman');
+    const r = room(roomId);
+    r.players.forEach((p: any) => (p.lives = 1));
+    store.judgement = { pass: true, line: 'Fine.' };
+    await next(roomId, people);
+    expect(state(roomId).being).toBe('overlord');
+    // Whoever writes the line knows which of the two is speaking, and that he has only just arrived.
+    expect(store.challenges.at(-1)!.options.being).toBe('overlord');
+    expect(store.challenges.at(-1)!.options.facts).toContain('dark side');
+  });
+
+  it('is who the room gets, or never gets, when its host asks for it', async () => {
+    for (const choice of ['overlord', 'showman']) {
+      const { roomId, people, host, ada } = await match();
+      expect((await call(roomId, { action: 'update_host_choice', hostChoice: choice }, ada)).status).toBe(403);
+      expect((await call(roomId, { action: 'update_host_choice', hostChoice: 'a robot' }, host)).status).toBe(400);
+      expect((await call(roomId, { action: 'update_host_choice', hostChoice: choice }, host)).status).toBe(200);
+      store.judgement = { pass: true, line: 'Fine.' };
+      for (let i = 0; i < 4; i += 1) {
+        await next(roomId, people);
+        expect(state(roomId).being).toBe(choice);
+      }
+    }
   });
 });

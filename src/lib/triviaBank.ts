@@ -30,7 +30,7 @@ export type TriviaCategory =
   | 'history'
   | 'sport'
   | 'screen_and_song'
-  | 'nigeria';
+  | 'space';
 
 export type TriviaQuestion = {
   id: string;
@@ -51,12 +51,11 @@ export const TRIVIA_CATEGORY_LABELS: Record<TriviaCategory, string> = {
   history: 'History',
   sport: 'Sport',
   screen_and_song: 'Screen & Song',
-  nigeria: 'Naija',
+  space: 'Space',
 };
 
 /**
- * Nigeria questions are deliberately the enduring kind — geography, history,
- * culture, records that do not move.
+ * Questions are deliberately the enduring kind, whose answers do not move.
  *
  * Anything genuinely current belongs to the Gemini path, which can be asked at
  * the moment of play. A "current affairs" question baked into a file is out of
@@ -64,42 +63,42 @@ export const TRIVIA_CATEGORY_LABELS: Record<TriviaCategory, string> = {
  * worse than no question.
  */
 export const TRIVIA_BANK: TriviaQuestion[] = [
-  // ── Naija ────────────────────────────────────────────────────────────────
-  { id: 'ng1', category: 'nigeria', difficulty: 'easy', question: 'What is the capital city of Nigeria?', answer: 'Abuja', funFact: 'It replaced Lagos as the capital in 1991.' },
-  { id: 'ng2', category: 'nigeria', difficulty: 'easy', question: 'Which city was the capital of Nigeria before Abuja?', answer: 'Lagos', funFact: 'Lagos is still the largest city and the commercial heart of the country.' },
-  { id: 'ng3', category: 'nigeria', difficulty: 'easy', question: 'What is the currency of Nigeria?', answer: 'Naira', accept: ['the naira'], funFact: 'The naira replaced the Nigerian pound in 1973.' },
-  { id: 'ng4', category: 'nigeria', difficulty: 'easy', question: 'In which year did Nigeria gain independence?', answer: '1960', accept: ['nineteen sixty', 'nineteen 60'], funFact: 'Independence Day is the first of October.' },
-  { id: 'ng5', category: 'nigeria', difficulty: 'medium', question: 'How many states does Nigeria have?', answer: '36', accept: ['thirty six', 'thirty-six'], funFact: 'Thirty-six states plus the Federal Capital Territory.' },
-  { id: 'ng6', category: 'nigeria', difficulty: 'easy', question: 'What is the longest river in Nigeria?', answer: 'Niger', accept: ['river niger', 'the niger'], funFact: 'The country takes its name from it.' },
-  { id: 'ng7', category: 'nigeria', difficulty: 'medium', question: 'The Niger and Benue rivers meet at which city?', answer: 'Lokoja', funFact: 'The confluence is a famous landmark in Kogi State.' },
-  { id: 'ng8', category: 'nigeria', difficulty: 'medium', question: 'Who was the first President of Nigeria?', answer: 'Nnamdi Azikiwe', accept: ['azikiwe', 'zik'], funFact: 'He was widely known as Zik of Africa.' },
-  { id: 'ng9', category: 'nigeria', difficulty: 'medium', question: 'Which Nigerian won the Nobel Prize in Literature?', answer: 'Wole Soyinka', accept: ['soyinka'], funFact: 'He won in 1986, the first African laureate in Literature.' },
-  { id: 'ng10', category: 'nigeria', difficulty: 'easy', question: 'Who wrote the novel Things Fall Apart?', answer: 'Chinua Achebe', accept: ['achebe'], funFact: 'It has been translated into more than fifty languages.' },
-  { id: 'ng11', category: 'nigeria', difficulty: 'easy', question: 'What is the nickname of the Nigerian national football team?', answer: 'Super Eagles', accept: ['the super eagles'], funFact: 'The under-20 side are the Flying Eagles.' },
-  { id: 'ng12', category: 'nigeria', difficulty: 'medium', question: 'At which Olympics did Nigeria win football gold?', answer: 'Atlanta', accept: ['atlanta 1996', '1996', 'nineteen ninety six'], funFact: 'Nigeria beat Argentina in the 1996 final.' },
-  { id: 'ng13', category: 'nigeria', difficulty: 'easy', question: 'What is the popular name for the Nigerian film industry?', answer: 'Nollywood', funFact: 'It is one of the largest film industries in the world by output.' },
-  { id: 'ng14', category: 'nigeria', difficulty: 'medium', question: 'Which large rock landmark stands near Abuja on the way from Suleja?', answer: 'Zuma Rock', accept: ['zuma'], funFact: 'It appeared on the hundred naira note for years.' },
-  { id: 'ng15', category: 'nigeria', difficulty: 'easy', question: 'What are the two colours of the Nigerian flag?', answer: 'Green and white', accept: ['green white', 'white and green'], funFact: 'Green stands for the land, white for peace.' },
-  { id: 'ng16', category: 'nigeria', difficulty: 'medium', question: 'Which ancient bronzes were taken from the Kingdom of Benin?', answer: 'Benin Bronzes', accept: ['the benin bronzes', 'benin brass'], funFact: 'Many are held in museums outside Nigeria and are the subject of restitution claims.' },
-  { id: 'ng17', category: 'nigeria', difficulty: 'medium', question: 'Which Nigerian musician is called the father of Afrobeat?', answer: 'Fela Kuti', accept: ['fela', 'fela anikulapo kuti'], funFact: 'His Kalakuta Republic and the Shrine are Lagos legend.' },
-  { id: 'ng18', category: 'nigeria', difficulty: 'medium', question: 'Which northern Nigerian city is famous for its ancient dye pits?', answer: 'Kano', funFact: 'The Kofar Mata pits have been in use for centuries.' },
-  { id: 'ng19', category: 'nigeria', difficulty: 'hard', question: 'Which Nigerian sacred grove is a UNESCO World Heritage Site?', answer: 'Osun-Osogbo', accept: ['osun osogbo', 'osun sacred grove', 'osogbo'], funFact: 'The annual festival draws pilgrims from around the world.' },
-  { id: 'ng20', category: 'nigeria', difficulty: 'medium', question: 'Which Nigerian city is the centre of the oil industry in the Niger Delta?', answer: 'Port Harcourt', accept: ['portharcourt', 'ph'], funFact: 'It is the capital of Rivers State.' },
-  { id: 'ng21', category: 'nigeria', difficulty: 'hard', question: 'What is the highest mountain in Nigeria?', answer: 'Chappal Waddi', accept: ['chapal waddi'], funFact: 'It sits in Taraba State near the Cameroon border.' },
-  { id: 'ng22', category: 'nigeria', difficulty: 'medium', question: 'Name any one of the three largest ethnic groups in Nigeria.', answer: 'Hausa', accept: ['yoruba', 'igbo', 'ibo', 'hausa fulani'], funFact: 'Hausa, Yoruba and Igbo are the three largest.' },
+  // ── Space ────────────────────────────────────────────────────────────────
+  { id: 'spc1', category: 'space', difficulty: 'easy', question: 'What is the biggest planet in our solar system?', answer: 'Jupiter', funFact: 'More than a thousand Earths would fit inside it.' },
+  { id: 'spc2', category: 'space', difficulty: 'easy', question: 'Which planet is famous for its bright rings?', answer: 'Saturn', funFact: 'The rings are mostly ice, from dust up to pieces as big as a house.' },
+  { id: 'spc3', category: 'space', difficulty: 'easy', question: 'Which planet is closest to the Sun?', answer: 'Mercury', funFact: 'Its year is only eighty-eight days long.' },
+  { id: 'spc4', category: 'space', difficulty: 'medium', question: 'Which planet is the hottest?', answer: 'Venus', funFact: 'Its thick air traps the heat, so it is hotter than Mercury.' },
+  { id: 'spc5', category: 'space', difficulty: 'easy', question: 'What is the name of our galaxy?', answer: 'Milky Way', accept: ['the milky way', 'milky way galaxy', 'the milky way galaxy'], funFact: 'It holds at least a hundred billion stars.' },
+  { id: 'spc6', category: 'space', difficulty: 'hard', question: 'Which big galaxy is our nearest large neighbour?', answer: 'Andromeda', accept: ['the andromeda galaxy', 'andromeda galaxy'], funFact: 'You can see it without a telescope on a very dark night.' },
+  { id: 'spc7', category: 'space', difficulty: 'medium', question: 'What was the first satellite people put into orbit?', answer: 'Sputnik', accept: ['sputnik one', 'sputnik 1'], funFact: 'It went up in 1957 and beeped for three weeks.' },
+  { id: 'spc8', category: 'space', difficulty: 'medium', question: 'Who was the first human in space?', answer: 'Yuri Gagarin', accept: ['gagarin'], funFact: 'His flight in 1961 lasted less than two hours.' },
+  { id: 'spc9', category: 'space', difficulty: 'easy', question: 'What do we call a person who travels into space?', answer: 'Astronaut', accept: ['an astronaut', 'cosmonaut', 'a cosmonaut'], funFact: 'The word means star sailor.' },
+  { id: 'spc10', category: 'space', difficulty: 'easy', question: 'What do we call the path a planet takes around the Sun?', answer: 'Orbit', accept: ['an orbit', 'its orbit'], funFact: 'Earth covers about thirty kilometres of its orbit every second.' },
+  { id: 'spc11', category: 'space', difficulty: 'medium', question: 'Which planet spins on its side?', answer: 'Uranus', funFact: 'Each of its poles gets about forty-two years of daylight in a row.' },
+  { id: 'spc12', category: 'space', difficulty: 'easy', question: 'What has such strong gravity that even light cannot escape it?', answer: 'Black hole', accept: ['a black hole', 'blackhole', 'black holes'], funFact: 'The first picture of one was shown in 2019.' },
+  { id: 'spc13', category: 'space', difficulty: 'hard', question: 'How many moons does Mars have?', answer: 'Two', accept: ['2', 'two moons'], funFact: 'They are called Phobos and Deimos, fear and dread.' },
+  { id: 'spc14', category: 'space', difficulty: 'easy', question: 'What force keeps your feet on the ground?', answer: 'Gravity', accept: ['the force of gravity'], funFact: 'On the Moon you would weigh about a sixth of what you do here.' },
+  { id: 'spc15', category: 'space', difficulty: 'medium', question: 'Which famous space telescope was launched in 1990?', answer: 'Hubble', accept: ['the hubble', 'hubble telescope', 'the hubble telescope', 'hubble space telescope', 'the hubble space telescope'], funFact: 'Its first pictures were blurry, so astronauts flew up and fixed it.' },
+  { id: 'spc16', category: 'space', difficulty: 'easy', question: 'What kind of space rock is thought to have wiped out the dinosaurs?', answer: 'Asteroid', accept: ['an asteroid', 'the asteroid', 'meteorite', 'a meteorite', 'meteor', 'a meteor'], funFact: 'Its crater is buried under Mexico.' },
+  { id: 'spc17', category: 'space', difficulty: 'medium', question: 'A shooting star is not a star. What is it?', answer: 'Meteor', accept: ['a meteor', 'meteoroid', 'space rock', 'a space rock', 'a rock'], funFact: 'Most are no bigger than a grain of sand.' },
+  { id: 'spc18', category: 'space', difficulty: 'hard', question: 'What is the giant storm on Jupiter called?', answer: 'Great Red Spot', accept: ['the great red spot', 'red spot', 'the red spot'], funFact: 'The storm is wider than the whole Earth.' },
+  { id: 'spc19', category: 'space', difficulty: 'hard', question: 'What was the name of the first dog to orbit the Earth?', answer: 'Laika', accept: ['leica', 'lika'], funFact: 'She was a stray from the streets of Moscow.' },
+  { id: 'spc20', category: 'space', difficulty: 'medium', question: 'Which Apollo mission first landed people on the Moon?', answer: 'Apollo 11', accept: ['apollo eleven', 'eleven', '11'], funFact: 'It came down with less than a minute of fuel to spare.' },
+  { id: 'spc21', category: 'space', difficulty: 'hard', question: 'On which planet is the tallest volcano we know of?', answer: 'Mars', funFact: 'Olympus Mons is more than twice as high as Mount Everest.' },
+  { id: 'spc22', category: 'space', difficulty: 'medium', question: 'Which former planet was made a dwarf planet in 2006?', answer: 'Pluto', funFact: 'It has not finished one trip around the Sun since it was found in 1930.' },
 
   // ── Geography ────────────────────────────────────────────────────────────
   { id: 'g1', category: 'geography', difficulty: 'easy', question: 'What is the largest continent in the world?', answer: 'Asia', funFact: 'It holds about sixty percent of the world population.' },
   { id: 'g2', category: 'geography', difficulty: 'easy', question: 'How many continents are there?', answer: 'Seven', accept: ['7'], funFact: 'Some countries teach six by joining the Americas.' },
   { id: 'g3', category: 'geography', difficulty: 'easy', question: 'What is the longest river in Africa?', answer: 'Nile', accept: ['the nile', 'river nile'], funFact: 'It runs through eleven countries.' },
-  { id: 'g4', category: 'geography', difficulty: 'easy', question: 'What is the largest desert in Africa?', answer: 'Sahara', accept: ['the sahara'], funFact: 'It is roughly the size of the United States.' },
+  { id: 'g4', category: 'geography', difficulty: 'easy', question: 'What is the largest hot desert in the world?', answer: 'Sahara', accept: ['the sahara'], funFact: 'It is roughly the size of the United States.' },
   { id: 'g5', category: 'geography', difficulty: 'medium', question: 'Which is the highest mountain in Africa?', answer: 'Kilimanjaro', accept: ['mount kilimanjaro'], funFact: 'It stands in Tanzania and can be climbed without ropes.' },
   { id: 'g6', category: 'geography', difficulty: 'easy', question: 'What is the capital of Kenya?', answer: 'Nairobi', funFact: 'It has a national park inside the city limits.' },
   { id: 'g7', category: 'geography', difficulty: 'medium', question: 'Which country has the most people in the world?', answer: 'India', funFact: 'India passed China in 2023.' },
-  { id: 'g8', category: 'geography', difficulty: 'easy', question: 'Which ocean lies to the south of Nigeria?', answer: 'Atlantic', accept: ['the atlantic', 'atlantic ocean'], funFact: 'The Gulf of Guinea is part of it.' },
+  { id: 'g8', category: 'geography', difficulty: 'easy', question: 'Which ocean lies between Africa and South America?', answer: 'Atlantic', accept: ['the atlantic', 'atlantic ocean'], funFact: 'It is the second largest ocean, after the Pacific.' },
   { id: 'g9', category: 'geography', difficulty: 'medium', question: 'What is the smallest country in the world?', answer: 'Vatican City', accept: ['vatican', 'the vatican'], funFact: 'It covers less than half a square kilometre.' },
-  { id: 'g10', category: 'geography', difficulty: 'medium', question: 'Which African country was never colonised?', answer: 'Ethiopia', funFact: 'It repelled an invasion at the Battle of Adwa in 1896.' },
-  { id: 'g11', category: 'geography', difficulty: 'easy', question: 'What is the capital of Ghana?', answer: 'Accra', funFact: 'Ghana was the first sub-Saharan country to gain independence.' },
+  { id: 'g10', category: 'geography', difficulty: 'medium', question: 'Which country is shaped like a boot?', answer: 'Italy', funFact: 'The big island by its toe is Sicily.' },
+  { id: 'g11', category: 'geography', difficulty: 'easy', question: 'What is the capital of Japan?', answer: 'Tokyo', funFact: 'Say its two halves the other way round and you get Kyoto, the old capital.' },
   { id: 'g12', category: 'geography', difficulty: 'hard', question: 'Which is the largest lake in Africa?', answer: 'Lake Victoria', accept: ['victoria'], funFact: 'It borders Uganda, Kenya and Tanzania.' },
 
   // ── Science & Nature ─────────────────────────────────────────────────────
@@ -122,7 +121,7 @@ export const TRIVIA_BANK: TriviaQuestion[] = [
   { id: 'h3', category: 'history', difficulty: 'medium', question: 'Which West African empire was famed for the wealth of Mansa Musa?', answer: 'Mali', accept: ['mali empire', 'the mali empire'], funFact: 'His pilgrimage to Mecca is said to have moved gold prices for years.' },
   { id: 'h4', category: 'history', difficulty: 'easy', question: 'In which year did the Second World War end?', answer: '1945', accept: ['nineteen forty five'], funFact: 'It had lasted six years.' },
   { id: 'h5', category: 'history', difficulty: 'medium', question: 'Who was the first person to walk on the moon?', answer: 'Neil Armstrong', accept: ['armstrong'], funFact: 'Buzz Aldrin followed him about twenty minutes later.' },
-  { id: 'h6', category: 'history', difficulty: 'hard', question: 'Which kingdom was famous for its walled city and moat in what is now Edo State?', answer: 'Benin', accept: ['benin kingdom', 'kingdom of benin'], funFact: 'The Walls of Benin were among the largest earthworks ever built.' },
+  { id: 'h6', category: 'history', difficulty: 'hard', question: 'Which European city was split in two by a wall until 1989?', answer: 'Berlin', accept: ['berlin germany'], funFact: 'The wall stood for twenty-eight years.' },
   { id: 'h7', category: 'history', difficulty: 'medium', question: 'Who led India to independence through non-violent protest?', answer: 'Gandhi', accept: ['mahatma gandhi'], funFact: 'India became independent in 1947.' },
   { id: 'h8', category: 'history', difficulty: 'medium', question: 'Which country gifted the Statue of Liberty to the United States?', answer: 'France', funFact: 'It arrived in crates and was assembled in New York.' },
 
@@ -132,13 +131,13 @@ export const TRIVIA_BANK: TriviaQuestion[] = [
   { id: 'sp3', category: 'sport', difficulty: 'medium', question: 'Which country has won the most FIFA World Cups?', answer: 'Brazil', funFact: 'Brazil is also the only country to play in every tournament.' },
   { id: 'sp4', category: 'sport', difficulty: 'medium', question: 'In which sport would you perform a slam dunk?', answer: 'Basketball', funFact: 'The hoop stands ten feet above the floor.' },
   { id: 'sp5', category: 'sport', difficulty: 'medium', question: 'How many rings are on the Olympic flag?', answer: 'Five', accept: ['5'], funFact: 'They stand for the five inhabited continents.' },
-  { id: 'sp6', category: 'sport', difficulty: 'hard', question: 'Which Nigerian won an Olympic gold in the long jump in 1996?', answer: 'Chioma Ajunwa', accept: ['ajunwa'], funFact: 'She was the first Nigerian to win an individual Olympic gold.' },
+  { id: 'sp6', category: 'sport', difficulty: 'hard', question: 'Which sprinter holds the world record for the hundred metres?', answer: 'Usain Bolt', accept: ['bolt'], funFact: 'He ran it in 9.58 seconds in Berlin in 2009.' },
   { id: 'sp7', category: 'sport', difficulty: 'medium', question: 'How many points is a try worth in rugby union?', answer: 'Five', accept: ['5', 'five points'], funFact: 'A conversion adds two more.' },
 
   // ── Screen & Song ────────────────────────────────────────────────────────
   { id: 'm1', category: 'screen_and_song', difficulty: 'easy', question: 'How many strings does a standard guitar have?', answer: 'Six', accept: ['6'], funFact: 'A bass guitar usually has four.' },
   { id: 'm2', category: 'screen_and_song', difficulty: 'easy', question: 'Which instrument has black and white keys?', answer: 'Piano', accept: ['the piano', 'keyboard'], funFact: 'A full piano has eighty-eight keys.' },
-  { id: 'm3', category: 'screen_and_song', difficulty: 'medium', question: 'What music genre did Fela Kuti pioneer?', answer: 'Afrobeat', funFact: 'It fuses highlife, jazz and Yoruba rhythms.' },
+  { id: 'm3', category: 'screen_and_song', difficulty: 'medium', question: 'Which band recorded Bohemian Rhapsody?', answer: 'Queen', funFact: 'It runs for almost six minutes and has no chorus.' },
   { id: 'm4', category: 'screen_and_song', difficulty: 'medium', question: 'Which Jamaican genre is Bob Marley most associated with?', answer: 'Reggae', funFact: 'He was born in Nine Mile, Saint Ann.' },
   { id: 'm5', category: 'screen_and_song', difficulty: 'easy', question: 'How many notes are in a musical octave?', answer: 'Eight', accept: ['8'], funFact: 'Octave comes from the Latin for eighth.' },
   { id: 'm6', category: 'screen_and_song', difficulty: 'medium', question: 'What is the highest female singing voice called?', answer: 'Soprano', funFact: 'The lowest male voice is the bass.' },
@@ -151,6 +150,7 @@ export const TRIVIA_BANK: TriviaQuestion[] = [
   { id: 'gk5', category: 'general', difficulty: 'medium', question: 'What is the most spoken language in the world by number of speakers?', answer: 'English', funFact: 'Counting native speakers only, Mandarin Chinese leads.' },
   { id: 'gk6', category: 'general', difficulty: 'easy', question: 'How many letters are in the English alphabet?', answer: '26', accept: ['twenty six', 'twenty-six'], funFact: 'Five of them are vowels.' },
   { id: 'gk7', category: 'general', difficulty: 'medium', question: 'What do you call a group of lions?', answer: 'Pride', accept: ['a pride'], funFact: 'A group of crows is called a murder.' },
+  { id: 'gk9', category: 'general', difficulty: 'medium', question: 'Who wrote the novel Things Fall Apart?', answer: 'Chinua Achebe', accept: ['achebe'], funFact: 'It has been translated into more than fifty languages.' },
   { id: 'gk8', category: 'general', difficulty: 'medium', question: 'How many squares are on a chessboard?', answer: '64', accept: ['sixty four', 'sixty-four'], funFact: 'Eight rows of eight.' },
 ];
 

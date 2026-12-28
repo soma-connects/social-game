@@ -1,28 +1,35 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Ban, Handshake, Heart, ShoppingBag, Target, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Coins, MessageCircle, Target, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { AiMasterState, Player, RoomState } from '@/lib/types';
 import { STARTING_LIVES } from '@/lib/gameRules';
 import { AI_MASTER_ITEMS, AI_MASTER_PASS_POINTS, AI_MASTER_VOTE_POINTS, AI_MASTER_VOTE_SWING, type AiMasterItem } from '@/lib/aiMasterShop';
+import { TALK_BACK } from '@/lib/hostMoods';
+import { HOST_CHOICES, type HostChoice } from '@/lib/hostBeing';
 import { aiGameMaster } from '@/lib/aiGameMaster';
 import { useCountdown } from '@/hooks/useCountdown';
+import { useDictation } from '@/hooks/useDictation';
 import { audioSFX } from '@/lib/audioFeedback';
 import { roomStore } from '@/lib/roomStore';
-import { speechEngine } from '@/lib/speechService';
-import { micStream } from '@/lib/micStream';
-import Stage, { Hud, stage, titleFont } from './stage/Stage';
-import { PickPlayer, SayIt } from './stage/parts';
+import { titleFont } from './stage/Stage';
+import { PickPlayer } from './stage/parts';
 import w from './stage/shows.module.css';
-import Face from './ui/Face';
 import Sheet from './ui/Sheet';
 import { LOOKS } from './ui/looks';
 import ui from './ui/ui.module.css';
+import Speak from './worlds/Speak';
+import HostView from './worlds/host/HostView';
+import { moodOf } from './worlds/host/scene';
+import world from './worlds/worlds.module.css';
+import h from './worlds/host/host.module.css';
 
 interface AiMasterGameProps {
   room: RoomState;
   myPlayer: Player;
   roomId: string;
+  /** Fills the room's screen, rather than sitting in a page. */
+  fill?: boolean;
 }
 
 const CATEGORY_LABEL: Record<AiMasterState['category'], string> = {
@@ -39,16 +46,21 @@ const BRIBE_ASKS: { id: 'skip' | 'life' | 'redirect'; label: string; blurb: stri
   { id: 'redirect', label: 'Pick on them instead', blurb: 'Shove the challenge onto somebody else.' },
 ];
 
-export default function AiMasterGame({ room, myPlayer, roomId }: AiMasterGameProps) {
+/** The voice service takes no more than this at a time. */
+const LONGEST_SPEECH = 390;
+
+export default function AiMasterGame({ room, myPlayer, roomId, fill = false }: AiMasterGameProps) {
   const state = room.aiMasterState ?? null;
   const target = room.players.find((p) => p.id === state?.targetId) ?? null;
   const amTarget = !!state && myPlayer.id === state.targetId;
   const amEliminated = !!myPlayer.eliminated;
 
-  const [transcript, setTranscript] = useState('');
-  /** The keyboard stays hidden until somebody asks for it. */
-  const [showTyping, setShowTyping] = useState(false);
-  const [listening, setListening] = useState(false);
+  /** What I say to the challenge, and what I say to him about it afterwards. */
+  const answer = useDictation(roomId);
+  const remark = useDictation(roomId);
+  /** I have something to say to him. */
+  const [talking, setTalking] = useState(false);
+  const [saying, setSaying] = useState(false);
   /** What the host sells is a sheet of its own, so the challenge keeps the screen. */
   const [showShop, setShowShop] = useState(false);
   /** The answer has been sent and the AI Master is ruling on it. */
@@ -58,7 +70,6 @@ export default function AiMasterGame({ room, myPlayer, roomId }: AiMasterGamePro
   const [bribeAmount, setBribeAmount] = useState(50);
   /** The price-list item waiting on a victim to be named. */
   const [choosingVictimFor, setChoosingVictimFor] = useState<AiMasterItem | null>(null);
-  const sessionRef = useRef<{ stop: () => void } | null>(null);
 
   /**
    * How long this beat has left.
@@ -73,85 +84,67 @@ export default function AiMasterGame({ room, myPlayer, roomId }: AiMasterGamePro
    * Speak each new host line exactly once.
    *
    * The room re-renders on every snapshot, so keying off the text itself would
-   * have the host repeat itself every poll.
+   * have the host repeat itself every poll. When he calls somebody out he asks
+   * the question as well, unless both together are too long to say.
    */
   const spokenRef = useRef<string | null>(null);
   useEffect(() => {
     const line = state?.hostLine;
     if (!line || spokenRef.current === line) return;
     spokenRef.current = line;
-    aiGameMaster.speak(line);
+    const { mood } = moodOf(state, !!target?.eliminated, { settled: false, busy: null, hurry: 0 });
+    const asking = mood === 'calling' || mood === 'hunting' || mood === 'teasing', whole = `${line} ${state.challenge}`;
+    aiGameMaster.speak(asking && state.phase === 'announcing' && !state.chat && whole.length <= LONGEST_SPEECH ? whole : line, mood, state.being);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.hostLine]);
+  // He does not keep talking to a room that has moved on to something else.
+  useEffect(() => () => aiGameMaster.hush(), []);
 
-  // Never leave the recogniser running when the round moves on underneath us.
+  // Never leave the recogniser running when the round moves on underneath us,
+  // and a tap that has been answered by the room moving on is no longer waiting.
+  const { stop: stopAnswer, setText: setAnswer } = answer, { stop: stopRemark, setText: setRemark } = remark;
   useEffect(() => {
-    if (state?.phase !== 'announcing' && sessionRef.current) {
-      sessionRef.current.stop();
-      sessionRef.current = null;
-      setListening(false);
-    }
-  }, [state?.phase]);
-
-  useEffect(() => () => sessionRef.current?.stop(), []);
-
-  // A tap that has been answered by the room moving on is no longer waiting.
-  useEffect(() => {
+    stopAnswer();
+    stopRemark();
+    setAnswer('');
+    setRemark('');
+    setTalking(false);
     setSubmitting(false);
     setAdvancing(false);
-  }, [state?.round, state?.phase]);
+  }, [state?.round, state?.phase, state?.targetId, stopAnswer, stopRemark, setAnswer, setRemark]);
+
+  // He listens when somebody speaks to him. His own voice would also end up in their answer.
+  useEffect(() => {
+    if (answer.recording || remark.recording) aiGameMaster.hush();
+  }, [answer.recording, remark.recording]);
 
   if (!state) {
     return (
-      <Stage game="ai_master">
-        <div className={w.gap} />
-        <p className={`${w.bubble} mt-6`}>Give me a second. I am warming up.</p>
-      </Stage>
+      <HostView room={room} meId={myPlayer.id} busy={null} secondsLeft={null} heading="AI Master" sub="Getting ready" line="Give me a second. I am warming up." fill={fill}>
+        <p className={world.quiet}>The first challenge is on its way.</p>
+      </HostView>
     );
   }
-
-  const toggleMic = async () => {
-    if (listening) {
-      sessionRef.current?.stop();
-      sessionRef.current = null;
-      setListening(false);
-      return;
-    }
-    const accessError = await speechEngine.probeMicPermission();
-    if (accessError) return;
-    beginListening();
-  };
-
-  /** The actual session start, unconditional — toggleMic's stop guard lives above it. */
-  const beginListening = () => {
-    setListening(true);
-    setTranscript('');
-    sessionRef.current = speechEngine.listen({
-      roomId: roomId,
-      mode: 'dictation',
-      targetWord: '',
-      language: 'en-US',
-      onResult: (res: any) => setTranscript(res.transcript ?? ''),
-      onError: () => setListening(false),
-    });
-  };
-
-  /** Restarts the mic with priority over the call. */
-  const restartWithMicPriority = () => {
-    micStream.setSpeechPriority(true);
-    sessionRef.current?.stop();
-    beginListening();
-  };
 
   const submitAnswer = async () => {
     if (submitting) return;
     setSubmitting(true);
-    sessionRef.current?.stop();
-    sessionRef.current = null;
-    setListening(false);
+    answer.stop();
     audioSFX.playChoiSuccess();
-    await roomStore.aiMasterRespond(roomId, transcript.trim() || '(said nothing)');
-    setTranscript('');
+    await roomStore.aiMasterRespond(roomId, answer.text.trim() || '(said nothing)');
     setSubmitting(false);
+  };
+
+  const talkBack = async () => {
+    const text = remark.text.trim();
+    if (saying || !text) return;
+    setSaying(true);
+    remark.stop();
+    audioSFX.playPop();
+    await roomStore.aiMasterSay(roomId, text);
+    remark.setText('');
+    setTalking(false);
+    setSaying(false);
   };
 
   const callNextRound = async () => {
@@ -201,7 +194,12 @@ export default function AiMasterGame({ room, myPlayer, roomId }: AiMasterGamePro
   const eligibleVoters = room.players.filter(
     (p) => p.id !== state.targetId && p.connected !== false
   ).length;
-  const latestBribe = (state.bribes ?? [])[(state.bribes ?? []).length - 1];
+  const talked = state.talkedBack ?? {};
+  /** He listens to anybody once a round is over. While the room votes, only the one being judged has nothing better to do. */
+  const canTalk =
+    (state.phase === 'verdict' || (state.phase === 'voting' && amTarget)) &&
+    (talked[myPlayer.id] ?? 0) < TALK_BACK.perPlayer &&
+    Object.values(talked).reduce((sum, n) => sum + n, 0) < TALK_BACK.perRound;
 
   const name = target?.name ?? 'Somebody';
   const offer = Math.min(bribeAmount, Math.max(10, myPlayer.score));
@@ -215,172 +213,133 @@ export default function AiMasterGame({ room, myPlayer, roomId }: AiMasterGamePro
       ? `${name} paid to get out`
       : state.passed
       ? `${name} survives`
+      : target?.eliminated
+      ? `${name} is out`
       : `${name} bombed it`;
+  const votes = `${votesIn} of ${eligibleVoters} votes in.`;
 
   return (
     <>
-      <Stage game="ai_master" className={w.robot}>
-        <Hud heading={`Round ${state.round}`} sub={state.styleLabel ?? CATEGORY_LABEL[state.category]} time={secondsLeft} hurry={10} />
-        <div className={w.gap} />
-        <p className={w.bubble}>{state.hostLine ?? `${name}, you are up.`}</p>
+      <HostView
+        room={room}
+        meId={myPlayer.id}
+        busy={submitting || saying ? 'judging' : advancing ? 'writing' : null}
+        secondsLeft={secondsLeft}
+        heading={`Round ${state.round}`}
+        sub={state.styleLabel ?? CATEGORY_LABEL[state.category]}
+        line={state.hostLine ?? `${name}, you are up.`}
+        fill={fill}
+        corner={
+          !amEliminated && (
+            <button type="button" data-players-only onClick={() => setShowShop(true)} aria-label={`Pay the host for a favour. You have ${myPlayer.score} points`}>
+              <Coins aria-hidden="true" />
+              {myPlayer.score}
+            </button>
+          )
+        }
+      >
+        {/* Once it has been answered, what they said matters more than what was asked. */}
+        {state.phase === 'voting' && <p className={h.asked}>{state.challenge}</p>}
+        {state.phase === 'announcing' && (
+          <>
+            <p className={h.for}>{amTarget ? 'This one is yours' : `This one is for ${name}`}</p>
+            <h2 className={`${world.ask} ${h.ask} ${titleFont.className}`} data-long={state.challenge.length > 70} data-huge={state.challenge.length > 125}>
+              {state.challenge}
+            </h2>
+          </>
+        )}
 
-        <div className={stage.middle}>
-          {state.phase === 'verdict' ? (
-            <>
-              {target && <Face avatar={target.avatar} size={112} ink={state.outcome === 'dodged' || state.outcome === 'skipped' ? '#ffd166' : state.passed ? '#2ee59d' : '#ff6b5e'} />}
-              <h2 className={`${stage.ask} ${titleFont.className}`}>{ending}</h2>
-              {state.outcome === 'dodged' && <p className={stage.say}>No points, and no heart lost. Say nothing twice in a row and it costs one.</p>}
-              {state.outcome !== 'dodged' && state.outcome !== 'skipped' && (
-                <p className={stage.say}>
-                  {state.verdictBy === 'ai' ? 'The AI Master ruled.' : 'The AI Master could not rule, so the room decided.'}
-                  {state.voteSwing ? ` Your votes were worth ${state.voteSwing > 0 ? '+' : ''}${state.voteSwing} points.` : ''}
-                </p>
-              )}
-            </>
+        {state.phase === 'announcing' &&
+          (amTarget ? (
+            <Speak mic={answer} ask="Tap the mic and answer him" send="Send" sending={submitting ? 'He is judging' : null} onSend={submitAnswer} max={600} />
           ) : (
-            <>
-              <p className={stage.say}>{amTarget ? 'This one is yours' : `This one is for ${name}`}</p>
-              <h2 className={`${stage.ask} ${titleFont.className}`} data-long="true">
-                {state.challenge}
-              </h2>
-            </>
-          )}
-          {state.phase === 'voting' && state.response && (
-            <p className={w.quote}>
-              <small>{amTarget ? 'You said' : `${name} said`}</small>
-              {state.response}
+            <p className={h.wait}>
+              <b>{name} is answering</b>
+              <span data-players-only>Listen in on the call.</span>
             </p>
-          )}
-        </div>
+          ))}
 
-        <div className={stage.bottom}>
-          {state.phase === 'announcing' &&
-            (amTarget ? (
-              // Typing is the escape hatch Debate and Story Builder have too.
-              // Without it a player whose mic the transcriber could not follow
-              // had no way to answer at all: the round timed out and the host
-              // scored it as a dodge, which costs a life the second time.
-              <SayIt
-                value={transcript}
-                onChange={setTranscript}
-                recording={listening}
-                onMic={toggleMic}
-                typing={showTyping}
-                onType={() => setShowTyping(true)}
-                max={600}
-                ask="Tap the mic and answer out loud"
-                send={submitting ? 'The host is judging you' : "That's my answer"}
-                onSend={submitAnswer}
-                onClaimMic={restartWithMicPriority}
-              />
-            ) : (
-              <p className={stage.waiting}>
-                <b>{name} is answering</b>
-                <span data-players-only>Listen in on the call.</span>
+        {state.phase === 'voting' && (
+          <>
+            {state.response && (
+              <p className={h.quote}>
+                <small>{amTarget ? 'You said' : `${name} said`}</small>
+                {state.response}
               </p>
-            ))}
-
-          {state.phase === 'voting' &&
-            (amTarget ? (
-              <p className={stage.waiting}>
-                <b>{state.judged ? 'The host has made up its mind' : 'The host could not decide'}</b>
-                {state.judged ? 'The room is deciding what it was worth.' : 'The room is deciding your fate.'} {votesIn} of {eligibleVoters} votes in.
+            )}
+            {amTarget ? (
+              <p className={h.wait}>
+                <b>{state.judged ? 'He has made up his mind' : 'He could not decide'}</b>
+                <span>
+                  {state.judged ? 'The room is deciding what it was worth.' : 'The room is deciding your fate.'} {votes}
+                </span>
               </p>
             ) : (
               <>
-                <p className={stage.say}>
-                  {state.judged ? '' : 'The host could not rule on this one. '}How was {name}?
-                </p>
-                <div className={stage.verdict}>
-                  <button type="button" onClick={() => castVote('pass')} aria-pressed={myVote === 'pass'} data-dim={myVote === 'fail'} className={titleFont.className} style={{ background: '#2ee59d' }}>
+                <div className={h.votes}>
+                  <button type="button" onClick={() => castVote('pass')} aria-pressed={myVote === 'pass'} data-dim={myVote === 'fail'} className={titleFont.className} style={{ '--ink': '#5df0ac' } as React.CSSProperties}>
                     <ThumbsUp aria-hidden="true" />
                     Good
                   </button>
-                  <button type="button" onClick={() => castVote('fail')} aria-pressed={myVote === 'fail'} data-dim={myVote === 'pass'} className={titleFont.className} style={{ background: '#ff8f7d' }}>
+                  <button type="button" onClick={() => castVote('fail')} aria-pressed={myVote === 'fail'} data-dim={myVote === 'pass'} className={titleFont.className} style={{ '--ink': '#ff8fa0' } as React.CSSProperties}>
                     <ThumbsDown aria-hidden="true" />
                     Bad
                   </button>
                 </div>
-                <p className={stage.hint}>
-                  {state.judged ? `Each vote moves ${name}'s points by ${AI_MASTER_VOTE_SWING}. The host decides who survives.` : 'A tie counts as a fail.'}
-                  {amEliminated && ' You are out, but your vote still counts.'} {votesIn} of {eligibleVoters} in.
+                <p className={world.quiet}>
+                  {state.judged ? `Each vote moves ${name}'s points by ${AI_MASTER_VOTE_SWING}. He decides who survives.` : 'He could not rule on this one, so you decide. A tie counts as a fail.'}
+                  {amEliminated && ' You are out, but your vote still counts.'} {votes}
                 </p>
               </>
-            ))}
+            )}
+          </>
+        )}
 
-          {state.phase === 'verdict' &&
-            (myPlayer.isHost ? (
-              <button type="button" onClick={callNextRound} disabled={advancing} className={`${ui.go} ${titleFont.className}`}>
+        {state.phase === 'verdict' && (
+          <>
+            <h2 className={titleFont.className}>{ending}</h2>
+            {!talking && state.outcome === 'dodged' && <p>No points, and no heart lost. Say nothing twice in a row and it costs one.</p>}
+            {!talking && state.outcome !== 'dodged' && state.outcome !== 'skipped' && (
+              <p>
+                {state.verdictBy === 'ai' ? 'The AI Master ruled.' : 'The AI Master could not rule, so the room decided.'}
+                {state.voteSwing ? ` Your votes were worth ${state.voteSwing > 0 ? '+' : ''}${state.voteSwing} points.` : ''}
+              </p>
+            )}
+          </>
+        )}
+
+        {/* A bought spotlight, shown to everyone — the person it points at should see who did it. */}
+        {state.spotlight && !talking && (
+          <p className={h.note}>
+            <Target aria-hidden="true" />
+            {state.spotlight.byName} paid {state.spotlight.price} points to put {state.spotlight.target === myPlayer.id ? 'you' : state.spotlight.targetName} on the spot next round.
+          </p>
+        )}
+
+        {canTalk && talking ? (
+          <>
+            <Speak mic={remark} ask="Tap the mic and tell him" send="Tell him" sending={saying ? 'He heard that' : null} onSend={talkBack} max={TALK_BACK.length} />
+            <button type="button" className={h.close} onClick={() => (remark.stop(), setTalking(false))}>
+              Never mind
+            </button>
+          </>
+        ) : (
+          <div className={h.acts}>
+            {state.phase === 'verdict' && myPlayer.isHost && (
+              <button type="button" onClick={callNextRound} disabled={advancing} className={`${world.go} ${titleFont.className}`}>
                 {advancing ? 'Writing the next one' : 'Next round'}
               </button>
-            ) : (
-              <p className={stage.waiting}>Waiting for the host to call the next round</p>
-            ))}
-
-          {/* What was just bought or offered. Public on purpose — the joke is everyone seeing you try. */}
-          {latestBribe && (
-            <p className={w.told}>
-              {latestBribe.accepted ? <Handshake aria-hidden="true" /> : <Ban aria-hidden="true" />}
-              {latestBribe.hostLine}
-            </p>
-          )}
-          {/* A bought spotlight, shown to everyone — the person it points at should see who did it. */}
-          {state.spotlight && (
-            <p className={w.told}>
-              <Target aria-hidden="true" />
-              {state.spotlight.byName} paid {state.spotlight.price} points to put {state.spotlight.target === myPlayer.id ? 'you' : state.spotlight.targetName} on the spot next round.
-            </p>
-          )}
-
-          {/* Hearts are the whole point of the mode, so they stay on screen */}
-          <ul className={w.stakes}>
-            {room.players.map((player) => {
-              const isTarget = player.id === state.targetId;
-              const out = !!player.eliminated;
-              const lives = player.lives ?? STARTING_LIVES;
-              return (
-                <li key={player.id} data-out={out}>
-                  <Face avatar={player.avatar} size={54} talking={isTarget && state.phase !== 'verdict'} />
-                  <b>{player.id === myPlayer.id ? 'You' : player.name}</b>
-                  {out ? (
-                    <small>Out, still voting</small>
-                  ) : (
-                    <span className={w.hearts} role="img" aria-label={`${lives} of ${STARTING_LIVES} hearts`}>
-                      {Array.from({ length: STARTING_LIVES }, (_, i) => (
-                        <Heart key={i} data-on={i < lives} />
-                      ))}
-                    </span>
-                  )}
-                  <small>{player.score} points</small>
-                  {/*
-                    The host's bias, made visible.
-
-                    It was already real — the grudged player is drawn twice as
-                    often and the favoured one less — and it was already
-                    documented as being public. It just was not shown
-                    anywhere, so a player picked on three rounds running had
-                    no way to read it as the host having a personality rather
-                    than the game being broken.
-                  */}
-                  {player.id === state.favorId && !out && (
-                    <em data-pet="true" title="The host has taken a liking to them, so they come up less often">
-                      Host&apos;s pet
-                    </em>
-                  )}
-                  {player.id === state.grudgeId && !out && <em title="The host has it in for them, so they come up twice as often">Marked</em>}
-                </li>
-              );
-            })}
-          </ul>
-
-          {!amEliminated && (
-            <button type="button" data-players-only onClick={() => setShowShop(true)} className={ui.soft}>
-              <ShoppingBag className="h-5 w-5" aria-hidden="true" />
-              Pay the host for a favour
-            </button>
-          )}
-        </div>
-      </Stage>
+            )}
+            {canTalk && (
+              <button type="button" data-players-only onClick={() => setTalking(true)} className={h.soft}>
+                <MessageCircle aria-hidden="true" />
+                {state.phase === 'voting' ? 'Plead with him' : 'Talk back to him'}
+              </button>
+            )}
+          </div>
+        )}
+        {state.phase === 'verdict' && !myPlayer.isHost && !talking && <p className={world.quiet}>The next round starts on its own.</p>}
+      </HostView>
 
       {showShop && !amEliminated && (
         <Sheet
@@ -434,6 +393,22 @@ export default function AiMasterGame({ room, myPlayer, roomId }: AiMasterGamePro
                         </button>
                       );
                     })}
+                  </div>
+                </section>
+              )}
+
+              {myPlayer.isHost && (
+                <section className={w.gamble}>
+                  <h3 className={titleFont.className}>Who runs the show?</h3>
+                  <p>Only you can see this, because it is your room. It counts from the next round.</p>
+                  <div className={h.casts}>
+                    {(Object.keys(HOST_CHOICES) as HostChoice[]).map((id) => (
+                      <button key={id} type="button" aria-pressed={id === (room.hostChoice ?? 'surprise')} onClick={() => (audioSFX.playPop(), roomStore.setHostChoice(roomId, id))}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={`/host/${id}.webp`} alt="" />
+                        <b>{HOST_CHOICES[id].label}</b>
+                      </button>
+                    ))}
                   </div>
                 </section>
               )}

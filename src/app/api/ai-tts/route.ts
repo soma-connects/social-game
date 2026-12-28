@@ -3,6 +3,8 @@ import { callerKey, consume } from '@/lib/server/rateLimit';
 import { requireRoomPlayer } from '@/lib/server/roomAuth';
 import { passesAppCheck } from '@/lib/server/appCheck';
 import { quotaMessage, takeQuota } from '@/lib/server/quota';
+import type { HostBeing } from '@/lib/hostBeing';
+import { DARK_TONES, HOST_TONES } from '@/lib/hostMoods';
 
 /**
  * The AI Game Master's voice.
@@ -23,17 +25,22 @@ export const dynamic = 'force-dynamic';
 
 /** Fastest to first audio (~1s streaming) and cheapest; plenty for one or two spoken sentences. */
 const TTS_MODEL = 'gemini-3.8-flash-lite-tts';
-/** One of Gemini's prebuilt voices — the host's signature sound. */
-const HOST_VOICE = 'Puck';
+/** Two of Gemini's prebuilt voices: a bold one for the showman, a gravelly one for his dark side. */
+const HOST_VOICE: Record<HostBeing, string> = { showman: 'Fenrir', overlord: 'Algenib' };
+/** Used if the service ever stops offering one of those. The host is never silent over a name. */
+const SPARE_VOICE = 'Puck';
 /**
- * Delivery direction — accent, energy, tone.
+ * Delivery direction — energy, tone, pace.
  *
  * Sent as `speech_metadata` alongside the text rather than prefixed to it. The
  * 3.x TTS models read a prefixed "Say this like…" out loud as part of the line,
  * which is what the old route did — every host line opened with the stage
  * direction, and ran about twice as long.
  */
-const HOST_STYLE = 'high-energy Nigerian party MC hyping up the crowd, warm and playful';
+const HOST_STYLE: Record<HostBeing, string> = {
+  showman: 'bold, booming game show host with a big chest voice, commanding the room, confident and playful, natural English',
+  overlord: 'an ancient cosmic overlord passing judgement: extremely deep, dark and gravelly, slow and heavy, ice cold, long pauses, quiet menace, never shouting, natural English',
+};
 
 const MAX_TTS_CHARS = 400;
 const MAX_CACHED_LINES = 40;
@@ -65,7 +72,7 @@ function speakable(text: string): string {
     .trim();
 }
 
-function generate(key: string, text: string, apiKey: string): Line {
+function generate(key: string, text: string, being: HostBeing, tone: string | null, apiKey: string): Line {
   const line: Line = { chunks: [], done: false, failed: false, waiters: new Set() };
   lines.set(key, line);
   while (lines.size > MAX_CACHED_LINES) {
@@ -78,7 +85,7 @@ function generate(key: string, text: string, apiKey: string): Line {
     try {
       // The Interactions API, because it is the one that takes speech_metadata;
       // generateContent rejects a style instruction for these models.
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse', {
+      const ask = (voice: string) => fetch('https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse', {
         method: 'POST',
         headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -88,15 +95,20 @@ function generate(key: string, text: string, apiKey: string): Line {
             {
               type: 'user_input',
               content: [
-                { type: 'text', text, annotations: [{ type: 'speech_metadata', style: HOST_STYLE }] },
+                { type: 'text', text, annotations: [{ type: 'speech_metadata', style: tone ? `${HOST_STYLE[being]}, ${tone}` : HOST_STYLE[being] }] },
               ],
             },
           ],
           response_format: { type: 'audio' },
-          generation_config: { speech_config: [{ voice: HOST_VOICE }] },
+          generation_config: { speech_config: [{ voice }] },
         }),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
+      let res = await ask(HOST_VOICE[being]);
+      if (res.status === 400 || res.status === 404) {
+        console.error(`Gemini TTS refused the voice ${HOST_VOICE[being]}, using ${SPARE_VOICE}`);
+        res = await ask(SPARE_VOICE);
+      }
       if (!res.ok || !res.body) throw new Error(`Gemini TTS ${res.status}`);
 
       const reader = res.body.getReader();
@@ -162,7 +174,7 @@ export async function POST(req: Request) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return NextResponse.json({ success: false, error: 'TTS is not configured' }, { status: 503 });
 
-  const body = (await req.json().catch(() => ({}))) as { text?: unknown; roomId?: unknown; token?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { text?: unknown; mood?: unknown; being?: unknown; roomId?: unknown; token?: unknown };
   const player = await requireRoomPlayer(body.roomId, body.token);
   if (!player) return NextResponse.json({ success: false, error: 'Join a room first' }, { status: 401 });
 
@@ -177,7 +189,10 @@ export async function POST(req: Request) {
     );
   }
 
-  const key = `${TTS_MODEL}|${HOST_VOICE}|${text}`;
+  // Only a mood we wrote the direction for: the direction itself never comes from the caller.
+  const being: HostBeing = body.being === 'overlord' ? 'overlord' : 'showman', tones = being === 'overlord' ? DARK_TONES : HOST_TONES;
+  const tone = typeof body.mood === 'string' && Object.prototype.hasOwnProperty.call(tones, body.mood) ? tones[body.mood] : null;
+  const key = `${TTS_MODEL}|${being}|${tone ?? ''}|${text}`;
   let line = lines.get(key);
   if (line) {
     // Refresh its place so a line in use is the last to be evicted.
@@ -191,7 +206,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: quotaMessage('tts', quota.scope) }, { status: 429 });
     }
     // Re-check: another request may have started this line during the quota round trip.
-    line = lines.get(key) ?? generate(key, text, apiKey);
+    line = lines.get(key) ?? generate(key, text, being, tone, apiKey);
   }
 
   // Hold the response until the first audio exists, so a failure can still be

@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     console.error('AI Master route error:', error);
     return NextResponse.json({
       success: false,
-      text: '🔥 Oya step up to the mic and show us your voice skills!',
+      text: '🔥 Step up to the mic and show us what you\'ve got!',
     });
   }
 }

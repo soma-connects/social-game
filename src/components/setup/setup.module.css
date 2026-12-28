@@ -55,6 +55,13 @@
 .chairs button[data-who='nobody'] span { color: var(--soft); }
 
 /* A mood, with its picture. */
+/* The game master's faces, side by side. */
+.casts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.casts button { display: grid; justify-items: center; align-content: start; gap: 9px; padding: 11px 6px 13px; border-radius: 26px; background: #ffffff12; transition: transform 0.15s, background 0.2s, color 0.2s; }
+.casts button:active { transform: scale(0.97); }
+.casts img { width: 92px; max-width: 100%; aspect-ratio: 1; border-radius: 50%; }
+.casts b { font-size: 15px; font-weight: 800; line-height: 1.2; }
+.casts button[aria-pressed='true'] { background: var(--glow); color: #10131f; }
 .moods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .moods button { display: grid; align-content: start; justify-items: start; gap: 2px; padding: 12px 14px 14px; border-radius: 26px; background: #ffffff12; text-align: left; transition: transform 0.15s, background 0.2s, color 0.2s; }
 .moods button:active { transform: scale(0.97); }

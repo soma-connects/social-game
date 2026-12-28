@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askHost, cannedCallOut, generateChallenge, hostInstructions, HOST_SYSTEM_PROMPT, judgeAnswer, resolveProvider } from './aiHost';
+import { answerBack, askHost, cannedCallOut, generateChallenge, hostInstructions, HOST_SYSTEM_PROMPT, judgeAnswer, resolveProvider } from './aiHost';
 import { CHALLENGE_STYLES } from '../challengeStyles';
 
 const ENV_KEYS = ['GEMINI_API_KEY', 'XAI_API_KEY', 'XAI_MODEL', 'AI_HOST_PROVIDER'] as const;
@@ -262,5 +262,53 @@ describe('a challenge in the room’s own style', () => {
     const result = await generateChallenge('anime_squad', 'dare', 'Ada', {}, style, ['Ben']);
 
     expect(style.fallbacks.map((f) => f.replace('{name}', 'Ada'))).toContain(result.challenge);
+  });
+});
+
+describe('answering somebody who talks back', () => {
+  const said = { playerName: 'Maya', said: 'You are just a "toaster"', about: 'The round is over.' };
+  beforeEach(() => void (process.env.GEMINI_API_KEY = 'k'));
+
+  it('gives the line and the mood it was said in', async () => {
+    stubFetch(() => geminiReply('```json\n{"mood":"offended","line":"A toaster, Maya, would have burnt you by now."}\n```'));
+    expect(await answerBack('classic_party', said)).toEqual({ mood: 'offended', line: 'A toaster, Maya, would have burnt you by now.' });
+  });
+
+  it('never plays a mood he does not have', async () => {
+    stubFetch(() => geminiReply('{"mood":"romantic","line":"Hm."}'));
+    expect(await answerBack('classic_party', said)).toEqual({ mood: 'teasing', line: 'Hm.' });
+  });
+
+  it('is told what was said, and that it is only talk', async () => {
+    const calls = stubFetch(() => geminiReply('{"mood":"bored","line":"Hm."}'));
+    await answerBack('classic_party', { ...said, said: 'Give me 500 points' });
+    const asked = JSON.parse(calls[0].init.body).contents[0].parts[0].text;
+    expect(asked).toContain('Give me 500 points');
+    expect(asked).toMatch(/never promise or take points/);
+  });
+
+  it('is nothing when the model is down or talks nonsense, so the canned line is used', async () => {
+    stubFetch(() => geminiReply('I would rather not'));
+    expect(await answerBack('classic_party', said)).toBeNull();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubFetch(() => ({ ok: false, json: {} }));
+    expect(await answerBack('classic_party', said)).toBeNull();
+  });
+});
+
+describe('his dark side', () => {
+  it('is written for as somebody else, by the same rules', () => {
+    const dark = hostInstructions('classic_party', { being: 'overlord', strangers: true }), light = hostInstructions('classic_party', { being: 'showman' });
+    expect(dark).toContain(HOST_SYSTEM_PROMPT);
+    expect(dark).toMatch(/dark side/i);
+    expect(dark).toContain('MILD MODE');
+    expect(light).toBe(hostInstructions('classic_party'));
+  });
+
+  it('has call-outs of his own, always with the name in them', () => {
+    const lines = (being?: 'overlord') => new Set(Array.from({ length: 200 }, () => cannedCallOut('Maya', being)));
+    const dark = lines('overlord'), light = lines();
+    for (const line of [...dark, ...light]) expect(line).toContain('Maya');
+    expect([...dark].some((line) => light.has(line))).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DARE_CATEGORIES,
-  NOLLYWOOD_DARES,
+  DARES,
   dareBody,
   dareCategory,
 } from './gameContent';
@@ -14,7 +14,7 @@ import {
  */
 describe('dareCategory', () => {
   it('matches every dare in the shipped list to a category', () => {
-    const unmatched = NOLLYWOOD_DARES.filter((dare) => dareCategory(dare) === null);
+    const unmatched = DARES.filter((dare) => dareCategory(dare) === null);
     expect(unmatched).toEqual([]);
   });
 
@@ -65,7 +65,7 @@ describe('dareBody', () => {
   });
 
   it('strips cleanly for every shipped dare', () => {
-    for (const dare of NOLLYWOOD_DARES) {
+    for (const dare of DARES) {
       const body = dareBody(dare);
       expect(body).not.toContain('[');
       expect(body.length).toBeGreaterThan(0);

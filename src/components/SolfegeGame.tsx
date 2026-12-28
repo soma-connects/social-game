@@ -353,7 +353,7 @@ export default function SolfegeGame({ player, roomId, onComplete }: SolfegeGameP
           <div className={stageCss.middle}>
             <h2 className={`${stageCss.ask} ${titleFont.className}`}>{totalScore} points</h2>
             <p className={stageCss.say}>
-              {totalScore >= 350 ? 'Your ear sharp! Choir don call you.' : totalScore >= 180 ? 'Not bad, you fit hold note.' : 'Omo, make we no talk. Try again next round.'}
+              {totalScore >= 350 ? 'What an ear! A choir is calling you.' : totalScore >= 180 ? 'Not bad. You can hold a note.' : 'We will never speak of this. Try again next round.'}
             </p>
           </div>
           <div className={stageCss.bottom}>

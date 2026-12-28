@@ -13,6 +13,7 @@ import {
 } from '@/lib/types';
 import { BOARD_MINI_GAMES, MINI_GAMES, TRUTH_OR_DARE_BLOCKED_MESSAGE, truthOrDareAllowed } from '@/lib/gameRules';
 import { ROOM_VIBES, RoomVibeId } from '@/lib/roomVibes';
+import { HOST_CHOICES, type HostChoice } from '@/lib/hostBeing';
 import {
   TRUTH_OR_DARE_CATEGORIES,
   TRUTH_OR_DARE_PROMPT_SOURCES,
@@ -132,6 +133,9 @@ interface ModeSetupModalProps {
   onToggleMiniGame: (id: MiniGameId) => void;
   roomVibe: RoomVibeId;
   onSelectVibe: (id: RoomVibeId) => void;
+  /** Who runs the AI Master's show. */
+  hostChoice: HostChoice;
+  onSelectHost: (id: HostChoice) => void;
   truthOrDareSettings: TruthOrDareSettings;
   onToggleTruthOrDareCategory: (id: TruthOrDareCategoryId) => void;
   onToggleTruthOrDareSpicy: () => void;
@@ -194,6 +198,8 @@ export default function ModeSetupModal({
   onToggleMiniGame,
   roomVibe,
   onSelectVibe,
+  hostChoice,
+  onSelectHost,
   truthOrDareSettings,
   onToggleTruthOrDareCategory,
   onToggleTruthOrDareSpicy,
@@ -307,7 +313,7 @@ export default function ModeSetupModal({
               hint={
                 chessMode === '2v2'
                   ? 'Voice Chess is for 1 v 1 and vs AI.'
-                  : 'Voice Chess gives every piece a name. Call “Emeka”, he rises, then say a number.'
+                  : 'Voice Chess gives every piece a name. Call “Apollo”, watch it rise, then say a number.'
               }
             >
               <div className={s.rows}>
@@ -463,9 +469,25 @@ export default function ModeSetupModal({
 
         {/* ── AI Master ─────────────────────────────────────────────────── */}
         {mode === 'ai_master' && (
+          <Ask title="Who is your game master?" hint={isHost ? HOST_CHOICES[hostChoice].blurb : `${HOST_CHOICES[hostChoice].label}, set by the host.`}>
+            {isHost && (
+              <div className={s.casts}>
+                {(Object.keys(HOST_CHOICES) as HostChoice[]).map((id) => (
+                  <button key={id} type="button" aria-pressed={id === hostChoice} onClick={() => onSelectHost(id)}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/host/${id}.webp`} alt="" />
+                    <b>{HOST_CHOICES[id].label}</b>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Ask>
+        )}
+
+        {mode === 'ai_master' && (
           <Ask
             title="Who is in this room?"
-            hint={isHost ? 'The host robot reads this to pick its tone and its games.' : `${ROOM_VIBES[roomVibe].label}, set by the host.`}
+            hint={isHost ? 'The game master reads this to pick his tone and his games.' : `${ROOM_VIBES[roomVibe].label}, set by the host.`}
           >
             {isHost && (
               <div className={s.moods}>

@@ -33,12 +33,12 @@ interface RoastIntermissionProps {
 const ROAST_SECONDS = 25;
 
 const SOUNDBOARD = [
-  { id: 'horn', name: 'Danfo horn', icon: '🎺', ink: '#ffc53d', action: () => audioSFX.playStreetVendorBell() },
-  { id: 'gen', name: 'Generator', icon: '🚜', ink: '#ff8f5c', action: () => audioSFX.playGeneratorRev() },
-  { id: 'bell', name: 'Vendor bell', icon: '🔔', ink: '#4fd8a8', action: () => audioSFX.playStreetVendorBell() },
-  { id: 'brass', name: 'Nollywood', icon: '🎭', ink: '#c08bff', action: () => audioSFX.playNollywoodBrass() },
-  { id: 'choi', name: 'Choi!', icon: '✨', ink: '#5cc8ff', action: () => audioSFX.playChoiSuccess() },
-  { id: 'whaala', name: 'Whaala!', icon: '🚨', ink: '#ff6b7f', action: () => audioSFX.playWhaalaFailure() },
+  { id: 'horn', name: 'Bus horn', icon: '🎺', ink: '#ffc53d', action: () => audioSFX.playStreetVendorBell() },
+  { id: 'gen', name: 'Engine', icon: '🚜', ink: '#ff8f5c', action: () => audioSFX.playGeneratorRev() },
+  { id: 'bell', name: 'Bell', icon: '🔔', ink: '#4fd8a8', action: () => audioSFX.playStreetVendorBell() },
+  { id: 'brass', name: 'Drama', icon: '🎭', ink: '#c08bff', action: () => audioSFX.playNollywoodBrass() },
+  { id: 'choi', name: 'Nice!', icon: '✨', ink: '#5cc8ff', action: () => audioSFX.playChoiSuccess() },
+  { id: 'whaala', name: 'Uh oh!', icon: '🚨', ink: '#ff6b7f', action: () => audioSFX.playWhaalaFailure() },
 ];
 
 export default function RoastIntermission({

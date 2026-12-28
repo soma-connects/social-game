@@ -13,6 +13,7 @@ import {
   TurnResult,
 } from './types';
 import { RoomVibeId } from './roomVibes';
+import type { HostChoice } from './hostBeing';
 import type { PublicRoomSummary } from '@/lib/server/publicRooms';
 import { getIdToken } from './firebase/auth';
 
@@ -150,7 +151,7 @@ class RoomStoreManager {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let code = '';
     for (let i = 0; i < 4; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
-    return `NJA-${code}`;
+    return `VP-${code}`;
   }
 
   // ------------------------------------------------------------ subscription
@@ -403,6 +404,11 @@ class RoomStoreManager {
     return this.post(roomId, { action: 'update_minigames', miniGames });
   }
 
+  /** Who runs the AI Master's show from the next round on. */
+  public setHostChoice(roomId: string, hostChoice: HostChoice) {
+    return this.post(roomId, { action: 'update_host_choice', hostChoice });
+  }
+
   public setRoomVibe(roomId: string, roomVibe: RoomVibeId) {
     return this.post(roomId, { action: 'update_room_vibe', roomVibe });
   }
@@ -436,6 +442,11 @@ class RoomStoreManager {
   /** A fixed-price purchase from the host's list. Some items need a victim named. */
   public aiMasterBuy(roomId: string, item: string, targetId?: string) {
     return this.post(roomId, { action: 'ai_master_buy', item, targetId });
+  }
+
+  /** Talks back to the AI Master, which answers for the whole room to hear. */
+  public aiMasterSay(roomId: string, text: string) {
+    return this.post(roomId, { action: 'ai_master_say', text });
   }
 
   // ── Truth or Dare game ───────────────────────────────────────────────────

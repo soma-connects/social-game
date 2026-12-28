@@ -4,7 +4,7 @@ import { STARTING_LIVES } from '@/lib/gameRules';
 import { TAU, block, group, lettering, paint, shine, turned } from '../../lobby/arcade/things';
 import type { Friend } from '../../lobby/arcade/studio';
 import { makeLight } from './glow';
-import { CRAFT_KINDS, craft, firePaint, NECK, SHOULDER } from './pilot';
+import { craft, firePaint, NECK, SHOULDER, shipOf } from './pilot';
 import type { Leg } from './road';
 import { heap, skin } from './shapes';
 
@@ -88,9 +88,6 @@ const nameTag = (name: string, mine: boolean) => {
   o.renderOrder = 8;
   return o;
 };
-
-/** Which ship somebody flies. It comes from who they are, so it is the same on every screen. */
-const shipOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % CRAFT_KINDS;
 
 export const makePiece = (look: PieceLook, me: boolean) => {
   const { friend } = look, { body, fire } = craft(shipOf(friend.id)), suit = skin(friend.color), flame = firePaint(), odd = (friend.id.charCodeAt(friend.id.length - 1) || 0) % 7;

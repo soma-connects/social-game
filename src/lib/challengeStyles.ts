@@ -32,9 +32,9 @@ const CLASSIC: ChallengeStyle[] = [
     label: '🔥 HOT TAKE',
     category: 'dare',
     brief:
-      'a spicy, slightly unreasonable hot take about everyday life, food, dating or Nigerian culture that they must defend out loud for twenty seconds',
+      'a spicy, slightly unreasonable hot take about everyday life, food, dating or how people behave online that they must defend out loud for twenty seconds',
     fallbacks: [
-      '{name}, defend this: jollof is overrated. Twenty seconds, and the room is watching.',
+      '{name}, defend this: breakfast is overrated. Twenty seconds, and the room is watching.',
       '{name}, hot take: the group chat admin is the most powerful person in any friendship. Agree or disagree, and prove it.',
     ],
   },
@@ -63,9 +63,9 @@ const CLASSIC: ChallengeStyle[] = [
     label: '🎭 IMPRESSION',
     category: 'dare',
     brief:
-      'a specific character or voice they must perform out loud, such as an aunty at a wedding, a football commentator, a news anchor or an airline announcement',
+      'a specific character or voice they must perform out loud, such as a wedding speech gone wrong, a football commentator, a news anchor or an airline announcement',
     fallbacks: [
-      '{name}, be a danfo conductor announcing the next stop, fully in character.',
+      '{name}, be a pilot who has just remembered something important. Make the announcement.',
       '{name}, give us a football commentator narrating you looking for your keys.',
     ],
   },
@@ -86,7 +86,7 @@ const CLASSIC: ChallengeStyle[] = [
     category: 'dare',
     brief: 'a funny category where they must name five things in ten seconds',
     fallbacks: [
-      '{name}, name five things in a Nigerian kitchen that are not food. Ten seconds.',
+      '{name}, name five things you should never say on a first date. Ten seconds.',
       '{name}, five excuses for being late. Go.',
     ],
   },
@@ -96,7 +96,7 @@ const CLASSIC: ChallengeStyle[] = [
     category: 'story',
     brief: 'a wild first line of a story they must continue for about twenty seconds, ending on a cliffhanger',
     fallbacks: [
-      "{name}, continue this: 'The day the generator came back on, everybody in the building froze because...'",
+      "{name}, continue this: 'The lights came back on, and everybody in the building froze because...'",
       "{name}, continue this: 'Nobody at the wedding knew the DJ was actually...'",
     ],
   },
@@ -148,7 +148,7 @@ const GETTING_TO_KNOW: ChallengeStyle[] = [
     id: 'dream',
     label: '🌍 DREAM',
     category: 'truth',
-    brief: 'a big-picture question: a dream trip, a day with no responsibilities, what they would do with a million naira',
+    brief: 'a big-picture question: a dream trip, a day with no responsibilities, what they would do with a million in cash',
     fallbacks: [
       '{name}, you have one free week and a full budget. Where do you go, and who do you take?',
       '{name}, what would a perfect ordinary Tuesday look like for you?',
@@ -184,7 +184,7 @@ const BROS: ChallengeStyle[] = [
     category: 'dare',
     brief: 'rank three things in a debatable category, with a reason for each place',
     fallbacks: [
-      '{name}, rank jollof, fried rice and pounded yam. No ties.',
+      '{name}, rank pizza, burgers and tacos. No ties.',
       '{name}, rank the three worst things about traffic. Reasons required.',
     ],
   },
@@ -212,9 +212,9 @@ const BROS: ChallengeStyle[] = [
     id: 'hypothetical',
     label: '💡 WHAT WOULD YOU DO',
     category: 'truth',
-    brief: 'an absurd hypothetical (you find five million naira in a taxi, your ex is your new boss) they must answer as if it were real',
+    brief: 'an absurd hypothetical (you find a bag of money in a taxi, your ex is your new boss) they must answer as if it were real',
     fallbacks: [
-      '{name}, you find five million naira in a taxi. Walk us through your next ten minutes.',
+      '{name}, you find a bag of money in a taxi. Walk us through your next ten minutes.',
       '{name}, your worst enemy is stuck outside in the rain. Do you open the door?',
     ],
   },
@@ -309,7 +309,7 @@ const ROAST: ChallengeStyle[] = [
     id: 'defend',
     label: '🛡 DEFEND THE INDEFENSIBLE',
     category: 'dare',
-    brief: "defend something obviously terrible with a completely straight face (replying 'k', double-texting, eating jollof with a spoon)",
+    brief: "defend something obviously terrible with a completely straight face (replying 'k', double-texting, eating pizza with a fork)",
     fallbacks: [
       "{name}, defend replying 'k' to a long message, with a straight face.",
       '{name}, defend leaving people on read. You may not smile.',

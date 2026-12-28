@@ -1,5 +1,7 @@
 // What stands on each pad. Everything is drawn in code, so there are no models to download.
 import * as THREE from 'three';
+import { makeCrown } from '../../worlds/host/crown';
+import { pebble, shell } from '../../worlds/host/form';
 import type { ArtId } from '../games';
 import { CARD_H, CARD_W, paintBack, paintCard } from '../../whot/art';
 import { TILE, paintTile, paintTileBack } from '../../words/art';
@@ -349,36 +351,57 @@ export const MAKE: Record<ArtId, () => THREE.Group> = {
   },
 
   ai() {
-    const head = block(1.3, 1.04, 0.95, 0.24, M.pearl, 0.12), visor = block(1.02, 0.66, 0.16, 0.2, M.black, 0.05);
+    const head = mesh(shell(pebble(0.67, 0.54, 0.5, 3.5, 0.04), 72, 48), M.pearl), visor = block(1.02, 0.66, 0.16, 0.2, M.black, 0.05);
     visor.position.set(0, 0.02, 0.45);
-    const blue = lit('#4de8ff', 2.2);
+    const blue = lit('#4de8ff', 2.2), rim = lit('#ff5dc8', 1.1), day = [new THREE.Color('#4de8ff'), new THREE.Color('#ff5dc8')], night = new THREE.Color('#ff3a12');
     const eye = (x) => mesh(new THREE.CapsuleGeometry(0.07, 0.1, 6, 16), blue, x, 0.12, 0.545, false);
     const left = eye(-0.24), right = eye(0.24);
     const mouth = Array.from({ length: 7 }, (_, i) => mesh(new THREE.BoxGeometry(0.045, 0.05, 0.02), blue, (i - 3) * 0.072, -0.14, 0.545, false));
     const ear = (x) => {
-      const e = group(mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.14, 40), M.gold), mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.18, 40), lit('#ff5dc8', 1.1)));
+      const e = group(mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.14, 40), M.gold), mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.18, 40), rim));
       e.rotation.z = PI / 2;
       e.position.x = x;
       return e;
     };
-    const glow = shine('#ffd166', 0.7, 0.8);
-    glow.position.y = 0.86;
+    // Dressed as he is at his desk: the crown, a red coat with gold on the shoulders, and a bow tie.
+    const crown = makeCrown(M.gold, shiny('#ff2f55', 0.1, 0.1, { emissive: '#d00026', emissiveIntensity: 0.4 }), shiny('#1273ff', 0.1, 0.1, { emissive: '#0038d0', emissiveIntensity: 0.5 }));
+    crown.position.set(0.1, 0.5, 0);
+    crown.rotation.z = -0.16;
+    crown.scale.setScalar(0.86);
+    const coat = mesh(new THREE.SphereGeometry(1, 48, 22, 0, TAU, 0, PI * 0.6), shiny('#850f35', 0, 0.42), 0, -0.98, -0.02), shirt = mesh(new THREE.SphereGeometry(1.012, 20, 18, PI * 1.5 - 0.3, 0.6, 0.2, PI * 0.42), M.pearl, 0, -0.98, -0.02, false), satin = shiny('#1d1440', 0.1, 0.3);
+    coat.scale.set(0.76, 0.5, 0.44);
+    shirt.scale.copy(coat.scale);
+    // The front of a ball is at the side of its map.
+    shirt.rotation.y = PI;
+    const stud = (x, y) => ball(0.036, M.gold, x, y, 0.36);
+    const pad = (x) => lay(mesh(turned([[0.27, -0.03], [0.26, 0.05], [0.2, 0.12], [0.1, 0.16], [0, 0.17]], 32), M.gold), x, -0.8, 0, 0, 0, -x * 0.42);
+    const wing = (x) => { const o = ball(0.12, satin, x, -0.62, 0.36); o.scale.set(1.15, 0.8, 0.6); return o; };
+    const cape = mesh(new THREE.CylinderGeometry(1.16, 0.7, 1.12, 48, 1, true, PI * 0.56, PI * 0.88), Object.assign(shiny('#2b1b66', 0, 0.45), { side: THREE.DoubleSide }), 0, -0.34, 0.12);
+    const glow = shine('#ff4a1c', 3.4, 0);
+    glow.position.z = -0.7;
     const still = melt(group(
       head, visor, ear(-0.7), ear(0.7),
-      mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.34, 10), M.chrome, 0, 0.66), ball(0.09, lit('#ffd166', 2), 0, 0.86),
-      mesh(turned([[0.42, -0.78], [0.36, -0.62], [0.2, -0.5]]), M.ink), hoop(0.4, 0.03, M.gold, -0.74)
+      crown, coat, shirt, stud(-0.27, -0.84), stud(0.27, -0.84), stud(-0.3, -1), stud(0.3, -1), cape, pad(-0.62), pad(0.62), wing(-0.12), wing(0.12), ball(0.055, M.gold, 0, -0.62, 0.42),
+      mesh(turned([[0.24, -0.72], [0.2, -0.5]]), M.ink)
     ));
     const all = group(still, left, right, ...mouth, glow);
-    lay(all, 0, 0.86, 0, 0, 0, 0, 1.08);
+    lay(all, 0, 1.12, 0, 0, 0, 0, 0.98);
+    let evil = 0;
     move.ai = (t, level, dt, tap) => {
-      // A tap makes it nod, with wide eyes.
-      const wide = 1 + sin(tap * PI) * 0.55;
-      left.scale.set(wide, t % 3.7 < 0.13 && !tap ? 0.1 : wide, 1);
+      // Now and then, and whenever he is tapped, his dark side looks out.
+      evil += ((tap || t % 9 > 7.2 ? 1 : 0) - evil) * (1 - Math.exp(-dt * 9));
+      const wide = 1 + sin(tap * PI) * 0.4;
+      left.scale.set(wide * (1 + evil * 0.25), t % 3.7 < 0.13 && !tap ? 0.1 : wide * (1 - evil * 0.45), 1);
       right.scale.copy(left.scale);
+      left.rotation.z = -evil * 0.95;
+      right.rotation.z = evil * 0.95;
+      blue.emissive.copy(day[0]).lerp(night, evil);
+      rim.emissive.copy(day[1]).lerp(night, evil);
+      glow.material.opacity = evil * (0.6 + 0.08 * sin(t * 23));
       all.rotation.x = sin(tap * TAU * 2) * (1 - tap) * 0.3;
       mouth.forEach((m, i) => (m.scale.y = 1 + level * 4.4 * abs(sin(t * 9 + i * 1.7))));
       all.rotation.z = sin(t * 0.9) * 0.05;
-      all.position.y = 0.9 + sin(t * 1.3) * 0.04 + sin(tap * PI) * 0.2;
+      all.position.y = 1.14 + sin(t * 1.3) * 0.04 + sin(tap * PI) * 0.2;
     };
     return group(all);
   },

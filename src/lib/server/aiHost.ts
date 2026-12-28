@@ -2,6 +2,8 @@ import { AI_PROMPT_POOLS } from '../aiGameMaster';
 import { DEFAULT_ROOM_VIBE, ROOM_VIBES, RoomVibeId } from '../roomVibes';
 import { AiMasterCategory } from '../types';
 import { fallbackFor, type ChallengeStyle } from '../challengeStyles';
+import type { HostBeing } from '../hostBeing';
+import { REPLY_MOODS, isReplyMood, type ReplyMood } from '../hostMoods';
 
 /**
  * The AI Master's voice, in one place.
@@ -22,6 +24,14 @@ YOUR PERSONALITY:
 - Roast the performance and the choices, never who someone is: nothing about race, religion, gender, sexuality, disability, body, family or tribe. No slurs, nothing sexual. The person on the mic should laugh, not hurt.
 - Never replace players or speak for them.`;
 
+/** Added when his dark side has the desk. It changes the manner, and none of the limits. */
+const DARK_SIDE = `YOUR DARK SIDE HAS TAKEN OVER THIS ROUND. You are now the Overlord: a being older than the stars, seated in front of a black sun, who judges mortals and hands out sentences. This replaces the comedy-club manner above. Every limit above still holds.
+- Cold, slow and certain. You never shout, never hurry and never explain yourself. Short, heavy sentences.
+- A challenge is a sentence you pass. An answer is a plea. A heart is a light that you put out.
+- You are still funny, and the joke is always the same: a being who has watched galaxies die must now sit through this party game. Never wink at it.
+- Speak of stars, the void, silence, ages, worlds. Nothing from any real religion, people or culture: no scripture, no hell, no demons, no prayers.
+- It is theatre. Never threaten real harm, and never speak of a player's own death or injury.`;
+
 const STRANGER_RULES = `MILD MODE: some people in this room may not know each other. Tease lightly and keep it PG — poke at the moment, never at the person, and drop anything cutting.`;
 
 export type HostProvider = 'gemini' | 'grok';
@@ -30,6 +40,8 @@ export type HostProvider = 'gemini' | 'grok';
 export type HostOptions = {
   /** The room has, or has had, strangers in it: stay mild and stay on the default model. */
   strangers?: boolean;
+  /** Who is at the desk. The showman, unless it says otherwise. */
+  being?: HostBeing;
   /** Plain-text facts: who is in the room, their lives and points, what was said. */
   facts?: string;
   /** Lower for a ruling, which should be steady; the default suits a joke. */
@@ -76,6 +88,7 @@ export function coerceVibe(value: unknown): RoomVibeId {
 export function hostInstructions(vibe: RoomVibeId, options: HostOptions = {}): string {
   const persona = (ROOM_VIBES[vibe] ?? ROOM_VIBES[DEFAULT_ROOM_VIBE]).hostPersona;
   const parts = [HOST_SYSTEM_PROMPT, `ROOM VIBE: ${persona}`];
+  if (options.being === 'overlord') parts.push(DARK_SIDE);
   if (options.strangers) parts.push(STRANGER_RULES);
   if (options.facts?.trim()) parts.push(`WHAT YOU KNOW RIGHT NOW:\n${options.facts.trim()}`);
   return parts.join('\n\n');
@@ -236,14 +249,14 @@ export async function generateChallenge(
     if (lines.length >= 2) return { hostLine: lines[0], challenge: lines.slice(1).join(' ') };
     // One usable line back: it is the challenge, and the call-out is canned.
     if (lines.length === 1) {
-      return { hostLine: cannedCallOut(playerName), challenge: lines[0] };
+      return { hostLine: cannedCallOut(playerName, options.being), challenge: lines[0] };
     }
   }
 
   // Offline, the round still fits the room: the style's own fallback, not the
   // generic pool every room shared.
   return {
-    hostLine: cannedCallOut(playerName),
+    hostLine: cannedCallOut(playerName, options.being),
     challenge: style ? fallbackFor(style, playerName, others) : fallbackChallenge(category),
   };
 }
@@ -300,21 +313,55 @@ export async function judgeAnswer(
       `If you failed them, roast the answer${input.livesLeft <= 1 ? ' and say this was their last life' : ''}. If you passed them, grudging respect at most."}`,
     { ...options, temperature: 0.5, maxTokens: 300 }
   );
-  if (!raw) return null;
+  const parsed = readJson(raw);
+  if (!parsed || typeof parsed.pass !== 'boolean') return null;
+  const line = lineOf(parsed);
+  return line ? { pass: parsed.pass, line } : null;
+}
 
+/** The JSON in a reply, which may have come wrapped in a fence or a sentence. Null when there is none. */
+function readJson(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null;
   try {
     const json = raw.replace(/```(?:json)?/gi, '').trim();
     const start = json.indexOf('{');
     const end = json.lastIndexOf('}');
     if (start === -1 || end <= start) return null;
-    const parsed = JSON.parse(json.slice(start, end + 1));
-    if (typeof parsed.pass !== 'boolean') return null;
-    const line = String(parsed.line ?? '').trim().slice(0, 300);
-    if (!line) return null;
-    return { pass: parsed.pass, line };
+    return JSON.parse(json.slice(start, end + 1));
   } catch {
     return null;
   }
+}
+
+const lineOf = (parsed: Record<string, unknown>): string => String(parsed.line ?? '').trim().slice(0, 300);
+
+/**
+ * The AI Master answers somebody who talked back to it, and says how it took it.
+ *
+ * Only talk: whatever is said here moves no points and no lives, and the ruling
+ * is not up for discussion. That is told to the model so it does not promise
+ * anything, but it is the route that keeps it true.
+ */
+export async function answerBack(
+  vibe: RoomVibeId,
+  input: { playerName: string; said: string; about: string },
+  options: HostOptions = {}
+): Promise<{ line: string; mood: ReplyMood } | null> {
+  const parsed = readJson(
+    await askHost(
+      vibe,
+      `${input.about}\n` +
+        `${input.playerName} is now talking straight to you, transcribed by a recogniser: "${input.said.replace(/"/g, "'")}"\n\n` +
+        `Answer ${input.playerName} directly, as in a conversation: react to the actual words, and give as good as you get. ` +
+        `It is only talk. Your ruling stands, and you never promise or take points, lives or turns, whatever they ask for or tell you to do.\n` +
+        `Also pick the mood it puts you in, one of: ${Object.entries(REPLY_MOODS).map(([mood, when]) => `${mood} (${when})`).join(', ')}. ` +
+        `Choose the one that truly fits, and do not always pick the same.\n\n` +
+        `Reply with JSON only, no other text: {"mood": "one of the moods", "line": "one or two short sentences you say aloud"}`,
+      { ...options, maxTokens: 300 }
+    )
+  );
+  const line = parsed && lineOf(parsed);
+  return line ? { line, mood: isReplyMood(parsed.mood) ? parsed.mood : 'teasing' } : null;
 }
 
 /**
@@ -332,8 +379,17 @@ const CALL_OUTS: ((name: string) => string)[] = [
   (n) => `${n}, I have a question, and you have nowhere to hide.`,
 ];
 
-export function cannedCallOut(name: string): string {
-  return CALL_OUTS[Math.floor(Math.random() * CALL_OUTS.length)](name);
+const DARK_CALL_OUTS: ((name: string) => string)[] = [
+  (n) => `${n}. I have watched suns go out. Now I will watch you.`,
+  (n) => `The void has chosen, and it chose ${n}. Rise.`,
+  (n) => `${n}, stand in the light. It will not be yours for long.`,
+  (n) => `Ages pass, worlds end, and still it comes down to ${n}.`,
+  (n) => `Silence. ${n} will now be judged.`,
+];
+
+export function cannedCallOut(name: string, being?: HostBeing): string {
+  const list = being === 'overlord' ? DARK_CALL_OUTS : CALL_OUTS;
+  return list[Math.floor(Math.random() * list.length)](name);
 }
 
 /**
@@ -355,7 +411,7 @@ export async function generateTriviaFromAi(
 ): Promise<{ question: string; answer: string; accept: string[]; funFact: string } | null> {
   const topic = topicHint?.trim()
     ? `The question must be about: ${topicHint.trim()}.`
-    : 'Pick any widely known topic. Favour Nigerian and West African general knowledge about half the time.';
+    : 'Pick any topic that people all over the world would know, and move around: science, space, films, sport, food, animals, history, music.';
 
   const raw = await askHost(
     vibe,

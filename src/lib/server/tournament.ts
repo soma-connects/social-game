@@ -192,7 +192,7 @@ function matchRoom(t: Tournament, match: Match, now: number): RoomState {
     moveTimesMs: [],
     startedAt: now,
     lastMove: null,
-    voice: startingVoiceState('nigerian'),
+    voice: startingVoiceState('cosmic'),
   };
   const room: RoomState = {
     roomId,

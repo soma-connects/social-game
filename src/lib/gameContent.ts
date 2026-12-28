@@ -77,7 +77,7 @@ export const AVATARS: AvatarStyle[] = [
   {
     // id stays 'friend1' so rooms created before the rename still resolve.
     id: 'friend1',
-    name: 'Tunde',
+    name: 'Tyler',
     emoji: '🏃',
     headwear: 'Clean Low Cut Hair',
     outfit: 'Red & White Football Kit',
@@ -107,7 +107,7 @@ export const AVATARS: AvatarStyle[] = [
   },
   {
     id: 'friend2',
-    name: 'Emeka',
+    name: 'Marcus',
     emoji: '🛡️',
     headwear: 'Natural Afro',
     outfit: 'Red Checkered Button Shirt',
@@ -138,23 +138,14 @@ export const AVATARS: AvatarStyle[] = [
 ];
 
 export const PRESET_TRAPS: PresetTrap[] = [
-  { id: 't1', label: 'Amaka Disappoint', word: 'Amaka disappoint me for party', category: 'Slang' },
-  { id: 't2', label: 'Jollof War', word: 'Nigerian Jollof sweet pass Ghana Jollof', category: 'Slang' },
-  { id: 't3', label: 'Ekaette Tongue Twister', word: 'Ekaette chop kpomo inside pepper soup', category: 'Tongue Twister' },
+  { id: 't1', label: 'Toy Boat', word: 'Toy boat toy boat toy boat', category: 'Tongue Twister' },
+  { id: 't2', label: 'Pizza Crime', word: 'Pineapple belongs on every pizza', category: 'Hot Take' },
+  { id: 't3', label: 'Wristwatch', word: 'Irish wristwatch Swiss wristwatch', category: 'Tongue Twister' },
   { id: 't4', label: 'Quick Math Trap', word: '47 plus 68 equals 115', category: 'Math Trap' },
-  { id: 't5', label: 'Nepa Bring Light', word: 'Nepa bring light make we watch football', category: 'Slang' },
-  { id: 't6', label: 'Danfo Driver', word: 'Owa o, danfo driver enter bus stop', category: 'Slang' },
+  { id: 't5', label: 'Hungry Black Hole', word: 'A big black hole ate my breakfast', category: 'Silly' },
+  { id: 't6', label: 'Buggy Bumpers', word: 'Rubber baby buggy bumpers', category: 'Tongue Twister' },
 ];
 
-/**
- * Only the decks the recogniser can actually score.
- *
- * Chrome has no speech models for ha-NG / ig-NG / yo-NG, so everything here is
- * transcribed as Nigerian English and fuzzy-matched. Igbo and Pidgin survive
- * that treatment well enough to be fair; Hausa and Yoruba did not, so they are
- * parked rather than shipped as rounds nobody can win. Their tone marks and
- * vowel set come back as noise through an English model.
- */
 /**
  * What the Voice Arena actually asks people to say.
  *
@@ -269,25 +260,16 @@ export function getRandomMathProblem(): ChallengeWord {
   };
 }
 
-export const PIDGIN_FEEDBACK = {
-  success: [
-    'Oya sharp guy! You get mouth!',
-    'Correct accent! No wahala at all!',
-    'Choi! You clear the word completely!',
-    'Omo, your voice clear pass 4K TV!',
-  ],
-  failure: [
-    'Whaala dey O! Your mouth slip!',
-    'Ewo! Nepa carry your mic connection!',
-    'Oya try again, accent zero!',
-    'Omo, you talk pass your speed limit!',
-  ],
+/** What a player reads after a round in the Voice Arena. */
+export const VOICE_FEEDBACK = {
+  success: ['Crystal clear!', 'Spot on. Not one slip!', 'You cleared every word!', 'Loud, clear and correct!'],
+  failure: ['So close! Your tongue slipped.', 'Did your mic drift off into space?', 'Not quite. Slower next time.', 'Too fast! Your mouth could not keep up.'],
 };
 
 /**
  * The kinds of dare a punishment tile can hand out.
  *
- * `tag` is the bracketed marker each dare in NOLLYWOOD_DARES already carries,
+ * `tag` is the bracketed marker each dare in DARES already carries,
  * and is what ties a dare string back to its category — so the list below
  * stays the single place a category is described, rather than the modal
  * guessing from wording. `icon` is the emoji fallback for when the generated
@@ -299,9 +281,9 @@ export const DARE_CATEGORIES = [
   { id: 'dramatic', name: 'Dramatic Reading', icon: '🎭', tag: 'DRAMATIC' },
   { id: 'whisper', name: 'Whisper Mode', icon: '🤫', tag: 'WHISPER' },
   { id: 'twister', name: 'Tongue Twister', icon: '⚡', tag: 'TONGUE TWISTER' },
-  { id: 'market', name: 'Angry Market Woman', icon: '🛒', tag: 'MARKET WOMAN' },
+  { id: 'market', name: 'Angry Seller', icon: '🛒', tag: 'ANGRY SELLER' },
   { id: 'news', name: 'News Reporter', icon: '📺', tag: 'NEWS REPORTER' },
-  { id: 'crying', name: 'Nollywood Crying Scene', icon: '😭', tag: 'NOLLYWOOD CRYING' },
+  { id: 'crying', name: 'Soap Opera Tears', icon: '😭', tag: 'SOAP OPERA' },
 ];
 
 export type DareCategory = (typeof DARE_CATEGORIES)[number];
@@ -331,20 +313,18 @@ export function dareBody(dareText: string): string {
   return stripped || dareText.trim();
 }
 
-export const NOLLYWOOD_DARES = [
-  '🎵 [SING IT]: Sing the chorus of "Calm Down" by Rema in a Hausa accent!',
-  '🗣️ [ACCENT]: Pretend to be a Lagos Danfo Conductor calling passengers to Oshodi!',
-  '🎭 [DRAMATIC]: Read the recipe for Jollof Rice like a villain in a Nollywood thriller!',
-  '🤫 [WHISPER]: Whisper your biggest secret while holding a continuous pitch!',
-  '⚡ [TONGUE TWISTER]: Say "Ekaette chop kpomo inside pepper soup" 3 times fast without stuttering!',
-  '🛒 [MARKET WOMAN]: Shout at a customer in Yoruba/Pidgin for offering 200 Naira for 5kg meat!',
-  '📺 [NEWS REPORTER]: Deliver breaking news that Nepa brought light in a super serious BBC accent!',
-  '😭 [NOLLYWOOD CRYING]: Perform a dramatic Nollywood crying scene weeping over lost roadmap points!',
-  '🎵 [SING IT]: Sing your national anthem in a robotic autotune voice!',
-  '⚡ [TONGUE TWISTER]: Say "Amaka disappoint me for party" 4 times in 8 seconds!',
+export const DARES = [
+  '🎵 [SING IT]: Sing the chorus of a love song to the nearest chair!',
+  '🗣️ [ACCENT]: Announce the next stop like a bus driver who has had enough of today!',
+  '🎭 [DRAMATIC]: Read out a pancake recipe like the villain in a thriller!',
+  '🤫 [WHISPER]: Whisper the most boring fact you know as if it were top secret!',
+  '⚡ [TONGUE TWISTER]: Say "Irish wristwatch, Swiss wristwatch" 3 times fast without slipping!',
+  '🛒 [ANGRY SELLER]: Shout at a customer who just offered you one coin for a brand new car!',
+  '📺 [NEWS REPORTER]: Announce, in your most serious news voice, that somebody finally did the washing up!',
+  '😭 [SOAP OPERA]: Weep like a soap opera star over the points you just lost!',
+  '🎵 [SING IT]: Sing your national anthem in a robot voice!',
+  '⚡ [TONGUE TWISTER]: Say "toy boat" 10 times in 8 seconds!',
 ];
-
-export const DARES = NOLLYWOOD_DARES;
 
 /**
  * Duel tile topics.
@@ -354,7 +334,7 @@ export const DARES = NOLLYWOOD_DARES;
  * room's vote into a fact check instead of a performance.
  */
 export const DUEL_TOPICS = [
-  'Jollof rice is objectively the best rice dish on earth',
+  'Breakfast tastes better at midnight',
   'Socks belong on before trousers, always',
   'A hot dog is a sandwich',
   'Cereal is technically cold soup',

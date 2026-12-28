@@ -150,7 +150,7 @@ export function performanceToSteps(performance: number): number {
 
 export function describePerformance(performance: number): string {
   const p = Math.max(0, Math.min(1, performance));
-  if (p < 0.05) return 'Whaala! Barely moved.';
+  if (p < 0.05) return 'Ouch! Barely moved.';
   if (p < 0.2) return 'Shaky round.';
   if (p < 0.4) return 'Decent effort.';
   if (p < 0.6) return 'Solid run!';
@@ -1310,7 +1310,7 @@ const AWARD_SPECS: AwardSpec[] = [
   },
   {
     id: 'wahala',
-    title: 'Wahala Merchant',
+    title: 'Chaos Merchant',
     icon: '💥',
     color: '#F87171',
     // Affectionate, not a punishment: in a party game the person who bombed

@@ -37,7 +37,7 @@ const spots = (c, n, ink, most) => {
 };
 const fill = (c, color) => { c.fillStyle = color; c.fillRect(0, 0, W, H); };
 
-const SKIN: Record<ArtId, (c: CanvasRenderingContext2D) => void> = {
+export const SKIN: Record<ArtId, (c: CanvasRenderingContext2D) => void> = {
   // A striped giant with wide rings.
   board: (c) => bands(c, ['#ffd58a', '#f7a85c', '#ffe9bd', '#e2795a', '#ffc470', '#c95a6b'], 0.55),
   // A world of ice and deep sea, laid out like a chessboard.

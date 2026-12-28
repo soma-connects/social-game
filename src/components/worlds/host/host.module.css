@@ -1,0 +1,88 @@
+/* The game master's screen. --mood is the colour he is feeling. */
+.host { background: radial-gradient(90% 60% at 50% 38%, color-mix(in srgb, var(--mood) 24%, var(--deep)), var(--deep) 78%); }
+.top { flex: none; position: relative; z-index: 1; pointer-events: none; }
+.round { font-size: clamp(22px, 6vw, 32px); }
+.corner { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.corner button { pointer-events: auto; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 15px 0 12px; border-radius: 24px; background: #0a0714b8; box-shadow: inset 0 0 0 1.5px #ffcf5c8a; color: #ffe2a0; font-size: 15px; font-weight: 800; }
+.corner button svg { width: 20px; height: 20px; }
+
+/* What he says: dark glass, lit from below by his mood, with its tail pointing at him. */
+.says { position: relative; width: fit-content; max-width: min(600px, calc(100% - 28px)); margin: 2px auto 12px; padding: 12px 20px 13px; border-radius: 24px; background: linear-gradient(#150c30ee, #0c0720f2); box-shadow: 0 0 0 1.5px var(--mood), 0 10px 34px -12px var(--mood); text-align: center; animation: say 0.32s cubic-bezier(0.2, 1.3, 0.4, 1) both; transition: box-shadow 0.5s; }
+.says::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 15px; height: 15px; background: #0c0720; box-shadow: 1.5px 1.5px 0 var(--mood); transform: translateX(-50%) rotate(45deg); transition: box-shadow 0.5s; }
+.says p { font-size: clamp(16px, 4.3vw, 20px); font-weight: 700; line-height: 1.32; text-wrap: balance; overflow-wrap: anywhere; }
+.says small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 4px; font-size: 14px; font-weight: 700; line-height: 1.3; color: color-mix(in srgb, var(--mood) 62%, #fff); overflow-wrap: anywhere; }
+.gap { position: relative; min-height: 190px; }
+.still { position: absolute; left: 50%; top: 50%; height: 100%; max-width: none; aspect-ratio: 1; transform: translate(-50%, -50%); object-fit: cover; -webkit-mask: radial-gradient(closest-side, #000 72%, transparent); mask: radial-gradient(closest-side, #000 72%, transparent); }
+
+/* ---- Along the bottom ---- */
+.panel { max-height: 66%; }
+.for { font-size: 15px !important; font-weight: 700; color: var(--glow) !important; }
+/* A long one is set smaller, so that he is not squeezed off the screen by his own question. */
+.panel .ask[data-huge='true'] { font-size: clamp(16px, 4.2vw, 24px) !important; }
+.asked { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px !important; font-weight: 700; line-height: 1.3; color: color-mix(in srgb, var(--glow) 78%, #fff) !important; text-wrap: balance; }
+.quote { width: 100%; max-height: 104px; overflow-y: auto; padding: 10px 18px 12px; border-radius: 20px; background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff26; font-size: 17px !important; line-height: 1.35; overflow-wrap: anywhere; }
+.quote small { display: block; font-size: 14px; color: #ffffffc8; }
+.wait { display: grid; gap: 2px; }
+.wait b { font-size: 19px; font-weight: 800; }
+.votes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 440px !important; }
+.votes button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; border-radius: 30px; background: #ffffff1c; box-shadow: inset 0 0 0 1.5px var(--ink); color: #fff; font-size: 18px; transition: transform 0.15s, background 0.2s, opacity 0.2s; }
+.votes button svg { width: 24px; height: 24px; color: var(--ink); }
+.votes button:active { transform: scale(0.96); }
+.votes button[aria-pressed='true'] { background: var(--ink); color: #12101f; }
+.votes button[aria-pressed='true'] svg { color: #12101f; }
+.votes button[data-dim='true'] { opacity: 0.6; }
+.acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.soft { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 52px; padding: 0 22px; border-radius: 28px; background: #ffffff1c; box-shadow: inset 0 0 0 1.5px #ffffff3d; color: #fff; font-size: 16px; font-weight: 800; transition: transform 0.15s; }
+.soft:active { transform: scale(0.96); }
+.soft svg { width: 21px; height: 21px; color: var(--glow); }
+.note { display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-radius: 20px; background: #ffffff14; font-size: 15px !important; line-height: 1.3; text-align: left; }
+.note svg { flex: none; width: 21px; height: 21px; color: #ff8fa8; }
+.close { min-height: 40px; padding: 0 14px; color: #ffffffd0; font-size: 15px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- The room's host picks who runs the show ---- */
+.casts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.casts button { display: grid; justify-items: center; align-content: start; gap: 8px; padding: 10px 6px 12px; border-radius: 26px; background: #ffffff14; text-align: center; transition: transform 0.15s, background 0.2s; }
+.casts button:active { transform: scale(0.97); }
+.casts img { width: 84px; max-width: 100%; aspect-ratio: 1; border-radius: 50%; }
+.casts b { font-size: 15px; font-weight: 800; line-height: 1.2; }
+.casts button[aria-pressed='true'] { background: #ffffff2e; box-shadow: inset 0 0 0 3px var(--glow); }
+
+/* ---- Everybody's hearts, when there is no 3D to show them ---- */
+.seats { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 6px; width: 100%; padding-top: 4px; }
+.seats li { display: grid; justify-items: center; align-content: start; gap: 4px; flex: 0 1 76px; min-width: 0; font-size: 14px; line-height: 1.2; }
+.seats li[data-out='true'] { opacity: 0.6; }
+.seats li[data-spot='true'] b { color: var(--glow); }
+.seats b { max-width: 100%; overflow: hidden; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.seats small { font-size: 13px; font-weight: 700; }
+.seats span { display: flex; gap: 2px; }
+.seats span svg { width: 15px; height: 15px; color: #ffffff4d; fill: #ffffff26; }
+.seats span svg[data-on='true'] { color: #ff5470; fill: #ff5470; }
+.seats em { padding: 2px 7px; border-radius: 10px; background: #ff8f7d; color: #14101f; font-size: 13px; font-style: normal; font-weight: 800; }
+.seats em[data-pet='true'] { background: #ffc6ea; }
+
+@keyframes say { from { opacity: 0; transform: translateY(10px) scale(0.94); } }
+/* ---- Width to spare: he stands on the left from top to bottom, and the words stand beside him ---- */
+.host[data-beside='true'] { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-template-rows: minmax(calc(var(--head) + 48px), 1fr) auto minmax(0, auto) minmax(14px, 1fr); }
+.host[data-beside='true']::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, transparent 38%, #0a0518b8 66%, #0a0518d9); pointer-events: none; }
+.host[data-beside='true'] .top { display: contents; }
+.host[data-beside='true'] .top > :first-child { position: absolute; inset: 0 0 auto; }
+.host[data-beside='true'] .gap { grid-area: 1 / 1 / -1 / 2; min-height: 0; }
+.host[data-beside='true'] .says { grid-area: 2 / 2; margin: 0 28px 4px 22px; justify-self: center; max-width: min(520px, calc(100% - 50px)); }
+.host[data-beside='true'] .says::after { left: -8px; bottom: 50%; transform: translateY(50%) rotate(135deg); }
+.host[data-beside='true'] .panel { grid-area: 3 / 2; max-height: none; padding: 16px 28px 26px 22px; background: none; }
+.host[data-beside='true'] .panel h2 { font-size: clamp(23px, 2.3vw, 34px); }
+.host[data-beside='true'] .panel .ask { font-size: clamp(22px, 2.3vw, 34px) !important; }
+.host[data-beside='true'] .panel .ask[data-huge='true'] { font-size: clamp(17px, 1.7vw, 25px) !important; }
+@media (max-height: 520px) {
+  .host[data-beside='true'] { grid-template-rows: minmax(max(58px, calc(var(--head) + 8px)), 1fr) auto minmax(0, auto) minmax(4px, 1fr); }
+  .host[data-beside='true'] .panel { gap: 7px; padding: 6px 16px 10px 14px; }
+  .host[data-beside='true'] .round { font-size: 20px; }
+  .host[data-beside='true'] .panel .ask { font-size: 19px !important; }
+  .host[data-beside='true'] .panel .ask[data-huge='true'] { font-size: 15.5px !important; }
+  .votes button { min-height: 46px; }
+  .quote { max-height: 74px; padding: 6px 14px 7px; font-size: 15px !important; }
+  .host[data-beside='true'] .panel h2 { font-size: 19px; }
+  .says { padding: 6px 16px 7px; }
+  .says p { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .says { animation: none; } }

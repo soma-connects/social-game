@@ -1,4 +1,4 @@
-// Web Audio API Sound Synthesizer & SFX Engine for Nigerian Party Vibes
+// Web Audio API Sound Synthesizer & sound effects
 
 class AudioFeedbackEngine {
   private audioCtx: AudioContext | null = null;

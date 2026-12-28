@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Mic, MicOff } from 'lucide-react';
 import { ChallengeWord, LanguageCode, Player, RoomState } from '@/lib/types';
-import { LANGUAGE_DECKS, PIDGIN_FEEDBACK, getRandomMathProblem } from '@/lib/gameContent';
+import { LANGUAGE_DECKS, VOICE_FEEDBACK, getRandomMathProblem } from '@/lib/gameContent';
 import { audioSFX } from '@/lib/audioFeedback';
 import {
   speechEngine,
@@ -160,11 +160,11 @@ export default function VoiceGameController({ room, activePlayer, onCompleteTurn
       if (outcome === 'matched') {
         setScoreEarned(Math.round(150 * confidence + Math.max(0, timeLeftRef.current) * 20));
         audioSFX.playChoiSuccess();
-        setReactionMsg(PIDGIN_FEEDBACK.success[Math.floor(Math.random() * PIDGIN_FEEDBACK.success.length)]);
+        setReactionMsg(VOICE_FEEDBACK.success[Math.floor(Math.random() * VOICE_FEEDBACK.success.length)]);
       } else {
         setScoreEarned(0);
         audioSFX.playWhaalaFailure();
-        setReactionMsg(PIDGIN_FEEDBACK.failure[Math.floor(Math.random() * PIDGIN_FEEDBACK.failure.length)]);
+        setReactionMsg(VOICE_FEEDBACK.failure[Math.floor(Math.random() * VOICE_FEEDBACK.failure.length)]);
       }
     },
     [teardown]

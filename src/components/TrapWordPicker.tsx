@@ -46,7 +46,7 @@ export default function TrapWordPicker({ roomId, activePlayer, myPlayer, onClose
   if (submitted) {
     return (
       <Sheet title="Trap set" sub={`${activePlayer.name} has to say it under pressure.`} lead={lead} onClose={onClose} look={LOOKS.team_battle}>
-        <p className="pb-2">Whaala for {activePlayer.name}!</p>
+        <p className="pb-2">Trouble for {activePlayer.name}!</p>
       </Sheet>
     );
   }

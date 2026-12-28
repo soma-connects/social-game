@@ -158,10 +158,10 @@ export function scoreRound(samples: number[]): {
   };
 }
 
-/** Pidgin-flavoured verdicts, matching the tone of the rest of the game. */
+/** What the player reads after holding a note. */
 export function verdictFor(quality: HitQuality, cents: number): string {
-  if (quality === 'perfect') return 'Dead on! Your ear correct!';
-  if (quality === 'close') return cents > 0 ? 'Small sharp, but e near!' : 'Small flat, but e near!';
-  if (!Number.isFinite(cents)) return 'Nothing heard o! Open mouth!';
+  if (quality === 'perfect') return 'Dead on! What an ear!';
+  if (quality === 'close') return cents > 0 ? 'A little sharp, but close!' : 'A little flat, but close!';
+  if (!Number.isFinite(cents)) return 'Heard nothing! Open your mouth!';
   return cents > 0 ? 'Way too high! Come down!' : 'Way too low! Climb up!';
 }

@@ -198,7 +198,7 @@ export default function HomePage() {
               id="player-name"
               type="text"
               maxLength={MAX_PLAYER_NAME}
-              placeholder="Chief Agbada, Sisi Vibe..."
+              placeholder="Captain Comet, Night Owl..."
               autoComplete="nickname"
               value={hostName}
               onChange={(e) => setHostName(e.target.value)}

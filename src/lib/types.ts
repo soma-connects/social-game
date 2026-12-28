@@ -1,4 +1,6 @@
+import type { ReplyMood } from './hostMoods';
 import type { RoomVibeId } from './roomVibes';
+import type { HostBeing, HostChoice } from './hostBeing';
 
 export type MapTheme = 'forest' | 'village' | 'desert' | 'snow' | 'volcano' | 'space' | 'cyberpunk';
 
@@ -385,6 +387,17 @@ export type AiMasterState = {
   voteSwing?: number;
   /** Silent rounds in a row, by player. The second costs a life. */
   dodgeStreak?: Record<string, number>;
+  /** Who runs this round: the showman, or his dark side. Rooms from before there were two have neither. */
+  being?: HostBeing;
+  /** The last round his dark side ran. */
+  lastDark?: number;
+  /**
+   * The last thing a player said to the AI Master's face, and how it took it.
+   * It is what the room hears for as long as `hostLine` is still its answer.
+   */
+  chat?: { playerId: string; playerName: string; said: string; line: string; mood: ReplyMood } | null;
+  /** How often each player has talked back this round. */
+  talkedBack?: Record<string, number>;
   /** The host's last few lines, so the next ones are not the same joke in a new coat. */
   hostHistory?: string[];
   /**
@@ -689,6 +702,8 @@ export type RoomState = {
   roomType?: 'board_game' | 'team_battle' | 'chess' | 'ludo' | 'whot' | 'words' | 'ai_master' | 'truth_or_dare';
   /** The social vibe the host picked, steering the AI Master's tone and mini-game mix. Undefined reads as classic_party. */
   roomVibe?: RoomVibeId;
+  /** Who runs the AI Master's show. Nothing here means the game decides. */
+  hostChoice?: HostChoice;
   /**
    * Listed in the public browser, so strangers can find and join it.
    *

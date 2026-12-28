@@ -35,7 +35,7 @@ export interface ChessClockState {
 }
 
 /** Which names the pieces start with in Voice Chess. */
-export type VoiceNameSet = 'nigerian' | 'english' | 'mixed' | 'friends';
+export type VoiceNameSet = 'cosmic' | 'english' | 'mixed' | 'friends';
 
 export interface VoicePiece {
   name: string;
@@ -47,7 +47,7 @@ export interface VoiceChessState {
   nameSet: VoiceNameSet;
   /** Who is standing where, by square. */
   names: Record<ChessPieceColor, Record<string, VoicePiece>>;
-  /** What just happened, by name: "Emeka captured Bisi!" */
+  /** What just happened, by name: "Apollo captured Pluto!" */
   lastLine: string | null;
 }
 

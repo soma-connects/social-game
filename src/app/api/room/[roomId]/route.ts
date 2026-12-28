@@ -105,7 +105,7 @@ import {
 import { verifyUid } from '@/lib/firebase/server';
 import { aiGameMaster } from '@/lib/aiGameMaster';
 import { DEFAULT_ROOM_VIBE, ROOM_VIBES } from '@/lib/roomVibes';
-import { askHost, coerceVibe, generateChallenge, judgeAnswer } from '@/lib/server/aiHost';
+import { answerBack, askHost, coerceVibe, generateChallenge, judgeAnswer } from '@/lib/server/aiHost';
 import { once } from '@/lib/server/hostMemo';
 import { pickChallengeStyle, seededRandom } from '@/lib/challengeStyles';
 import { AiMasterBribe, AiMasterCategory, AiMasterState } from '@/lib/types';
@@ -121,6 +121,8 @@ import {
 import { addIdea, countIdeas, ideasBy, removeIdea, withoutAuthors } from '@/lib/truthOrDareIdeas';
 import { AI_MASTER_PASS_POINTS, AI_MASTER_STARTING_PURSE, AI_MASTER_VOTE_POINTS, AI_MASTER_VOTE_SWING, buyFromHost } from '@/lib/aiMasterShop';
 import { fallbackLine, hostFacts, rememberHostLine, spokenAnswer, type LineKind } from '@/lib/aiMasterLines';
+import { TALK_BACK } from '@/lib/hostMoods';
+import { beingFor, isHostChoice } from '@/lib/hostBeing';
 
 export const dynamic = 'force-dynamic';
 
@@ -186,7 +188,7 @@ function pickSocialBadge(round: SocialRound | null, performance: number): string
   const passVotes = round?.judgeVotes.filter((v) => v.vote === 'pass').length ?? 0;
   const failVotes = round?.judgeVotes.filter((v) => v.vote === 'fail').length ?? 0;
 
-  if (drama >= 2) return 'Nollywood Legend';
+  if (drama >= 2) return 'Drama Legend';
   if (count >= 4) return 'Room Favorite';
   if (laugh >= 2 && performance < 0.4) return 'Confidence Without Accuracy';
   if (fire >= 2 && performance >= 0.7) return 'Mic Destroyer';
@@ -677,6 +679,7 @@ const HOST_ONLY_ACTIONS = new Set([
   'set_theme',
   'update_minigames',
   'update_room_vibe',
+  'update_host_choice',
   'set_visibility',
   'ai_master_start',
   'ai_master_verdict',
@@ -767,6 +770,7 @@ const SELF_PLAYER_ID_ACTIONS = new Set([
   'ai_master_vote',
   'ai_master_bribe',
   'ai_master_buy',
+  'ai_master_say',
   'truth_or_dare_choose',
 ]);
 
@@ -1426,6 +1430,8 @@ const AI_MASTER_RESPOND_MS = 90_000;
 const AI_MASTER_VOTE_MS = 20_000;
 /** Reading the verdict before the next round is called. */
 const AI_MASTER_VERDICT_MS = 25_000;
+/** What is left of a beat, at the least, after the AI Master has answered somebody back. */
+const AI_MASTER_REPLY_MS = 14_000;
 
 function aiMasterWaitMs(phase: AiMasterState['phase']): number {
   if (phase === 'voting') return AI_MASTER_VOTE_MS;
@@ -1528,7 +1534,7 @@ function rerollBias(room: RoomState, state: AiMasterState, random: () => number 
 
 /** What the host is told alongside a task, so it can be specific instead of generic. */
 function hostOptions(room: RoomState, state: AiMasterState | null | undefined, extra: string[] = []) {
-  return { strangers: isStrangerRoom(room), facts: hostFacts(room.players, state, extra) };
+  return { strangers: isStrangerRoom(room), being: state?.being, facts: hostFacts(room.players, state, extra) };
 }
 
 /** Sets the line the room hears, and remembers it so the next one is not a rerun. */
@@ -1614,8 +1620,16 @@ async function startAiMasterRound(room: RoomState): Promise<void> {
     .filter((p) => p.id !== target!.id && !p.eliminated && !isSittingOut(room, p))
     .map((p) => p.name);
 
+  // His dark side may take the desk for this one.
+  draft.being = beingFor(round, { choice: room.hostChoice, lastHeart: (target.lives ?? STARTING_LIVES) === 1, lastDark: previous?.lastDark, random });
+  draft.lastDark = draft.being === 'overlord' ? round : previous?.lastDark ?? 1;
+  if (draft.being === 'overlord' && previous && previous.being !== 'overlord') {
+    extra.push('Your dark side took the desk from the showman a moment ago. The room has just watched it happen.');
+    pushEvent(room, '🌑 The lights go out. The Overlord takes the desk', 'system');
+  }
+
   const { challenge, hostLine } = await once(
-    `${room.roomId}|challenge|${round}|${target.id}|${style.id}|${extra.length}`,
+    `${room.roomId}|challenge|${round}|${target.id}|${style.id}|${extra.length}|${draft.being}`,
     () => generateChallenge(roomVibeOf(room), style.category, target!.name, hostOptions(room, draft, extra), style, others)
   );
 
@@ -1685,7 +1699,7 @@ async function resolveAiMasterRound(room: RoomState): Promise<void> {
           state,
           `dodge|${state.round}|${target.id}`,
           `${scene}${verdicts.length > 0 ? 'The room voted anyway. ' : ''}Roast them for ghosting the round. Do not congratulate them, and warn them that a second silent round in a row will cost a life.`
-        )) ?? fallbackLine('dodged', target.name)
+        )) ?? fallbackLine('dodged', target.name, state.being)
       );
       return;
     }
@@ -1736,7 +1750,7 @@ async function resolveAiMasterRound(room: RoomState): Promise<void> {
           `survive|${state.round}|${target.id}`,
           `${scene}The room voted ${passes} to ${fails} in their favour, so they survive. React to what they actually said: grudging respect at most, and a jab if the answer earned one. Do not just say well done.`
         )) ??
-        fallbackLine('survived', target.name)
+        fallbackLine('survived', target.name, state.being)
     );
     return;
   }
@@ -1757,7 +1771,7 @@ async function resolveAiMasterRound(room: RoomState): Promise<void> {
           `out|${state.round}|${target.id}`,
           `${scene}${silentAgain ? 'That was their second silent round in a row, and ' : `The room voted ${fails} to ${passes} against them, and `}that was their last life: they are OUT of the game. Give them a send-off that roasts how they went out.`
         )) ??
-        fallbackLine('eliminated', target.name)
+        fallbackLine('eliminated', target.name, state.being)
     );
   } else {
     pushEvent(
@@ -1778,7 +1792,7 @@ async function resolveAiMasterRound(room: RoomState): Promise<void> {
             ? `${scene}That is their second silent round in a row and your patience has run out: they lose a life and now have ${lifeText}. Roast them for it.`
             : `${scene}The room voted ${fails} to ${passes} against them. They now have ${lifeText}. Roast what they actually said.`
         )) ??
-        fallbackLine('bombed', target.name)
+        fallbackLine('bombed', target.name, state.being)
     );
   }
 }
@@ -4029,7 +4043,7 @@ async function applyAction(
         (await once(
           `${roomId}|buy|${state.round}|${buyer.id}|${item.id}|${victim?.id ?? ''}|${(state.bribes ?? []).length}`,
           () => askHost(roomVibeOf(room), scene, hostOptions(room, state))
-        )) ?? fallbackLine(kind, buyer.name);
+        )) ?? fallbackLine(kind, buyer.name, state.being);
 
       const record: AiMasterBribe = {
         playerId: buyer.id,
@@ -4041,6 +4055,46 @@ async function applyAction(
       };
       state.bribes = [...(state.bribes ?? []), record].slice(-8);
       hostSays(state, hostLine);
+      return NextResponse.json({ room: await writeRoom(room) });
+    }
+
+    /** Somebody has something to say to the AI Master. Talk only: it moves no points and no lives. */
+    case 'ai_master_say': {
+      const state = room.aiMasterState;
+      if (!state || room.phase !== 'ai_master_round') {
+        return NextResponse.json({ error: 'No AI Master game in progress' }, { status: 409 });
+      }
+      const speaker = room.players.find((p) => p.id === body.playerId);
+      if (!speaker) return NextResponse.json({ error: 'Unknown player' }, { status: 403 });
+      // Never while somebody is answering: its voice would be over theirs. While
+      // the room votes, only the one being judged has nothing else to do.
+      if (state.phase !== 'verdict' && !(state.phase === 'voting' && speaker.id === state.targetId)) {
+        return NextResponse.json({ error: 'The AI Master is not listening to you right now' }, { status: 409 });
+      }
+      const said = String(body.text ?? '').replace(/\s+/g, ' ').trim().slice(0, TALK_BACK.length);
+      if (!said) return NextResponse.json({ error: 'Say something first' }, { status: 400 });
+
+      const talked = state.talkedBack ?? {}, mine = talked[speaker.id] ?? 0, all = Object.values(talked).reduce((sum, n) => sum + n, 0);
+      if (mine >= TALK_BACK.perPlayer || all >= TALK_BACK.perRound) {
+        return NextResponse.json({ error: 'The AI Master has heard enough this round' }, { status: 409 });
+      }
+
+      const target = room.players.find((p) => p.id === state.targetId);
+      const about =
+        state.phase === 'voting'
+          ? `${speaker.name} has just answered your challenge ("${state.challenge}") and the room is voting. Do not say how you will rule.`
+          : `The round is over. ${target?.name ?? 'Somebody'} was challenged: "${state.challenge}", and ${
+              state.outcome === 'survived' ? 'survived' : state.outcome === 'skipped' ? 'paid to get out of it' : state.outcome === 'dodged' ? 'said nothing' : 'failed'
+            }.`;
+      const reply = (await once(`${roomId}|say|${state.round}|${speaker.id}|${mine}|${said}`, () =>
+        answerBack(roomVibeOf(room), { playerName: speaker.name, said, about }, hostOptions(room, state))
+      )) ?? { line: fallbackLine('talk', speaker.name, state.being), mood: 'teasing' as const };
+
+      state.talkedBack = { ...talked, [speaker.id]: mine + 1 };
+      state.chat = { playerId: speaker.id, playerName: speaker.name, said, line: reply.line, mood: reply.mood };
+      hostSays(state, reply.line);
+      // Time to hear it. The number of remarks is capped, so this cannot hold a round up for long.
+      if (state.deadline) state.deadline = Math.max(state.deadline, Date.now() + AI_MASTER_REPLY_MS);
       return NextResponse.json({ room: await writeRoom(room) });
     }
 
@@ -4219,6 +4273,14 @@ async function applyAction(
       }
       room.roomVibe = vibe as keyof typeof ROOM_VIBES;
       pushEvent(room, `${ROOM_VIBES[room.roomVibe].emoji} Room vibe set to ${ROOM_VIBES[room.roomVibe].label}`, 'system');
+      return NextResponse.json({ room: await writeRoom(room) });
+    }
+
+    case 'update_host_choice': {
+      if (!isHostChoice(body.hostChoice)) {
+        return NextResponse.json({ error: 'Unknown game master' }, { status: 400 });
+      }
+      room.hostChoice = body.hostChoice;
       return NextResponse.json({ room: await writeRoom(room) });
     }
 

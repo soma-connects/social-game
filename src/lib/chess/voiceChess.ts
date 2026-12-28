@@ -14,16 +14,17 @@ type PieceNames = Record<string, VoicePiece>;
 /** Back rank a-h, then the pawns a-h. Pawns are short: they are called most. */
 type SideNames = { back: string[]; pawns: string[] };
 
-// Names within a side are kept well apart in sound (there is a test for it);
-// the two sides never share one, so "Emeka captured Bisi" is unambiguous.
-const NIGERIAN: Record<ChessPieceColor, SideNames> = {
+// Names within a side are kept well apart in sound, and none of them sounds
+// like something people say while they play (there are tests for both);
+// the two sides never share one, so "Apollo captured Pluto" is unambiguous.
+const COSMIC: Record<ChessPieceColor, SideNames> = {
   w: {
-    back: ['Tunde', 'Musa', 'Kelechi', 'Ngozi', 'Emeka', 'Folake', 'Danladi', 'Obinna'],
-    pawns: ['Ada', 'Bola', 'Chidi', 'Femi', 'Hauwa', 'Uche', 'Sade', 'Zainab'],
+    back: ['Titan', 'Meteor', 'Galileo', 'Luna', 'Apollo', 'Nebula', 'Jupiter', 'Pegasus'],
+    pawns: ['Buzz', 'Cosmo', 'Dusty', 'Flash', 'Vega', 'Nova', 'Pixel', 'Widget'],
   },
   b: {
-    back: ['Yusuf', 'Segun', 'Nkechi', 'Amina', 'Babatunde', 'Ifeanyi', 'Garba', 'Oluchi'],
-    pawns: ['Bisi', 'Dayo', 'Efe', 'Halima', 'Kunle', 'Ladi', 'Tobi', 'Wale'],
+    back: ['Atlas', 'Dragon', 'Eclipse', 'Aurora', 'Neptune', 'Callisto', 'Voyager', 'Vulcan'],
+    pawns: ['Blaze', 'Astro', 'Laika', 'Juno', 'Pluto', 'Nimbus', 'Twinkle', 'Zenith'],
   },
 };
 
@@ -39,9 +40,9 @@ const ENGLISH: Record<ChessPieceColor, SideNames> = {
 };
 
 export const VOICE_NAME_SETS: { id: VoiceNameSet; label: string; blurb: string }[] = [
-  { id: 'nigerian', label: 'Nigerian', blurb: 'Emeka, Ngozi, Tunde' },
+  { id: 'cosmic', label: 'Space', blurb: 'Apollo, Luna, Jupiter' },
   { id: 'english', label: 'English', blurb: 'George, Victoria, Jack' },
-  { id: 'mixed', label: 'Mixed', blurb: 'Ngozi leads, Billy marches' },
+  { id: 'mixed', label: 'Mixed', blurb: 'Luna leads, Billy marches' },
   { id: 'friends', label: 'Friends', blurb: 'Pieces named after this room' },
 ];
 
@@ -50,10 +51,10 @@ export function isVoiceNameSet(value: unknown): value is VoiceNameSet {
 }
 
 export function sideNames(set: VoiceNameSet, color: ChessPieceColor): SideNames {
-  // 'friends' is the Nigerian set until dealInFriends puts the room on it.
-  if (set === 'nigerian' || set === 'friends') return NIGERIAN[color];
+  // 'friends' is the space set until dealInFriends puts the room on it.
+  if (set === 'cosmic' || set === 'friends') return COSMIC[color];
   if (set === 'english') return ENGLISH[color];
-  return { back: NIGERIAN[color].back, pawns: ENGLISH[color].pawns };
+  return { back: COSMIC[color].back, pawns: ENGLISH[color].pawns };
 }
 
 export function startingVoiceState(set: VoiceNameSet): VoiceChessState {
@@ -256,7 +257,7 @@ function rankNames(tokens: string[], pieces: PieceNames): NameHit[] {
   const hits: NameHit[] = [];
   for (const [square, piece] of Object.entries(pieces)) {
     let best: NameHit | null = null;
-    // Up to three words, because "Ngozi" comes back as "go zee".
+    // Up to three words, because "Galileo" comes back as "gala layo".
     for (let start = 0; start < tokens.length; start++) {
       for (let end = start + 1; end <= Math.min(tokens.length, start + 3); end++) {
         const words = tokens.slice(start, end);
@@ -319,7 +320,7 @@ function readDestination(tokens: string[], targets: string[], alone: boolean): D
   }
 
   // "to" is only "two" when it is the whole utterance or follows another "to",
-  // as in "go to to"; in "Emeka to…" the player simply has not finished.
+  // as in "go to to"; in "Apollo to…" the player simply has not finished.
   if ((alone && tokens.length === 1) || tokens[tokens.length - 2] === 'to') {
     const n = NUMBER_SOUNDALIKES.get(tokens[tokens.length - 1]);
     if (n && targets[n - 1]) return { kind: 'square', square: targets[n - 1] };

@@ -65,7 +65,7 @@ export default function GameHeader({
     if (typeof window === 'undefined') return;
     audioSFX.playStreetVendorBell();
     const url = `${window.location.origin}/game/${roomId}`;
-    const text = `🔥 Oya join my game, make I clear you! Room Code: ${roomId}\nTap link to play: ${url}`;
+    const text = `🔥 Come and play Voice Party with me. I bet I win! Room ${roomId}\nTap to join: ${url}`;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
   };
 

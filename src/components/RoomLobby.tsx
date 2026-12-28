@@ -16,6 +16,7 @@ import {
 } from '@/lib/types';
 import { isStrangerRoom, micIsLive, truthOrDareAllowed } from '@/lib/gameRules';
 import { DEFAULT_ROOM_VIBE, RoomVibeId } from '@/lib/roomVibes';
+import type { HostChoice } from '@/lib/hostBeing';
 import { normalizeTruthOrDareSettings } from '@/lib/truthOrDareContent';
 import { audioSFX } from '@/lib/audioFeedback';
 import { voiceChat } from '@/lib/voiceChat';
@@ -145,7 +146,7 @@ export default function RoomLobby(props: RoomLobbyProps) {
   const invite = () => {
     audioSFX.playStreetVendorBell();
     const url = `${window.location.origin}/game/${room.roomId}`;
-    const text = `🔥 Oya join my game, make I clear you! Room Code: ${room.roomId}\nClick link to play sharp sharp: ${url}`;
+    const text = `🔥 Come and play Voice Party with me. I bet I win! Room ${room.roomId}\nTap to join: ${url}`;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
   };
 
@@ -190,6 +191,13 @@ export default function RoomLobby(props: RoomLobbyProps) {
   const selectVibe = (id: RoomVibeId) => {
     if (!isHost || id === roomVibe) return;
     roomStore.setRoomVibe(room.roomId, id);
+    audioSFX.playChoiSuccess();
+  };
+
+  const hostChoice: HostChoice = room.hostChoice ?? 'surprise';
+  const selectHost = (id: HostChoice) => {
+    if (!isHost || id === hostChoice) return;
+    roomStore.setHostChoice(room.roomId, id);
     audioSFX.playChoiSuccess();
   };
 
@@ -372,6 +380,8 @@ export default function RoomLobby(props: RoomLobbyProps) {
           onToggleMiniGame={toggleMiniGame}
           roomVibe={roomVibe}
           onSelectVibe={selectVibe}
+          hostChoice={hostChoice}
+          onSelectHost={selectHost}
           truthOrDareSettings={truthOrDare}
           onToggleTruthOrDareCategory={toggleCategory}
           onToggleTruthOrDareSpicy={() => saveTruthOrDare({ spicyEnabled: !truthOrDare.spicyEnabled })}

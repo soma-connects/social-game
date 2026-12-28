@@ -13,7 +13,7 @@ interface VoiceChessPanelProps {
   /** The square numbered 1 for the raised piece, used as the worked example. */
   firstSquare: string | null;
   heard: string;
-  /** Feedback on the last thing said, such as "Emeka cannot move right now". */
+  /** Feedback on the last thing said, such as "Apollo cannot move right now". */
   hint: string | null;
   /** A spoken move about to be played, with a moment left to stop it. */
   pending: { key: string; label: string } | null;

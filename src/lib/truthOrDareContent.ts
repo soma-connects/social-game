@@ -94,7 +94,7 @@ export const TRUTH_OR_DARE_PROMPTS: TruthOrDarePrompt[] = [
   { id: 'd_confessions_3', type: 'dare', category: 'confessions', text: 'Let the player to your left set your status for the next 2 minutes.' },
   { id: 'd_confessions_4', type: 'dare', category: 'confessions', text: "Do your best impression of how you act when you're trying to flirt." },
   { id: 'd_confessions_5', type: 'dare', category: 'confessions', text: "Show the room your 5th most recent photo (skip it if it's truly private)." },
-  { id: 'd_confessions_6', type: 'dare', category: 'confessions', text: 'Confess the most Nigerian thing about you, in your best "oyinbo" accent.' },
+  { id: 'd_confessions_6', type: 'dare', category: 'confessions', text: 'Confess a song you are ashamed to love, then sing one line of it.' },
 
   // ── silly & physical ───────────────────────────────────────────────────
   { id: 't_silly_1', type: 'truth', category: 'silly', text: "What's the weirdest thing you've done when you thought no one was watching?" },
@@ -103,7 +103,7 @@ export const TRUTH_OR_DARE_PROMPTS: TruthOrDarePrompt[] = [
   { id: 't_silly_4', type: 'truth', category: 'silly', text: 'If you had to dance in front of a stadium right now, what song plays?' },
   { id: 't_silly_5', type: 'truth', category: 'silly', text: "What's a nickname you secretly like being called?" },
   { id: 't_silly_6', type: 'truth', category: 'silly', text: "What's the strangest thing currently in your pockets or bag?" },
-  { id: 'd_silly_1', type: 'dare', category: 'silly', text: 'Do your best Nollywood crying scene for 15 seconds.' },
+  { id: 'd_silly_1', type: 'dare', category: 'silly', text: 'Cry like a soap opera star for 15 seconds.' },
   { id: 'd_silly_2', type: 'dare', category: 'silly', text: 'Talk in an accent the room picks for the next two rounds.' },
   { id: 'd_silly_3', type: 'dare', category: 'silly', text: 'Let the group pick your dance move, then perform it for 10 seconds.' },
   { id: 'd_silly_4', type: 'dare', category: 'silly', text: 'Say the alphabet backwards as fast as you can.' },
@@ -133,7 +133,7 @@ export const TRUTH_OR_DARE_PROMPTS: TruthOrDarePrompt[] = [
   { id: 't_hot_takes_6', type: 'truth', category: 'hot_takes', text: "What's a \"hill you'll die on\" opinion, even if it's petty?" },
   { id: 'd_hot_takes_1', type: 'dare', category: 'hot_takes', text: 'Defend an opinion the group assigns you for 30 seconds like it\'s fact.' },
   { id: 'd_hot_takes_2', type: 'dare', category: 'hot_takes', text: 'Roast the room for 20 seconds. Nobody is safe, keep it playful.' },
-  { id: 'd_hot_takes_3', type: 'dare', category: 'hot_takes', text: 'Debate the player across from you: jollof rice, Nigerian vs Ghanaian.' },
+  { id: 'd_hot_takes_3', type: 'dare', category: 'hot_takes', text: 'Debate the player across from you: pineapple on pizza, yes or no?' },
   { id: 'd_hot_takes_4', type: 'dare', category: 'hot_takes', text: 'Give a fake TED talk on the pettiest hot take you have.' },
   { id: 'd_hot_takes_5', type: 'dare', category: 'hot_takes', text: 'Argue that your worst habit is actually a personality strength.' },
   { id: 'd_hot_takes_6', type: 'dare', category: 'hot_takes', text: 'Let the group assign you a debate topic and argue the side you disagree with.' },

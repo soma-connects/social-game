@@ -9,6 +9,9 @@ import { MiniGameId, Player, RoomState, SessionMemoryEvent, TeamId } from './typ
 import { DEFAULT_ROOM_VIBE, ROOM_VIBES, RoomVibeId } from './roomVibes';
 import { roomStore } from './roomStore';
 import { appCheckHeaders } from './firebase/client';
+import type { HostBeing } from './hostBeing';
+import { HostMouth, type VoiceNow } from './hostMouth';
+import { SPEED, STAND_IN, arrival, voiceRoom } from './hostVoice';
 
 export type AiHostState =
   | 'idle'
@@ -136,10 +139,40 @@ class AiGameMasterEngine {
    * Says a host line in the Gemini voice, falling back to the browser's.
    *
    * Returns the text immediately so callers can show it while it is spoken.
+   * `mood` colours how it is said (see HOST_TONES), and `being` is who says it.
    */
-  public speak(text: string): string {
-    if (!this.voiceMuted) void this.speakWithGemini(text);
+  public speak(text: string, mood?: string, being: HostBeing = 'showman'): string {
+    const arrives = being === 'overlord' && this.being !== being;
+    this.being = being;
+    if (this.voiceMuted) this.mouth.mime(text, being === 'overlord');
+    else {
+      if (arrives && this.audioCtx?.state === 'running') arrival(this.audioCtx);
+      void this.speakWithGemini(text, mood);
+    }
     return text;
+  }
+
+  /** Who spoke last. */
+  private being: HostBeing = 'showman';
+  /** What each of their voices goes through. Built once, the first time it is needed. */
+  private rooms: Partial<Record<HostBeing, AudioNode>> = {};
+
+  /** What his mouth should be doing at this moment, for whoever draws his face. Cheap enough to ask for every picture. */
+  public voice(): VoiceNow {
+    return this.mouth.now();
+  }
+
+  /** He is speaking, or about to: a line was asked for and its sound is still on the way. */
+  public isSpeaking(): boolean {
+    return this.mouth.busy();
+  }
+
+  private mouth = new HostMouth();
+
+  /** Cuts him off in the middle of a line, such as when somebody starts to answer. */
+  public hush(): void {
+    this.speakToken++;
+    this.stopSpeaking();
   }
 
   private voiceMuted = false;
@@ -177,6 +210,7 @@ class AiGameMasterEngine {
   private stopSpeaking(): void {
     this.stopPlayback?.();
     this.stopPlayback = null;
+    this.mouth.hush();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
   }
 
@@ -187,9 +221,10 @@ class AiGameMasterEngine {
    * yet), when no audio arrives within FIRST_AUDIO_TIMEOUT_MS, or on any error
    * before the first chunk — a host that goes silent is worse than a robotic one.
    */
-  private async speakWithGemini(text: string): Promise<void> {
-    const token = ++this.speakToken;
+  private async speakWithGemini(text: string, mood?: string): Promise<void> {
+    const token = ++this.speakToken, being = this.being, speed = SPEED[being];
     this.stopSpeaking();
+    this.mouth.expect(FIRST_AUDIO_TIMEOUT_MS + 1500);
 
     const ctx = this.getAudioContext();
     if (ctx && ctx.state !== 'running') await ctx.resume().catch(() => {});
@@ -197,6 +232,7 @@ class AiGameMasterEngine {
       this.speakBrowserFallback(text);
       return;
     }
+    const way = this.mouth.through(ctx, (this.rooms[being] ??= voiceRoom(ctx, being)));
 
     const controller = new AbortController();
     const sources: AudioBufferSourceNode[] = [];
@@ -223,7 +259,7 @@ class AiGameMasterEngine {
       const res = await fetch('/api/ai-tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(await appCheckHeaders()) },
-        body: JSON.stringify({ text, ...auth }),
+        body: JSON.stringify({ text, ...(mood ? { mood } : {}), ...(being === 'overlord' ? { being } : {}), ...auth }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`TTS ${res.status}`);
@@ -256,11 +292,13 @@ class AiGameMasterEngine {
 
         const source = ctx.createBufferSource();
         source.buffer = buffer;
-        source.connect(ctx.destination);
+        source.playbackRate.value = speed;
+        source.connect(way);
         // A small lead on the first chunk absorbs network jitter between the next few.
         const startAt = Math.max(ctx.currentTime + (gotAudio ? 0.02 : 0.15), nextStart);
         source.start(startAt);
-        nextStart = startAt + buffer.duration;
+        nextStart = startAt + buffer.duration / speed;
+        this.mouth.heard(startAt, nextStart);
         sources.push(source);
 
         if (!gotAudio) {
@@ -283,9 +321,21 @@ class AiGameMasterEngine {
       if (!spoken) return;
       const utterance = new SpeechSynthesisUtterance(spoken);
       if (this.ttsVoice) utterance.voice = this.ttsVoice;
-      utterance.rate = 1.05;
-      utterance.pitch = 1.1;
+      const slow = this.being === 'overlord';
+      Object.assign(utterance, STAND_IN[this.being]);
+      // The browser keeps the sound to itself, so the mouth follows the words. It
+      // starts now, in case the browser will not speak before the first tap: the
+      // line is on the screen either way.
+      const token = this.speakToken;
+      const mine = () => token === this.speakToken;
+      this.mouth.mime(spoken, slow);
+      utterance.onstart = () => mine() && this.mouth.mime(spoken, slow);
+      utterance.onboundary = (e) => mine() && this.mouth.at(e.charIndex);
+      utterance.onend = () => mine() && this.mouth.hush();
       window.speechSynthesis.speak(utterance);
+    } else {
+      // Nothing here can make a sound. He still says it, for those who read along.
+      this.mouth.mime(text, this.being === 'overlord');
     }
   }
 
@@ -293,7 +343,7 @@ class AiGameMasterEngine {
   public getWelcomeSpeech(): string {
     this.currentState = 'welcome';
     const lines = [
-      "🔥 Yo family! Welcome to Voice Party Arcade! I'm your AI Game Master. Oya let's make some noise!",
+      "🔥 Welcome to Voice Party! I run the show, and I am already judging you. Make some noise!",
       "🎉 Welcome to Voice Party! Clear your throats and get ready to sing, debate, and roast!",
       "🎙️ Welcome party people! Voice Arena is live! Let's see who owns the mic today!",
     ];
@@ -306,7 +356,7 @@ class AiGameMasterEngine {
     this.currentState = 'player_turn';
     this.lastSelectedPlayerId = playerName;
     const text = teamName
-      ? `🔥 Team ${teamName.toUpperCase()} is up! Oya ${playerName}, step up to the mic!`
+      ? `🔥 Team ${teamName.toUpperCase()} is up! ${playerName}, step up to the mic!`
       : `🔥 Next up... ${playerName}! Step up to the mic and show us what you've got!`;
     return this.speak(text);
   }
@@ -346,7 +396,7 @@ class AiGameMasterEngine {
     if (type === 'score') {
       text = `🔥 Clean performance, ${name}! +${detail ?? '100'} points banked!`;
     } else if (type === 'trap') {
-      text = `🚨 Ouch! ${name} hit a trap word! No wahala, keep moving!`;
+      text = `🚨 Ouch! ${name} hit a trap word! Shake it off, keep moving!`;
     } else if (type === 'crash') {
       text = `💥 Boom! ${name} crashed into a pillar! Don't give up, try again next turn!`;
     } else if (type === 'win') {

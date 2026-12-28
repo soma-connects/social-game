@@ -41,7 +41,7 @@ export const THEMES: Record<MapTheme, ThemeConfig> = {
   },
   village: {
     id: 'village',
-    name: 'Naija Village',
+    name: 'Village',
     icon: '🌾',
     bgGradient: 'from-amber-950 via-slate-950 to-orange-950',
     roadColor: '#5C3A21',

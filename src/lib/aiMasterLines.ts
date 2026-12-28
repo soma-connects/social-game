@@ -1,4 +1,5 @@
 import { STARTING_LIVES } from './gameRules';
+import type { HostBeing } from './hostBeing';
 import type { AiMasterState, Player } from './types';
 
 /**
@@ -14,7 +15,7 @@ type Line = (name: string) => string;
 
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 
-export type LineKind = 'survived' | 'bombed' | 'dodged' | 'eliminated' | 'skipped' | 'redirected' | 'spotlight' | 'life';
+export type LineKind = 'survived' | 'bombed' | 'dodged' | 'eliminated' | 'skipped' | 'redirected' | 'spotlight' | 'life' | 'talk';
 
 const LINES: Record<LineKind, Line[]> = {
   survived: [
@@ -53,11 +54,61 @@ const LINES: Record<LineKind, Line[]> = {
     (n) => `${n} bought a heart back. I hope it was worth every point.`,
     (n) => `${n} is back from the brink, and a lot poorer for it.`,
   ],
+  talk: [
+    (n) => `Noted, ${n}. I have filed it under things nobody asked for.`,
+    (n) => `${n}, if your answers were half as brave as that, we would be getting somewhere.`,
+    (n) => `Keep talking, ${n}. I choose who goes next, remember.`,
+  ],
+};
+
+/** The same moments, when his dark side is at the desk. */
+const DARK_LINES: Record<LineKind, Line[]> = {
+  survived: [
+    (n) => `${n} keeps their light. For now.`,
+    (n) => `I have judged ${n}, and I find them adequate. Do not celebrate.`,
+    (n) => `The void reached for ${n}, and the void was told to wait.`,
+  ],
+  bombed: [
+    (n) => `Whole galaxies have ended with more dignity than ${n} just did. One light goes out.`,
+    (n) => `I heard ${n}. The stars heard ${n}. The stars have asked me never to speak of it.`,
+    (n) => `The sentence for ${n} is one heart. It was going to be two.`,
+  ],
+  dodged: [
+    (n) => `${n} offers me silence. I invented silence.`,
+    (n) => `Nothing. I have crossed empty space with more to say than ${n}.`,
+    (n) => `${n} hides from judgement. I have all of time. They do not.`,
+  ],
+  eliminated: [
+    (n) => `The last light of ${n} goes out. You may drift there, and watch.`,
+    (n) => `${n} is finished. Even my black sun looked away.`,
+    (n) => `So ends ${n}. Remember them, or do not. The void will not mind.`,
+  ],
+  skipped: [
+    (n) => `${n} pays to escape me. Everybody pays. Nobody escapes.`,
+    (n) => `Points, from ${n}, to a being who owns the dark. Very well.`,
+  ],
+  redirected: [
+    (n) => `${n} has given their sentence to somebody else. I admire the cruelty.`,
+    (n) => `The judgement moves on. ${n} bought it a new home.`,
+  ],
+  spotlight: [
+    (n) => `${n} whispers a name to the void, and pays for it. I heard.`,
+    (n) => `Somebody here has been sold to me by ${n}. I will not say who. Look nervous.`,
+  ],
+  life: [
+    (n) => `${n} buys back a light. I sold it at a loss, out of curiosity.`,
+    (n) => `One heart, returned to ${n}. I will collect it again.`,
+  ],
+  talk: [
+    (n) => `${n} speaks to me. Mountains have been more careful.`,
+    (n) => `I have listened to dying stars, ${n}. They complained less.`,
+    (n) => `Your words have been weighed, ${n}. They weigh nothing.`,
+  ],
 };
 
 /** A canned line for when the model is not there. Varied, and always about somebody. */
-export function fallbackLine(kind: LineKind, name: string): string {
-  return pick(LINES[kind])(name);
+export function fallbackLine(kind: LineKind, name: string, being?: HostBeing): string {
+  return pick((being === 'overlord' ? DARK_LINES : LINES)[kind])(name);
 }
 
 const HISTORY_LENGTH = 5;

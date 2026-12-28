@@ -184,8 +184,18 @@ export default function MiniGameBriefing({ game, isReview = false, onDismiss, on
       }
     >
       <div className={stage.banner}>
-        <Scene game={game} />
-        <Coin game={game} size={72} />
+        {game !== 'ai_master' && <Scene game={game} />}
+        {game === 'ai_master' ? (
+          // Both of him, and the sky each of them brings along.
+          <span className={stage.faces}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/host/showman.webp" alt="The Showman" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/host/overlord.webp" alt="The Overlord, his dark side" />
+          </span>
+        ) : (
+          <Coin game={game} size={72} />
+        )}
       </div>
       {/* The goal gets the most weight: it is the one thing a player must
           leave with if they read nothing else. */}

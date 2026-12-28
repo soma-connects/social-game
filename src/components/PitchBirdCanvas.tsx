@@ -220,7 +220,7 @@ export default function PitchBirdCanvas({ player, roomId, onComplete }: PitchBir
             <i>{icon}</i>
             <b className={title.className}>{word}</b>
           </div>
-          <p className={advice.hot ? s.warn : undefined}>{advice.hot ? 'Choi, take am easy! No need to shout.' : advice.kind ? WAY[advice.kind] : 'The higher the note, the higher you fly.'}</p>
+          <p className={advice.hot ? s.warn : undefined}>{advice.hot ? 'Easy! No need to shout.' : advice.kind ? WAY[advice.kind] : 'The higher the note, the higher you fly.'}</p>
         </>
       )}
       {stage === 'crashed' && (

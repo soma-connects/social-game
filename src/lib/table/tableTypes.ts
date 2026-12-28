@@ -17,7 +17,7 @@ export class RuleError extends Error {}
 export const nextSeat = (seat: number, seats: number, by = 1) => (seat + by) % seats;
 
 /** The computer's names, so two of them are told apart. */
-export const BOT_NAMES = ['Zuri bot', 'Kofi bot', 'Nala bot', 'Tunde bot', 'Imani bot'];
+export const BOT_NAMES = ['Nova bot', 'Comet bot', 'Pixel bot', 'Orbit bot', 'Rocket bot'];
 
 /** People first, in the order they sit in the room, and then the computer. */
 export function fillSeats(people: { id: string; name: string }[], bots: number, most: number): TableSeat[] {

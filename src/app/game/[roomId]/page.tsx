@@ -95,7 +95,7 @@ import { AlertTriangle, ChevronDown, EyeOff, HelpCircle, Map, MoreVertical } fro
 export default function GameRoomPage() {
   const params = useParams();
   const router = useRouter();
-  const roomId = ((params?.roomId as string) || 'NJA-ROOM').toUpperCase();
+  const roomId = ((params?.roomId as string) || 'VP-ROOM').toUpperCase();
 
   const [snapshot, setSnapshot] = useState<RoomSnapshot>({ room: null, status: 'connecting', error: null });
   const [showTrapPicker, setShowTrapPicker] = useState(false);
@@ -433,7 +433,7 @@ export default function GameRoomPage() {
    * same slim row floating on top; on a computer it fills the space beside the
    * players.
    */
-  const inWorld = room.phase === 'pitch_bird' || room.phase === 'truth_or_dare_round' || room.phase === 'trivia_showdown';
+  const inWorld = room.phase === 'pitch_bird' || room.phase === 'truth_or_dare_round' || room.phase === 'trivia_showdown' || room.phase === 'ai_master_round';
   const slimRow = isFullScreenMatch || inWorld;
   /** What the room still has to say while a world fills the screen. Each takes one line, and the world makes room for them. */
   const worldNotes = !inWorld
@@ -970,9 +970,7 @@ export default function GameRoomPage() {
           {room.phase === 'words_match' && <WordsGame room={room} myPlayer={myPlayer} />}
 
           {room.phase === 'ai_master_round' && (
-            <div className="space-y-6">
-              <AiMasterGame room={room} myPlayer={myPlayer} roomId={roomId} />
-            </div>
+            <AiMasterGame room={room} myPlayer={myPlayer} roomId={roomId} fill />
           )}
 
           {room.phase === 'truth_or_dare_round' && (

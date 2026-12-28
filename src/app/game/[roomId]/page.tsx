@@ -371,7 +371,7 @@ export default function GameRoomPage() {
               ref={guestNameRef}
               id="guest-name"
               type="text"
-              placeholder="Sisi Vibe, Sharp Guy..."
+              placeholder="Captain Comet, Night Owl..."
               autoComplete="nickname"
               value={guestNameInput}
               onChange={(e) => setGuestNameInput(e.target.value)}

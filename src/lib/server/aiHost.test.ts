@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answerBack, askHost, cannedCallOut, generateChallenge, hostInstructions, HOST_SYSTEM_PROMPT, judgeAnswer, resolveProvider } from './aiHost';
 import { CHALLENGE_STYLES } from '../challengeStyles';
+import { DARK_TONES } from '../hostMoods';
 
 const ENV_KEYS = ['GEMINI_API_KEY', 'XAI_API_KEY', 'XAI_MODEL', 'AI_HOST_PROVIDER'] as const;
 const saved: Record<string, string | undefined> = {};
@@ -310,5 +311,21 @@ describe('his dark side', () => {
     const dark = lines('overlord'), light = lines();
     for (const line of [...dark, ...light]) expect(line).toContain('Maya');
     expect([...dark].some((line) => light.has(line))).toBe(false);
+  });
+});
+
+describe('how long his dark side talks', () => {
+  it('keeps his challenges short, because his voice is played slower to make it deep', async () => {
+    process.env.GEMINI_API_KEY = 'k';
+    const calls = stubFetch(() => geminiReply('Maya, the void has noticed you.\nMaya, name your worst lie.'));
+    await generateChallenge('bros_hangout', 'truth', 'Maya', { being: 'overlord' });
+    await generateChallenge('bros_hangout', 'truth', 'Maya', { being: 'showman' });
+    const [dark, light] = calls.map((c) => JSON.stringify(c.init.body));
+    expect(dark).toContain('at most twenty-five words');
+    expect(light).not.toContain('at most twenty-five words');
+  });
+
+  it('never asks the voice to be slow or to pause', () => {
+    for (const tone of Object.values(DARK_TONES)) expect(tone).not.toMatch(/slow|pause|savour/i);
   });
 });

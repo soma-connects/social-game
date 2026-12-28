@@ -49,17 +49,17 @@ export const HOST_TONES: Record<string, string> = {
 /** The same moods in the mouth of his dark side, who never raises his voice. */
 export const DARK_TONES: Record<string, string> = {
   calling: 'solemn, pronouncing a name like a verdict',
-  hunting: 'very slow and predatory, savouring every word',
+  hunting: 'predatory, closing in on them',
   teasing: 'quietly amused, almost gentle, which makes it worse',
-  impressed: 'a long pause, then slow, reluctant respect',
+  impressed: 'reluctant respect',
   delighted: 'a low, rolling, satisfied laugh under the words',
-  grudging: 'cold and displeased, each word given up unwillingly',
-  gloating: 'deep, slow, booming laughter, enjoying their defeat',
+  grudging: 'cold and displeased, giving the words up unwillingly',
+  gloating: 'deep, booming laughter, enjoying their defeat',
   farewell: 'final and echoing, closing the door on them for ever',
   sulking: 'weary, ancient sorrow',
   furious: 'barely contained wrath, a growl rising under every word',
   bored: 'endlessly tired, as if a thousand years had just passed',
   greedy: 'a hungry, low whisper',
   offended: 'icy disbelief, dangerously quiet',
-  plotting: 'a slow, conspiratorial whisper',
+  plotting: 'a conspiratorial whisper',
 };

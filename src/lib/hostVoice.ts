@@ -15,7 +15,7 @@ export const SPEED: Record<HostBeing, number> = { showman: 0.97, overlord: 0.82 
 /** How the browser's own voice comes closest, when it has to stand in. */
 export const STAND_IN: Record<HostBeing, { rate: number; pitch: number }> = {
   showman: { rate: 1, pitch: 0.85 },
-  overlord: { rate: 0.78, pitch: 0.1 },
+  overlord: { rate: 0.95, pitch: 0.1 },
 };
 
 /** The echo of a very large, dark place. */

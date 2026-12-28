@@ -39,7 +39,7 @@ const SPARE_VOICE = 'Puck';
  */
 const HOST_STYLE: Record<HostBeing, string> = {
   showman: 'bold, booming game show host with a big chest voice, commanding the room, confident and playful, natural English',
-  overlord: 'an ancient cosmic overlord passing judgement: extremely deep, dark and gravelly, slow and heavy, ice cold, long pauses, quiet menace, never shouting, natural English',
+  overlord: 'an ancient cosmic overlord passing judgement: extremely deep, dark and gravelly, ice cold, quiet menace, never shouting, speaking at a brisk, decisive pace with no long pauses, natural English',
 };
 
 const MAX_TTS_CHARS = 400;

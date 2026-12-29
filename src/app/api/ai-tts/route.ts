@@ -3,6 +3,7 @@ import { callerKey, consume } from '@/lib/server/rateLimit';
 import { requireRoomPlayer } from '@/lib/server/roomAuth';
 import { passesAppCheck } from '@/lib/server/appCheck';
 import { quotaMessage, takeQuota } from '@/lib/server/quota';
+import { claimLine, dropClaim, followLine, shareLine } from '@/lib/server/sharedVoice';
 import type { HostBeing } from '@/lib/hostBeing';
 import { DARK_TONES, HOST_TONES } from '@/lib/hostMoods';
 
@@ -18,7 +19,8 @@ import { DARK_TONES, HOST_TONES } from '@/lib/hostMoods';
  * at a party they usually share one Wi-Fi address. So one generation per line
  * is shared: a request for a line already in flight subscribes to it, and a
  * finished line is served from memory. That is one Gemini call instead of six,
- * and the rate limit below is not tripped by a room of friends.
+ * and the rate limit below is not tripped by a room of friends. Phones that
+ * reach another copy of the server get it through Redis (see sharedVoice).
  */
 
 export const dynamic = 'force-dynamic';
@@ -53,8 +55,7 @@ type Line = {
   waiters: Set<() => void>;
 };
 
-// globalThis so the cache survives dev hot reloads. Per server
-// instance: another instance simply generates the line again.
+// globalThis so the cache survives dev hot reloads. Per server instance.
 const lines: Map<string, Line> = ((globalThis as unknown as { __hostTtsLines?: Map<string, Line> }).__hostTtsLines ??=
   new Map());
 
@@ -72,7 +73,88 @@ function speakable(text: string): string {
     .trim();
 }
 
-function generate(key: string, text: string, being: HostBeing, tone: string | null, apiKey: string): Line {
+/** Longer than this and the phones have given up waiting, so it is not worth asking again. */
+const LONGEST_RETRY_MS = 1_200;
+
+/** Which allowance a refusal is about and how long it lasts. Nothing else from the reply is logged. */
+async function refusal(res: Response): Promise<{ about: string; retryMs: number | null }> {
+  const body = await res.text().catch(() => '');
+  const wait = /"retryDelay"\s*:\s*"([\d.]+)s"/.exec(body);
+  const about = /"quotaId"\s*:\s*"([\w-]+)"/.exec(body)?.[1] ?? /"status"\s*:\s*"(\w+)"/.exec(body)?.[1] ?? 'no reason given';
+  return { about, retryMs: wait ? Number(wait[1]) * 1000 : null };
+}
+
+/** Gets a line from Gemini, handing over the sound as it arrives. Throws if there is none. */
+async function askGemini(text: string, being: HostBeing, tone: string | null, apiKey: string, onChunk: (chunk: Uint8Array) => void): Promise<void> {
+  // The Interactions API, because it is the one that takes speech_metadata;
+  // generateContent rejects a style instruction for these models.
+  const ask = (voice: string) => fetch('https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse', {
+    method: 'POST',
+    headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: TTS_MODEL,
+      stream: true,
+      input: [
+        {
+          type: 'user_input',
+          content: [
+            { type: 'text', text, annotations: [{ type: 'speech_metadata', style: tone ? `${HOST_STYLE[being]}, ${tone}` : HOST_STYLE[being] }] },
+          ],
+        },
+      ],
+      response_format: { type: 'audio' },
+      generation_config: { speech_config: [{ voice }] },
+    }),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
+  let res = await ask(HOST_VOICE[being]);
+  if (res.status === 400 || res.status === 404) {
+    console.error(`Gemini TTS refused the voice ${HOST_VOICE[being]}, using ${SPARE_VOICE}`);
+    res = await ask(SPARE_VOICE);
+  }
+  if (res.status === 429) {
+    const { about, retryMs } = await refusal(res);
+    const wait = retryMs ?? 500;
+    console.error(`Gemini TTS is over its limit (${about}), free again in ${retryMs ?? 'unknown'} ms`);
+    if (wait > LONGEST_RETRY_MS) throw new Error('Gemini TTS 429');
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    res = await ask(HOST_VOICE[being]);
+  }
+  if (!res.ok || !res.body) throw new Error(`Gemini TTS ${res.status}`);
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  let heard = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    pending += decoder.decode(value, { stream: true });
+    const events = pending.split('\n');
+    pending = events.pop() ?? '';
+    for (const event of events) {
+      if (!event.startsWith('data:')) continue;
+      // The stream ends on a non-JSON sentinel. Letting that throw marked a
+      // fully delivered line as failed and dropped it from the cache.
+      let message: { error?: unknown; delta?: { type?: string; data?: unknown } };
+      try {
+        message = JSON.parse(event.slice(5));
+      } catch {
+        continue;
+      }
+      if (message?.error) throw new Error(`Gemini TTS: ${JSON.stringify(message.error).slice(0, 200)}`);
+      // step.delta events carry raw 24 kHz mono PCM; the rest is bookkeeping.
+      const delta = message?.delta;
+      if (delta?.type !== 'audio' || typeof delta.data !== 'string') continue;
+      heard = true;
+      onChunk(new Uint8Array(Buffer.from(delta.data, 'base64')));
+    }
+  }
+  if (!heard) throw new Error('Gemini TTS returned no audio');
+}
+
+/** Opens a line that others here can subscribe to, and lets `fill` provide the sound. */
+function openLine(key: string, fill: (add: (chunk: Uint8Array) => void) => Promise<void>): Line {
   const line: Line = { chunks: [], done: false, failed: false, waiters: new Set() };
   lines.set(key, line);
   while (lines.size > MAX_CACHED_LINES) {
@@ -83,62 +165,10 @@ function generate(key: string, text: string, being: HostBeing, tone: string | nu
 
   void (async () => {
     try {
-      // The Interactions API, because it is the one that takes speech_metadata;
-      // generateContent rejects a style instruction for these models.
-      const ask = (voice: string) => fetch('https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse', {
-        method: 'POST',
-        headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: TTS_MODEL,
-          stream: true,
-          input: [
-            {
-              type: 'user_input',
-              content: [
-                { type: 'text', text, annotations: [{ type: 'speech_metadata', style: tone ? `${HOST_STYLE[being]}, ${tone}` : HOST_STYLE[being] }] },
-              ],
-            },
-          ],
-          response_format: { type: 'audio' },
-          generation_config: { speech_config: [{ voice }] },
-        }),
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      await fill((chunk) => {
+        line.chunks.push(chunk);
+        notify(line);
       });
-      let res = await ask(HOST_VOICE[being]);
-      if (res.status === 400 || res.status === 404) {
-        console.error(`Gemini TTS refused the voice ${HOST_VOICE[being]}, using ${SPARE_VOICE}`);
-        res = await ask(SPARE_VOICE);
-      }
-      if (!res.ok || !res.body) throw new Error(`Gemini TTS ${res.status}`);
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let pending = '';
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        pending += decoder.decode(value, { stream: true });
-        const events = pending.split('\n');
-        pending = events.pop() ?? '';
-        for (const event of events) {
-          if (!event.startsWith('data:')) continue;
-          // The stream ends on a non-JSON sentinel. Letting that throw marked a
-          // fully delivered line as failed and dropped it from the cache.
-          let message: { error?: unknown; delta?: { type?: string; data?: unknown } };
-          try {
-            message = JSON.parse(event.slice(5));
-          } catch {
-            continue;
-          }
-          if (message?.error) throw new Error(`Gemini TTS: ${JSON.stringify(message.error).slice(0, 200)}`);
-          // step.delta events carry raw 24 kHz mono PCM; the rest is bookkeeping.
-          const delta = message?.delta;
-          if (delta?.type !== 'audio' || typeof delta.data !== 'string') continue;
-          line.chunks.push(new Uint8Array(Buffer.from(delta.data, 'base64')));
-          notify(line);
-        }
-      }
-      if (line.chunks.length === 0) throw new Error('Gemini TTS returned no audio');
     } catch (error) {
       console.error('Gemini TTS error:', error);
       line.failed = true;
@@ -201,12 +231,39 @@ export async function POST(req: Request) {
   } else {
     // Only a fresh generation spends money; a line another phone already asked
     // for is served free, so it is not counted.
-    const quota = await takeQuota('tts', { ...player, ip: callerKey(req) });
-    if (!quota.ok) {
-      return NextResponse.json({ success: false, error: quotaMessage('tts', quota.scope) }, { status: 429 });
+    const allowed = () => takeQuota('tts', { ...player, ip: callerKey(req) });
+    const ask = (add: (chunk: Uint8Array) => void) => askGemini(text, being, tone, apiKey, add);
+
+    if (await claimLine(key)) {
+      const quota = await allowed();
+      if (!quota.ok) {
+        await dropClaim(key);
+        return NextResponse.json({ success: false, error: quotaMessage('tts', quota.scope) }, { status: 429 });
+      }
+      // Re-check: another request may have started this line during the quota round trip.
+      line = lines.get(key) ?? openLine(key, async (add) => {
+        const shared = shareLine(key);
+        let ok = false;
+        try {
+          await ask((chunk) => {
+            add(chunk);
+            shared.add(chunk);
+          });
+          ok = true;
+        } finally {
+          // Before the line is marked done: once this phone has its answer the server may be put to sleep.
+          await shared.finish(ok);
+        }
+      });
+    } else {
+      line = lines.get(key) ?? openLine(key, async (add) => {
+        const end = await followLine(key, add);
+        if (end === 'done') return;
+        // Whoever claimed it never got anywhere, so this phone asks after all.
+        if (end === 'lost' && (await allowed()).ok) return ask(add);
+        throw new Error(`the shared line was ${end}`);
+      });
     }
-    // Re-check: another request may have started this line during the quota round trip.
-    line = lines.get(key) ?? generate(key, text, being, tone, apiKey);
   }
 
   // Hold the response until the first audio exists, so a failure can still be

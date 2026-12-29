@@ -97,6 +97,9 @@ export function hostInstructions(vibe: RoomVibeId, options: HostOptions = {}): s
 /** A host line is spoken aloud inside a request the room is waiting on, so nothing here may hang. */
 const HOST_TIMEOUT_MS = 9000;
 
+/** Whether a reply reaches the end of its last sentence, or of its JSON. */
+const isWhole = (text: string): boolean => /[.!?\u2026"'\u201d\u2019)\]}`*\p{Extended_Pictographic}\ufe0f]$/u.test(text.trim());
+
 async function askGemini(system: string, task: string, options: HostOptions = {}): Promise<string | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
@@ -125,8 +128,14 @@ async function askGemini(system: string, task: string, options: HostOptions = {}
     if (!response.ok) throw new Error(`Gemini API HTTP ${response.status}`);
 
     const data = await response.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    return typeof text === 'string' && text.length > 0 ? text : null;
+    const answer = data.candidates?.[0];
+    // A reply can come in several parts. Taking only the first cut it off.
+    const parts: { text?: unknown; thought?: boolean }[] = answer?.content?.parts ?? [];
+    const text = parts.map((part) => (typeof part.text === 'string' && !part.thought ? part.text : '')).join('').trim();
+    if (text && !isWhole(text)) {
+      console.warn(`aiHost: Gemini stopped in mid-sentence (${answer?.finishReason ?? 'no reason'}, ${parts.length} parts, ${text.length} letters)`);
+    }
+    return text.length > 0 ? text : null;
   } catch (error) {
     console.error('aiHost: Gemini generation failed', error);
     return null;
@@ -183,6 +192,28 @@ export async function askHost(vibe: RoomVibeId, task: string, options: HostOptio
   return askGemini(system, task, options);
 }
 
+/**
+ * Asks, and asks once more if the reply cannot be used.
+ *
+ * About one reply in four stops in the middle of a sentence ("Would you rather
+ * permanently smell of wet pigeon"), and a second try is nearly always whole.
+ * No reply at all is not tried again: that is an outage, and the room is waiting.
+ */
+async function askForUsable<T>(
+  vibe: RoomVibeId,
+  task: string,
+  options: HostOptions,
+  read: (reply: string, lastTry: boolean) => T | null
+): Promise<T | null> {
+  for (const lastTry of [false, true]) {
+    const reply = await askHost(vibe, task, options);
+    if (reply === null) return null;
+    const usable = read(reply, lastTry);
+    if (usable) return usable;
+  }
+  return null;
+}
+
 /** What each category actually asks the player to do, for the prompt and the fallback. */
 const CATEGORY_BRIEF: Record<AiMasterCategory, string> = {
   truth: 'a personal question they have to answer honestly out loud',
@@ -230,7 +261,7 @@ export async function generateChallenge(
   others: string[] = []
 ): Promise<{ challenge: string; hostLine: string }> {
   const brief = style?.brief ?? CATEGORY_BRIEF[category];
-  const generated = await askHost(
+  const generated = await askForUsable(
     vibe,
     `Set a challenge for the player "${playerName}" in front of the whole room. Give them ${brief}. ` +
       `Make it specific and a little uncomfortable — something the room will want to hear the answer to, not a generic icebreaker. ` +
@@ -240,20 +271,20 @@ export async function generateChallenge(
       `Line 2: the challenge itself, addressed directly to ${playerName}.` +
       // His voice is played slower to make it deep, so his words have to be fewer.
       (options.being === 'overlord' ? ' Line 1 is at most ten words. Line 2 is at most twenty-five words.' : ''),
-    options
-  );
-
-  if (generated) {
-    const lines = generated
-      .split('\n')
-      .map((l) => l.replace(/^\s*(line\s*\d\s*[:.\-]?|[-*])\s*/i, '').trim())
-      .filter(Boolean);
-    if (lines.length >= 2) return { hostLine: lines[0], challenge: lines.slice(1).join(' ') };
-    // One usable line back: it is the challenge, and the call-out is canned.
-    if (lines.length === 1) {
-      return { hostLine: cannedCallOut(playerName, options.being), challenge: lines[0] };
+    options,
+    (reply, lastTry) => {
+      const lines = reply
+        .split('\n')
+        .map((l) => l.replace(/^\s*(line\s*\d\s*[:.\-]?|[-*])\s*/i, '').trim())
+        .filter(Boolean);
+      if (!lines.length || !isWhole(lines[lines.length - 1])) return null;
+      if (lines.length >= 2) return { hostLine: lines[0], challenge: lines.slice(1).join(' ') };
+      // One line both times: it is the challenge, and the call-out is canned. The
+      // first time it may be the call-out, with the challenge cut off after it.
+      return lastTry ? { hostLine: cannedCallOut(playerName, options.being), challenge: lines[0] } : null;
     }
-  }
+  );
+  if (generated) return generated;
 
   // Offline, the round still fits the room: the style's own fallback, not the
   // generic pool every room shared.
@@ -300,7 +331,7 @@ export async function judgeAnswer(
       ? 'You have it in for this player: on a close call, rule against them.'
       : '';
 
-  const raw = await askHost(
+  return askForUsable(
     vibe,
     `You are ruling on one round of your game show.\n` +
       `Challenge${input.styleLabel ? ` (${input.styleLabel})` : ''}: "${input.challenge}"\n` +
@@ -313,12 +344,14 @@ export async function judgeAnswer(
       `Be a tough but fair judge: roughly six in ten genuine attempts should pass, and length alone is not a reason to pass. ${lean}\n\n` +
       `Reply with JSON only, no other text: {"pass": true or false, "line": "one or two sentences you say aloud to the room, reacting to what they actually said. ` +
       `If you failed them, roast the answer${input.livesLeft <= 1 ? ' and say this was their last life' : ''}. If you passed them, grudging respect at most."}`,
-    { ...options, temperature: 0.5, maxTokens: 300 }
+    { ...options, temperature: 0.5, maxTokens: 300 },
+    (reply) => {
+      const parsed = readJson(reply);
+      if (!parsed || typeof parsed.pass !== 'boolean') return null;
+      const line = lineOf(parsed);
+      return line ? { pass: parsed.pass, line } : null;
+    }
   );
-  const parsed = readJson(raw);
-  if (!parsed || typeof parsed.pass !== 'boolean') return null;
-  const line = lineOf(parsed);
-  return line ? { pass: parsed.pass, line } : null;
 }
 
 /** The JSON in a reply, which may have come wrapped in a fence or a sentence. Null when there is none. */
@@ -349,8 +382,7 @@ export async function answerBack(
   input: { playerName: string; said: string; about: string },
   options: HostOptions = {}
 ): Promise<{ line: string; mood: ReplyMood } | null> {
-  const parsed = readJson(
-    await askHost(
+  return askForUsable(
       vibe,
       `${input.about}\n` +
         `${input.playerName} is now talking straight to you, transcribed by a recogniser: "${input.said.replace(/"/g, "'")}"\n\n` +
@@ -359,11 +391,13 @@ export async function answerBack(
         `Also pick the mood it puts you in, one of: ${Object.entries(REPLY_MOODS).map(([mood, when]) => `${mood} (${when})`).join(', ')}. ` +
         `Choose the one that truly fits, and do not always pick the same.\n\n` +
         `Reply with JSON only, no other text: {"mood": "one of the moods", "line": "one or two short sentences you say aloud"}`,
-      { ...options, maxTokens: 300 }
-    )
+      { ...options, maxTokens: 300 },
+      (reply) => {
+        const parsed = readJson(reply);
+        const line = parsed && lineOf(parsed);
+        return line ? { line, mood: isReplyMood(parsed.mood) ? parsed.mood : 'teasing' } : null;
+      }
   );
-  const line = parsed && lineOf(parsed);
-  return line ? { line, mood: isReplyMood(parsed.mood) ? parsed.mood : 'teasing' } : null;
 }
 
 /**

@@ -56,6 +56,8 @@ export class FakeUpstash {
         if (list.length === 0) this.data.delete(key);
         return taken;
       }
+      case 'LRANGE':
+        return ((this.live(key)?.value as string[] | undefined) ?? []).slice(Number(args[1]), Number(args[2]) + 1);
       case 'LTRIM': {
         // Only the "keep the last N" form.
         const list = this.open<string[]>(key, []);
@@ -107,6 +109,7 @@ export class FakeUpstash {
         return Object.values(this.live(key)?.value ?? {});
       case 'SET':
         if (args[2] !== 'PX') throw new Error('clips must expire');
+        if (args[4] === 'NX' && this.live(key)) return null;
         this.data.set(key, { value: args[1], expiresAt: Date.now() + Number(args[3]) });
         return 'OK';
       case 'GET':

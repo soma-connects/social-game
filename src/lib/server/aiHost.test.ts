@@ -329,3 +329,53 @@ describe('how long his dark side talks', () => {
     for (const tone of Object.values(DARK_TONES)) expect(tone).not.toMatch(/slow|pause|savour/i);
   });
 });
+
+describe('a reply that stops in the middle of a sentence', () => {
+  beforeEach(() => {
+    process.env.GEMINI_API_KEY = 'k';
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  const inTurn = (...replies: string[]) => {
+    let n = 0;
+    return stubFetch(() => geminiReply(replies[Math.min(n++, replies.length - 1)]));
+  };
+  const ask = () => generateChallenge('bros_hangout', 'truth', 'Maya', { being: 'overlord' }, CHALLENGE_STYLES[0], ['Leo']);
+
+  it('asks again, and uses the whole one', async () => {
+    const calls = inTurn('Step into the chill, Maya.\nWould you rather permanently smell of wet pigeon', 'Rise, Maya.\nMaya, confess your worst lie.');
+    expect(await ask()).toEqual({ hostLine: 'Rise, Maya.', challenge: 'Maya, confess your worst lie.' });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('does not take the call-out for the challenge when the challenge never came', async () => {
+    inTurn('Rise, Maya.', 'Rise, Maya.\nMaya, confess your worst lie.');
+    expect((await ask()).challenge).toBe('Maya, confess your worst lie.');
+  });
+
+  it('uses a ready-made challenge rather than half of one', async () => {
+    const calls = inTurn('Rise, Maya.\nMaya, the void has');
+    const { challenge } = await ask();
+    expect(challenge).not.toContain('the void has');
+    expect(challenge).toMatch(/[.!?]$/);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('reads a reply that comes in several parts', async () => {
+    const calls = stubFetch(() => ({ ok: true, json: { candidates: [{ content: { parts: [{ text: 'Rise, Maya.\nMaya,' }, { text: ' confess your worst lie.' }] } }] } }));
+    expect((await ask()).challenge).toBe('Maya, confess your worst lie.');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('rules on the second try when the first ruling was cut off', async () => {
+    const calls = inTurn('{"pass": true, "line": "Not', '{"pass": true, "line": "Not bad."}');
+    expect(await judgeAnswer('bros_hangout', { playerName: 'Maya', challenge: 'Sing.', answer: 'La la la', livesLeft: 2 })).toEqual({ pass: true, line: 'Not bad.' });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('does not keep the room waiting for a second try in an outage', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const calls = stubFetch(() => ({ ok: false, json: {} }));
+    await ask();
+    expect(calls).toHaveLength(1);
+  });
+});
